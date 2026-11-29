@@ -145,6 +145,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         AskBotCharDB = AskBotCharDB or {}
         AskBotCharDB.knownTaxi = AskBotCharDB.knownTaxi or {}
         waitForData()
+        C_Timer.After(20, function() pcall(AskBot.Crafts.RecordItemInfo) end)
     elseif event == "TAXIMAP_OPENED" then
         local ok, learned = pcall(D.RecordTaxiNodes)
         if ok and learned and learned > 0 then

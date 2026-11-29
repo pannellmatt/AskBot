@@ -1,0 +1,215 @@
+-- planner/build.lua: bakes planner/data.js for the local profession levelling planner (planner/index.html).
+-- Reads only what is already on this machine:
+--   ForeverRecipes (addon data): recipes, skill colours, trainers, recipe vendors, vendor reagent prices, names
+--   AuctionDB (saved variables): full AH scans of your realm (lowest price, median, quantity listed per scan)
+--   Auctionator (saved variables): what vendors pay for items (sell value of products)
+--   AskBot (saved variables): merchant prices AskBot recorded (fills gaps in ForeverRecipes' vendor prices)
+-- Run:  luajit planner\build.lua ["<...>\_forever_"]   (or double-click planner\update.cmd)
+local here = (arg[0]:match("^(.*)[/\\]") or ".")
+local root = (arg[1] or "C:/Program Files (x86)/World of Warcraft/_forever_"):gsub("\\", "/"):gsub("/$", "")
+local FR = root .. "/Interface/AddOns/ForeverRecipes"
+
+local function exists(p) local f = io.open(p, "rb"); if f then f:close() end; return f ~= nil end
+assert(exists(FR .. "/Data/Recipes.lua"), "ForeverRecipes not found under " .. root .. " (pass your _forever_ folder)")
+
+-- The account folder whose saved variables hold AuctionDB's scans (the most recent one if several).
+local sv
+do
+    local p = io.popen('dir /b /ad "' .. (root .. "/WTF/Account"):gsub("/", "\\") .. '" 2>nul')
+    local best = 0
+    for acct in p:lines() do
+        local d = root .. "/WTF/Account/" .. acct .. "/SavedVariables"
+        local f = io.open(d .. "/AuctionDB.lua", "rb")
+        if f then
+            local size = f:seek("end"); f:close()
+            if size > best then best, sv = size, d end
+        end
+    end
+    p:close()
+end
+assert(sv, "No AuctionDB saved variables found: install AuctionDB and do a full AH scan, then /reload")
+
+local function loadSV(name)
+    local f = loadfile(sv .. "/" .. name)
+    if f then pcall(f) end
+end
+loadSV("AuctionDB.lua"); loadSV("Auctionator.lua"); loadSV("AskBot.lua")
+
+local ns = {}
+for _, f in ipairs({ "Data/Recipes.lua", "Data/Sources.lua", "Data/Npcs.lua" }) do
+    assert(loadfile(FR .. "/" .. f))("ForeverRecipes", ns)
+end
+-- Item info AskBot records in game: products' vendor sell price, recipe items' required level.
+-- (Don't guess a recipe's level from its tooltip: the "Requires Level" shown there is often the
+-- product's, e.g. Recipe: Fire Protection Potion shows the potion's level 23 but anyone can learn it.)
+local itemInfo = AskBotDB and AskBotDB.itemInfo or {}
+local function recipeLevel(id)
+    local i = itemInfo[id]
+    return i and i[1] or 0, i == nil
+end
+local frVersion = "?"
+for line in io.lines(FR .. "/ForeverRecipes.toc") do frVersion = line:match("^## Version:%s*(%S+)") or frVersion end
+
+local LINES = { [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy", [185] = "Cooking",
+    [186] = "Mining", [197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting", [129] = "First Aid",
+    [40] = "Poisons" }
+
+local function npcFaction(npc)
+    local n = ns.Npcs[npc]
+    return n and n[2] or false -- "A", "H" or false (both)
+end
+local function allowed(fac, side) return not fac or fac == side end
+
+-- ---------------------------------------------------------------- recipes
+local recipes, used = {}, {}
+local function use(id) if id then used[id] = true end end
+for spell, r in pairs(ns.Recipes) do
+    local prof = LINES[r[1]]
+    local meta = ns.RecipeMeta[spell] or {}
+    if prof and meta.thresholdsKnown ~= false then
+        local th, product = r[2], r[4]
+        -- Trainer cost per faction (cheapest trainer of that side).
+        local train = {}
+        for _, t in ipairs(ns.Trainers[spell] or {}) do
+            local fac = npcFaction(t[1])
+            for _, side in ipairs({ "A", "H" }) do
+                if allowed(fac, side) and (not train[side] or (t[2] or 0) < train[side]) then train[side] = t[2] or 0 end
+            end
+        end
+        if ns.AutomaticRecipes[spell] then train.A, train.H = 0, 0 end
+        local reag = {}
+        for i = 1, #(r[3] or {}), 2 do reag[#reag + 1] = r[3][i]; reag[#reag + 1] = r[3][i + 1]; use(r[3][i]) end
+        local ri = r[5] or false
+        use(ri); use(product and product[1])
+        recipes[#recipes + 1] = { id = spell, prof = prof, th = th, item = product and product[1] or false,
+            made = product and product[2] or 1, ri = ri, train = train, spec = meta.requiredSpecialization or false,
+            lvl = meta.levelRequired or meta.minCharacterLevel or false, name = ns.RecipeNames[spell] or ("Spell " .. spell),
+            reag = reag }
+    end
+end
+table.sort(recipes, function(a, b) return a.id < b.id end)
+
+-- Recipe items: vendor price per side, limited stock, whether anything else drops/gives it.
+local recipeItems = {}
+for _, rec in ipairs(recipes) do
+    local ri = rec.ri
+    if ri and not recipeItems[ri] then
+        local e = { limited = false, other = (ns.Drops[ri] or ns.OtherDrops[ri] or ns.QuestRewards[ri]) and true or false }
+        for npc, costs in pairs(ns.RecipeVendorCosts[ri] or {}) do
+            local money, onlyMoney = 0, true
+            for _, c in ipairs(costs) do if c.kind == "money" then money = money + c.amount else onlyMoney = false end end
+            local fac = npcFaction(npc)
+            if onlyMoney and money > 0 then
+                for _, side in ipairs({ "A", "H" }) do
+                    if allowed(fac, side) and (not e[side] or money < e[side]) then
+                        local n = ns.Npcs[npc]
+                        local where = n and type(n[3]) == "table" and n[3][1]
+                        e[side] = money
+                        e["at" .. side] = n and (n[1] .. (where and (" in " .. where) or "")) or false
+                    end
+                end
+            end
+        end
+        for _, sm in pairs(ns.SourceMeta[ri] and ns.SourceMeta[ri].limitedStockVendors or {}) do e.limited = true end
+        if ns.SourceMeta[ri] and ns.SourceMeta[ri].limitedStockVendors then e.limited = true end
+        e.level, e.est = recipeLevel(ri)
+        recipeItems[ri] = e
+    end
+end
+
+-- ---------------------------------------------------------------- vendor reagent prices (unlimited stock)
+-- Per side: base unit price before discounts, and whether a reputation discount can apply.
+local vendor = {}
+local merchant = AskBotDB and AskBotDB.vendorPrices or {}
+for id in pairs(used) do
+    local sellers = ns.VendorSellers[id]
+    if sellers and #sellers > 0 then
+        local e = {}
+        for _, s in ipairs(sellers) do
+            local fac = s.faction or npcFaction(s.npc)
+            if s.factionGroup == 2 then fac = "A" elseif s.factionGroup == 4 then fac = "H" end
+            local unit = s.price and s.price / math.max(1, s.stack or 1)
+            for _, side in ipairs({ "A", "H" }) do
+                if allowed(fac, side) then
+                    local p = unit or merchant[id]
+                    if p and (not e[side] or p < e[side][1]) then e[side] = { p, s.repFactionID and s.repFactionID > 0 and 1 or 0 } end
+                end
+            end
+        end
+        if e.A or e.H then vendor[id] = e end
+    end
+end
+
+-- ---------------------------------------------------------------- AH scans
+local houses = {}
+for key, h in pairs(AuctionDBForeverSaved and AuctionDBForeverSaved.houses or {}) do
+    local side = key:match("Horde$") and "H" or "A"
+    local scans = {}
+    for _, s in ipairs(h.scans or {}) do scans[#scans + 1] = s[1] end
+    local items = {}
+    for id, hist in pairs(h.items or {}) do
+        local n = tonumber(id)
+        if n and used[n] then
+            local pts = {}
+            for ts, minU, med, qty in hist:gmatch("(%d+),(%d+),(%d+),(%d+)") do
+                pts[#pts + 1] = string.format("[%s,%s,%s,%s]", ts, minU, med, qty)
+            end
+            items[#items + 1] = string.format("%d:[%s]", n, table.concat(pts, ","))
+        end
+    end
+    houses[#houses + 1] = string.format('%q:{side:%q,scans:[%s],items:{%s}}', key, side, table.concat(scans, ","),
+        table.concat(items, ","))
+end
+assert(#houses > 0, "AuctionDB has no scans yet: open the AH with AuctionDB and run a full scan, then /reload")
+
+-- ---------------------------------------------------------------- write data.js
+local function js(v)
+    local t = type(v)
+    if t == "string" then return (string.format("%q", v):gsub("\\\n", "\\n")) end
+    if t == "number" then return (v == math.floor(v)) and string.format("%d", v) or tostring(v) end
+    if t == "boolean" then return tostring(v) end
+    if v == nil then return "null" end
+    if #v > 0 or next(v) == nil then
+        local o = {}
+        for i = 1, #v do o[i] = js(v[i]) end
+        return "[" .. table.concat(o, ",") .. "]"
+    end
+    local o = {}
+    for k, x in pairs(v) do o[#o + 1] = (type(k) == "number" and k or string.format("%q", k)) .. ":" .. js(x) end
+    return "{" .. table.concat(o, ",") .. "}"
+end
+
+local names, sell = {}, {}
+for id in pairs(used) do
+    if ns.ItemNames[id] then names[#names + 1] = id .. ":" .. js(ns.ItemNames[id]) end
+    local s = itemInfo[id] and itemInfo[id][2] or AUCTIONATOR_VENDOR_PRICE_CACHE and tonumber(AUCTIONATOR_VENDOR_PRICE_CACHE[tostring(id)])
+    if s then sell[#sell + 1] = id .. ":" .. s end
+end
+
+local rl = {}
+for _, r in ipairs(recipes) do
+    -- [spell, prof, orange, yellow, green, grey, item, made, recipeItem, trainA, trainH, spec, charLevel, name, reagents]
+    rl[#rl + 1] = js({ r.id, r.prof, r.th[1], r.th[2], r.th[3], r.th[4], r.item, r.made, r.ri,
+        r.train.A or false, r.train.H or false, r.spec, r.lvl, r.name, r.reag })
+end
+local ril = {}
+for id, e in pairs(recipeItems) do ril[#ril + 1] = id .. ":" .. js({ e.A or false, e.H or false, e.limited, e.other, e.atA or false, e.atH or false, e.level, e.est }) end
+local vl = {}
+for id, e in pairs(vendor) do vl[#vl + 1] = id .. ":" .. js({ e.A or false, e.H or false }) end
+
+local out = assert(io.open(here .. "/data.js", "wb"))
+out:write("// Generated by planner/build.lua on ", os.date("%Y-%m-%d %H:%M"), "; do not edit. Re-run update.cmd after an AH scan.\n",
+    "window.PLANNER_DATA={built:", os.time(), ",frVersion:", js(frVersion), ",\n",
+    "houses:{", table.concat(houses, ",\n"), "},\n",
+    "recipes:[", table.concat(rl, ",\n"), "],\n",
+    "recipeItems:{", table.concat(ril, ","), "},\n",
+    "vendor:{", table.concat(vl, ","), "},\n",
+    "sell:{", table.concat(sell, ","), "},\n",
+    "names:{", table.concat(names, ",\n"), "}};\n")
+out:close()
+local nInfo = 0
+for _ in pairs(itemInfo) do nInfo = nInfo + 1 end
+print(nInfo == 0 and "No item info from AskBot yet: log in with AskBot (it records it 20 s after login), /reload, then run this again for vendor sell prices and recipe levels."
+    or (nInfo .. " items' required level and sell price recorded by AskBot."))
+print(string.format("planner/data.js: %d recipes, %d AH houses, %d vendor reagents, %d item names (ForeverRecipes %s, saved variables in %s)",
+    #recipes, #houses, #vl, #names, frVersion, sv))

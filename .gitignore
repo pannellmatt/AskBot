@@ -3,3 +3,7 @@ dist/
 
 # Local session notes (names the local account folder)
 HANDOFF.md
+
+# Planner data baked from local saved variables (planner/update.cmd)
+planner/data.js
+.playwright-mcp/

@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profession Planner</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc; --accent: #2f6fdb;
+    --orange: #d9730d; --yellow: #b58b00; --green: #2e8b3e; --grey: #8a8a8a; --bad: #c0392b;
+    --gold: #a97c00; --silver: #6f7a85; --copper: #a0522d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141416; --panel: #1d1d20; --ink: #ececec; --muted: #9a9aa0; --line: #2e2e33; --accent: #6ea0ff;
+      --orange: #ff9a3c; --yellow: #f2d03b; --green: #5bd06a; --grey: #9a9a9a; --bad: #ff6b5b;
+      --gold: #f2c94c; --silver: #c0c8d0; --copper: #e08a5a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 16px 20px 8px; }
+  h1 { margin: 0; font-size: 20px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  main { display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 8px 20px 40px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 8px 16px 40px; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  aside.panel { position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow: auto; }
+  label.f { display: block; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+  label.f > span { display: block; margin-bottom: 3px; }
+  select, input[type=number], textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--ink); font: inherit; }
+  textarea { min-height: 70px; resize: vertical; font-size: 12.5px; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { flex: 1; border: 0; padding: 6px; background: var(--bg); color: var(--ink); cursor: pointer; font: inherit; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .chk { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 13px; color: var(--ink); }
+  details { margin: 6px 0 10px; } summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .chip { font-size: 12px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+  .chip:hover { border-color: var(--bad); }
+  button.btn { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card .k { font-size: 12px; color: var(--muted); } .card .v { font-size: 18px; font-weight: 600; margin-top: 2px; }
+  section { margin-bottom: 14px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  .tw { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  td.wrap { white-space: normal; }
+  .o { color: var(--orange); } .y { color: var(--yellow); } .gr { color: var(--green); } .gy { color: var(--grey); }
+  .bad { color: var(--bad); } .muted { color: var(--muted); } .small { font-size: 12px; }
+  .alt { color: var(--muted); font-size: 12px; white-space: normal; }
+  .act { cursor: pointer; color: var(--muted); margin-left: 6px; font-size: 12px; user-select: none; }
+  .act:hover { color: var(--accent); }
+  .g { color: var(--gold); } .s { color: var(--silver); } .c { color: var(--copper); }
+  .warn { border-left: 3px solid var(--bad); padding: 8px 12px; background: var(--panel); border-radius: 6px; margin-bottom: 12px; }
+  #busy { color: var(--muted); font-size: 12px; margin-left: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Profession Planner <span id="busy"></span></h1>
+  <div class="sub" id="dataline">Loading data…</div>
+</header>
+<main>
+  <aside class="panel" id="controls">
+    <label class="f"><span>Realm and faction</span><select id="house"></select></label>
+    <label class="f"><span>AH scan</span><select id="scan"></select></label>
+    <label class="f"><span>Profession</span><select id="prof"></select></label>
+    <label class="f"><span>Route for</span>
+      <div class="seg" id="mode"><button data-v="skillup">Skill-up</button><button data-v="profit">Profit</button></div></label>
+    <div class="row">
+      <label class="f"><span>Skill from</span><input type="number" id="from" min="1" max="299"></label>
+      <label class="f"><span>to</span><input type="number" id="to" min="2" max="300"></label>
+    </div>
+    <div class="row">
+      <label class="f"><span>Your level</span><input type="number" id="level" min="1" max="60"></label>
+      <label class="f" id="specwrap"><span>Specialisation</span><select id="spec"></select></label>
+    </div>
+    <label class="f"><span>Also have (makes reagents when cheaper)</span><select id="also"></select></label>
+    <label class="f"><span>Vendor prices</span></label>
+    <label class="chk"><input type="checkbox" id="honored"> Honored with vendor factions (−10%)</label>
+    <div class="row">
+      <label class="f"><span>Bartering</span><select id="bartering"><option value="0">none</option><option value="1">rank 1 (−5%)</option><option value="2">rank 2 (−10%)</option></select></label>
+      <label class="f"><span>Overtime</span><select id="overtime"></select></label>
+    </div>
+    <label class="f"><span>Most you'd pay for one recipe (gold)</span><input type="number" id="maxRecipe" min="0" step="1"></label>
+    <label class="chk"><input type="checkbox" id="useAH"> Buy reagents on the AH</label>
+    <label class="f"><span>Mats in your bags (one per line: name or ID, then count)</span><textarea id="bags" placeholder="Peacebloom 40&#10;Silverleaf 35"></textarea></label>
+    <div id="bagsWarn" class="small bad"></div>
+    <details>
+      <summary>More options</summary>
+      <label class="f" style="margin-top:8px"><span>Cost of your time per craft (copper; steers away from long grinds)</span><input type="number" id="craftWeight" min="0" step="5"></label>
+      <label class="f"><span>Price products at</span><select id="priceBasis"><option value="typical">typical price (ignores spikes)</option><option value="now">lowest listed now</option></select></label>
+      <label class="f"><span>Days you'll spend selling</span><input type="number" id="sellDays" min="0.5" step="0.5"></label>
+      <label class="f"><span>Your share of each item's daily turnover (%)</span><input type="number" id="sellShare" min="1" max="100" step="5"></label>
+      <label class="f"><span>Chance to sell when an item has little history (%)</span><input type="number" id="sellChance" min="0" max="100" step="5"></label>
+    </details>
+    <label class="f"><span>Recipes you already know <span class="muted">(click to remove)</span></span><div class="chips" id="knownChips"></div></label>
+    <label class="f"><span>Excluded recipes <span class="muted">(click to remove)</span></span><div class="chips" id="exclChips"></div></label>
+    <button class="btn" id="reset">Reset</button>
+  </aside>
+  <div id="out"></div>
+</main>
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script>
+(function () {
+  "use strict";
+  const D = window.PLANNER_DATA, P = window.Planner;
+  const $ = (id) => document.getElementById(id);
+  if (!D) {
+    $("dataline").textContent = "";
+    $("out").innerHTML = '<div class="warn">No data yet. Double-click <b>update.cmd</b> in this folder (it reads your saved AH scans and recipe data), then reload this page.</div>';
+    return;
+  }
+  const R = P.R;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function money(c, plain) {
+    const neg = c < 0; c = Math.round(Math.abs(c));
+    const g = Math.floor(c / 10000), s = Math.floor(c % 10000 / 100), k = c % 100;
+    const parts = [];
+    if (g) parts.push(plain ? g + "g" : '<span class="g">' + g + "g</span>");
+    if (g || s) parts.push(plain ? s + "s" : '<span class="s">' + s + "s</span>");
+    parts.push(plain ? k + "c" : '<span class="c">' + k + "c</span>");
+    return (neg ? "−" : "") + parts.join(" ");
+  }
+  const when = (ts) => new Date(ts * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const ago = (ts) => { const h = (Date.now() / 1000 - ts) / 3600; return h < 1 ? "under an hour ago" : h < 48 ? Math.round(h) + " h ago" : Math.round(h / 24) + " days ago"; };
+
+  // ---------------------------------------------------------------- state (URL, then saved, then defaults)
+  const KEYS = Object.keys(P.DEFAULTS);
+  const LIST = new Set(["known", "excluded"]), NUM = new Set(["scan", "from", "to", "level", "spec", "bartering", "overtime", "maxRecipe", "craftWeight", "sellChance", "sellDays", "sellShare"]);
+  const BOOL = new Set(["honored", "useAH"]);
+  let state = Object.assign({}, P.DEFAULTS, { house: Object.keys(D.houses)[0] });
+  try { Object.assign(state, JSON.parse(localStorage.getItem("plannerState") || "{}")); } catch (e) {}
+  const q = new URLSearchParams(location.search);
+  for (const k of KEYS) {
+    if (!q.has(k)) continue;
+    const v = q.get(k);
+    state[k] = LIST.has(k) ? v.split(",").filter(Boolean).map(Number) : NUM.has(k) ? +v : BOOL.has(k) ? v === "1" : v;
+  }
+  if (q.has("skill")) { const [a, b] = q.get("skill").split("-").map(Number); if (a) state.from = a; if (b) state.to = b; }
+  if (q.has("profession")) { const p = q.get("profession").toLowerCase(); state.prof = P.professions(D).find((x) => x.toLowerCase() === p) || state.prof; }
+  if (!D.houses[state.house]) state.house = Object.keys(D.houses)[0];
+
+  function save() {
+    try { localStorage.setItem("plannerState", JSON.stringify(state)); } catch (e) {}
+    const u = new URLSearchParams();
+    for (const k of KEYS) {
+      const v = state[k], d = P.DEFAULTS[k];
+      if (LIST.has(k)) { if (v.length) u.set(k, v.join(",")); }
+      else if (k === "bags") continue;
+      else if (v !== d) u.set(k, BOOL.has(k) ? (v ? "1" : "0") : v);
+    }
+    try { history.replaceState(null, "", "?" + u.toString()); } catch (e) {}
+  }
+
+  // ---------------------------------------------------------------- controls
+  const opt = (v, t, sel) => '<option value="' + esc(v) + '"' + (sel ? " selected" : "") + ">" + esc(t) + "</option>";
+  const recipeName = (id) => { const r = D.recipes.find((x) => x[R.id] === id); return r ? r[R.name] : "Spell " + id; };
+  function fillControls() {
+    $("house").innerHTML = Object.keys(D.houses).map((h) => opt(h, h, h === state.house)).join("");
+    const house = D.houses[state.house];
+    const scans = house.scans.slice().reverse();
+    $("scan").innerHTML = opt(0, "Latest (" + when(scans[0]) + ")", !state.scan) + scans.slice(1).map((s) => opt(s, when(s), s === state.scan)).join("");
+    $("prof").innerHTML = P.professions(D).map((p) => opt(p, p, p === state.prof)).join("");
+    $("also").innerHTML = opt("", "nothing", !state.also) + P.professions(D).filter((p) => p !== state.prof).map((p) => opt(p, p, p === state.also)).join("");
+    const specs = P.specsFor(D, state.prof);
+    $("specwrap").style.display = specs.length ? "" : "none";
+    $("spec").innerHTML = opt(0, "none", !state.spec) + specs.map((s) => opt(s.id, s.name, s.id === state.spec)).join("");
+    $("overtime").innerHTML = [0, 1, 2, 3, 4, 5].map((n) => opt(n, n ? "rank " + n + " (+" + 4 * n + "%)" : "none", n === state.overtime)).join("");
+    for (const k of ["from", "to", "level", "maxRecipe", "craftWeight", "sellChance", "sellDays", "sellShare"]) $(k).value = state[k];
+    $("bartering").value = state.bartering; $("priceBasis").value = state.priceBasis;
+    $("honored").checked = state.honored; $("useAH").checked = state.useAH;
+    $("bags").value = state.bags;
+    for (const b of $("mode").children) b.classList.toggle("on", b.dataset.v === state.mode);
+    $("knownChips").innerHTML = state.known.map((id) => '<span class="chip" data-k="known" data-id="' + id + '">' + esc(recipeName(id)) + " ✕</span>").join("") || '<span class="muted small">none — mark them in the route</span>';
+    $("exclChips").innerHTML = state.excluded.map((id) => '<span class="chip" data-k="excluded" data-id="' + id + '">' + esc(recipeName(id)) + " ✕</span>").join("") || '<span class="muted small">none</span>';
+  }
+  function set(k, v) { state[k] = v; if (k === "house") state.scan = 0; if (k === "prof") { state.spec = 0; if (state.also === v) state.also = ""; } fillControls(); schedule(); }
+  for (const k of ["house", "prof", "also", "priceBasis"]) $(k).addEventListener("change", (e) => set(k, e.target.value));
+  for (const k of ["scan", "spec", "bartering", "overtime"]) $(k).addEventListener("change", (e) => set(k, +e.target.value));
+  for (const k of ["from", "to", "level", "maxRecipe", "craftWeight", "sellChance", "sellDays", "sellShare"])
+    $(k).addEventListener("change", (e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) set(k, v); });
+  for (const k of ["honored", "useAH"]) $(k).addEventListener("change", (e) => set(k, e.target.checked));
+  $("bags").addEventListener("input", (e) => { state.bags = e.target.value; schedule(600); });
+  $("mode").addEventListener("click", (e) => { if (e.target.dataset.v) set("mode", e.target.dataset.v); });
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (t.classList.contains("chip") && t.dataset.id) { state[t.dataset.k] = state[t.dataset.k].filter((x) => x !== +t.dataset.id); fillControls(); schedule(); }
+    if (t.dataset.act) {
+      const id = +t.dataset.id, k = t.dataset.act === "know" ? "known" : "excluded";
+      if (!state[k].includes(id)) state[k] = state[k].concat(id);
+      fillControls(); schedule();
+    }
+    if (t.id === "copyAuc") { const ta = $("auc"); ta.select(); try { navigator.clipboard.writeText(ta.value); } catch (x) { document.execCommand("copy"); } t.textContent = "Copied"; }
+  });
+  $("reset").addEventListener("click", () => { const house = state.house; state = Object.assign({}, P.DEFAULTS, { house }); fillControls(); schedule(); });
+
+  // ---------------------------------------------------------------- render
+  function colourAt(r, s) { return s < r[R.yellow] ? "o" : s < r[R.green] ? "y" : s < r[R.grey] ? "gr" : "gy"; }
+  const thresholds = (r) => '<span class="o">' + r[R.orange] + '</span> <span class="y">' + r[R.yellow] + '</span> <span class="gr">' + r[R.green] + '</span> <span class="gy">' + r[R.grey] + "</span>";
+  const acts = (r) => '<span class="act" data-act="know" data-id="' + r[R.id] + '" title="I already know this recipe">know it</span><span class="act" data-act="excl" data-id="' + r[R.id] + '" title="Don\'t use this recipe">exclude</span>';
+  const fmtN = (n) => n >= 10 ? Math.round(n).toString() : n.toFixed(1);
+
+  function render(res) {
+    const profit = state.mode === "profit";
+    const h = [];
+    if (!res.ok) h.push('<div class="warn">No usable recipe covers skill ' + res.gaps.map((g) => g.from + (g.to - g.from > 1 ? "–" + (g.to - 1) : "")).join(", ") +
+      ". Raise the recipe price limit, check your level and specialisation, or mark a recipe you know.</div>");
+    if (res.unknownBags.length) $("bagsWarn").textContent = "Not recognised: " + res.unknownBags.join(", "); else $("bagsWarn").textContent = "";
+    h.push('<div class="cards">',
+      card(profit ? "Expected net" : "Expected cost", money(profit ? -res.net : res.net)),
+      card("Crafts", Math.round(res.crafts)),
+      card("Reagents", money(res.spent)),
+      card("Recipes + training", money(res.recipeCost + res.training)),
+      card(profit ? "Products sold (expected)" : "Products (vendor)", money(res.value)),
+      "</div>");
+
+    // Steps
+    h.push('<section class="panel"><h2>Route</h2><div class="tw"><table><tr><th>Skill</th><th>Recipe</th><th>Colours</th><th class="n">Crafts</th><th class="n">' +
+      (profit ? "Net" : "Cost") + "</th><th>Next best</th></tr>");
+    for (const s of res.steps) {
+      if (s.gap) { h.push('<tr><td>' + s.from + "–" + s.to + '</td><td colspan="5" class="bad">no recipe</td></tr>'); continue; }
+      const r = s.r;
+      const alts = s.alts.map((a, i) => "#" + (i + 2) + " " + esc(a.r[R.name]) + " (" + money(profit ? -a.perPoint : a.perPoint) + "/pt)").join("<br>");
+      h.push("<tr><td>" + s.from + "–" + s.to + '</td><td class="wrap"><span class="' + colourAt(r, s.from) + '">' + esc(r[R.name]) + "</span>" + acts(r) +
+        "<div class=\"alt\">" + reagentText(r) + "</div></td><td>" + thresholds(r) + '</td><td class="n">' + fmtN(s.crafts) + '</td><td class="n">' +
+        money(profit ? -s.score : s.score) + '</td><td class="alt">' + (alts || "—") + "</td></tr>");
+    }
+    h.push("</table></div></section>");
+
+    // Learn
+    const learn = res.learn.slice().sort((a, b) => a.r[R.orange] - b.r[R.orange]);
+    h.push('<section class="panel"><h2>Recipes to learn</h2><div class="tw"><table><tr><th>Recipe</th><th>From</th><th class="n">Price</th><th class="n">Points served</th><th class="n">Net saving</th></tr>');
+    for (const l of learn) {
+      const from = l.how === "trainer" ? "trainer" : l.how === "known" ? "known" :
+        esc(D.names[l.ri] || "recipe item") + ' <span class="muted">' + (l.source === "vendor" ? "sold by " + esc(l.at || "a vendor") : "at the auction house") + "</span>";
+      const saving = l.needed ? '<span class="muted">needed: nothing else covers it</span>' : l.net != null ? '<span class="' + (l.net >= 0 ? "gr" : "bad") + '">' + (l.net >= 0 ? "+" : "") + money(l.net) + "</span>" : "—";
+      h.push('<tr><td>' + esc(l.r[R.name]) + '</td><td class="wrap">' + from + '</td><td class="n">' + money(l.cost) + '</td><td class="n">' + l.points + '</td><td class="n">' + saving + "</td></tr>");
+    }
+    h.push("</table></div>");
+    const blocked = res.levelBlocked.filter((x) => x.r[R.orange] < state.to).sort((a, b) => a.level - b.level);
+    if (blocked.length) h.push('<div class="small muted" style="margin-top:8px">Recipe items you can&rsquo;t use yet at level' + state.level + ': ' +
+      blocked.map((x) => esc(x.r[R.name]) + " (level " + x.level + ")").join(", ") +
+      "" + "</div>");
+    if (res.skipped.length) h.push('<div class="small muted" style="margin-top:8px">Recipes you could buy that don\'t pay off, counting the crafts they add or save: ' +
+      res.skipped.map((x) => esc(x.r[R.name]) + " (" + money(x.cost) + (x.source === "vendor" ? " vendor" : " AH") + ", " + (x.net >= 0 ? "+" : "") + money(x.net) + ")").join(", ") + "</div>");
+    h.push("</section>");
+
+    // Shopping
+    h.push('<section class="panel"><h2>Shopping list</h2><div class="tw"><table><tr><th class="n">Qty</th><th>Item</th><th>Source</th><th class="n">Each</th><th class="n">Total</th></tr>');
+    for (const x of res.shop) {
+      const pp = P.pricePoint(res.house, x.id, res.scan);
+      const src = x.source === "ah" ? "AH" + (pp && !pp.current ? ' <span class="muted small">(seen ' + ago(pp.ts) + ")</span>" : "") + (pp && x.n > pp.qty ? ' <span class="bad small">only ' + pp.qty + " listed</span>" : "") : x.source;
+      h.push('<tr><td class="n">' + Math.ceil(x.n) + "</td><td>" + esc(x.name) + "</td><td>" + src + '</td><td class="n">' + money(x.cost / x.n) + '</td><td class="n">' + money(x.cost) + "</td></tr>");
+    }
+    h.push("</table></div>");
+    if (res.shop.some((x) => x.source === "ah")) h.push('<details><summary>Auctionator shopping list import</summary><textarea id="auc" readonly>' + esc(res.auctionator) +
+      '</textarea><button class="btn" id="copyAuc">Copy</button> <span class="muted small">Auctionator → Shopping → Import</span></details>');
+    h.push("</section>");
+
+    if (res.inter.length) {
+      h.push('<section class="panel"><h2>Make along the way</h2><div class="tw"><table><tr><th>Recipe</th><th>Profession</th><th class="n">Crafts</th></tr>');
+      for (const x of res.inter) h.push("<tr><td>" + esc(x.r[R.name]) + "</td><td>" + esc(x.r[R.prof]) + '</td><td class="n">' + Math.ceil(x.crafts) + "</td></tr>");
+      h.push("</table></div></section>");
+    }
+    if (res.sell.length) {
+      h.push('<section class="panel"><h2>Sell afterwards</h2><div class="tw"><table><tr><th class="n">Qty</th><th>Item</th><th class="n">Quote (after cut)</th><th class="n">Lowest now / typical</th><th class="n">Gone / added a day</th><th class="n">Chance</th><th class="n">Market takes</th><th class="n">Vendor</th></tr>');
+      for (const x of res.sell) {
+        const ss = x.ss;
+        const spike = ss && ss.now > ss.typical * 1.2 ? ' <span class="y small">spike</span>' : ss && ss.now < ss.typical * 0.8 ? ' <span class="gr small">low</span>' : "";
+        const flow = ss && !ss.thin ? Math.round(ss.gonePerDay) + " / " + Math.round(ss.addedPerDay) + (ss.addedPerDay > ss.gonePerDay * 1.2 ? ' <span class="bad small">piling up</span>' : "") : '<span class="muted">little history</span>';
+        const takes = ss ? (x.n > ss.absorb ? '<span class="bad">' + Math.round(ss.absorb) + "</span>" : Math.round(ss.absorb)) : "—";
+        h.push('<tr><td class="n">' + Math.round(x.n) + "</td><td>" + esc(x.name) + '</td><td class="n">' + (ss ? money(x.ahEach) : "—") +
+          '</td><td class="n">' + (ss ? money(ss.now) + " / " + money(ss.typical) + spike : "—") + '</td><td class="n">' + (ss ? flow : "—") +
+          '</td><td class="n">' + (ss ? Math.round(ss.chance * 100) + "%" : "—") + '</td><td class="n">' + takes +
+          '</td><td class="n">' + (x.vend ? money(x.vend) : '<span class="muted">?</span>') + "</td></tr>");
+      }
+      h.push('</table></div><div class="small muted" style="margin-top:6px">From your AuctionDB scans. Typical = median lowest price over the last 3 days. Gone / added = units that left or appeared between scans over the last 7 days (sales and expiries both count as gone). Chance = gone ÷ added. Market takes = your share of a day\'s turnover × selling days; the price slides to 70% of the quote over that many, and the rest go to the vendor. "?" = vendor price not known offline.</div></section>');
+    }
+    $("out").innerHTML = h.join("");
+  }
+  const card = (k, v) => '<div class="card"><div class="k">' + k + '</div><div class="v">' + v + "</div></div>";
+  function reagentText(r) {
+    const a = r[R.reag], out = [];
+    for (let i = 0; i < a.length; i += 2) out.push(a[i + 1] + "× " + esc(D.names[a[i]] || a[i]));
+    return out.join(", ");
+  }
+
+  let timer = null;
+  function schedule(delay) {
+    clearTimeout(timer);
+    $("busy").textContent = "working…";
+    timer = setTimeout(run, delay || 30);
+  }
+  function run() {
+    save();
+    const house = D.houses[state.house];
+    const scan = state.scan || house.scans[house.scans.length - 1];
+    $("dataline").textContent = state.house + " · AH scan " + when(scan) + " (" + ago(scan) + ") · " + D.recipes.length +
+      " recipes from ForeverRecipes " + D.frVersion + " · data built " + ago(D.built);
+    try { render(P.plan(D, state)); }
+    catch (e) { $("out").innerHTML = '<div class="warn">Planner error: ' + esc(e && e.stack || e) + "</div>"; }
+    $("busy").textContent = "";
+  }
+  fillControls();
+  schedule();
+})();
+</script>
+</body>
+</html>

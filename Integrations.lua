@@ -176,6 +176,46 @@ function Crafts.Build(data)
 end
 Crafts.Build(AskBot.RecipeData)
 
+--- Records, for the offline profession planner (planner/build.lua), each craft product's vendor
+--- sell price and each recipe item's required character level: AskBotDB.itemInfo[id] =
+--- { minLevel, sellPrice }. Runs after login in batches of 100 a second; items the client hasn't
+--- cached yet are requested and read on a second pass. Items already recorded are skipped.
+function Crafts.RecordItemInfo()
+    local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if not (get and C_Timer) then return end
+    AskBotDB = AskBotDB or {}
+    AskBotDB.itemInfo = AskBotDB.itemInfo or {}
+    local info, request = AskBotDB.itemInfo, C_Item and C_Item.RequestLoadItemDataByID
+    local ids, seen = {}, {}
+    for _, c in ipairs(Crafts.list or {}) do
+        for _, id in ipairs({ c.item or 0, c.recipe or 0 }) do
+            if id > 0 and not seen[id] and not info[id] then seen[id] = true; ids[#ids + 1] = id end
+        end
+    end
+    local i, retry, missed = 1, true, {}
+    local function step()
+        for _ = 1, 100 do
+            local id = ids[i]
+            if not id then break end
+            i = i + 1
+            local name, _, _, _, minLevel, _, _, _, _, _, sellPrice = get(id)
+            if name then
+                info[id] = { minLevel or 0, sellPrice or 0 }
+            else
+                missed[#missed + 1] = id
+                if request then pcall(request, id) end
+            end
+        end
+        if ids[i] then
+            C_Timer.After(1, step)
+        elseif retry and #missed > 0 then
+            retry, ids, i, missed = false, missed, 1, {}
+            C_Timer.After(10, step)
+        end
+    end
+    step()
+end
+
 -- Forever's profession talent tree (the legacy professions tree, 1187). Overtime (1225451)
 -- raises the skill-up chance by 4% of itself per rank: yellow 87% is 90% with one rank. Read
 -- the way ForeverRecipes does: purchased ranks are on the node, for committed entries only.

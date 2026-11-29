@@ -1934,5 +1934,26 @@ ask("lockpicking", nil, { "Rogue lockpicking quests" })
 quests[2281], quests[2282], quests[2381], chain[2282], doable[2281] = nil, nil, nil, nil, nil
 completed[2281], completed[2282] = nil, nil
 
+-- Planner item info: products' sell price and recipe items' required level, recorded after login
+-- (2302 and 2406 cached; 2303 only after a load request, picked up on the second pass).
+do
+    local realInfo, loaded = C_Item.GetItemInfo, false
+    C_Item.GetItemInfo = function(id)
+        if id == 2302 then return "Handstitched Leather Boots", nil, 1, 8, 3, nil, nil, 1, "", 0, 41 end
+        if id == 2406 then return "Pattern: Fine Leather Boots", nil, 1, 28, 18, nil, nil, 1, "", 0, 25 end
+        if id == 2303 and loaded then return "Handstitched Leather Pants", nil, 1, 10, 5, nil, nil, 1, "", 0, 60 end
+    end
+    local realReq = C_Item.RequestLoadItemDataByID
+    C_Item.RequestLoadItemDataByID = function(id) if id == 2303 then loaded = true end end
+    AskBotDB.itemInfo = nil
+    AskBot.Crafts.RecordItemInfo()
+    local info = AskBotDB.itemInfo or {}
+    local ok = info[2302] and info[2302][2] == 41 and info[2406] and info[2406][1] == 18 and not info[2303]
+    advance(15)
+    ok = ok and info[2303] and info[2303][2] == 60
+    if not ok then failures = failures + 1; print("   !! FAIL: item info for the planner") else print("ok   item info for the planner") end
+    C_Item.GetItemInfo, C_Item.RequestLoadItemDataByID = realInfo, realReq
+end
+
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))
 os.exit(failures == 0 and 0 or 1)
