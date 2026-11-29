@@ -12,6 +12,16 @@
   const ESSENCES = [[10938, 10939], [10998, 11082], [11134, 11135], [11174, 11175], [16202, 16203]];
   const COOLDOWN = (name) => /^Transmute:/.test(name) || name === "Mooncloth";
   const AH_CUT = 0.05;
+  // Profession ranks: skill cap and the character level to train it (vanilla's numbers; Forever's
+  // not confirmed). First Aid, Cooking and Poisons are left uncapped by level.
+  const RANKS = [[75, 5, "Apprentice"], [150, 10, "Journeyman"], [225, 20, "Expert"], [300, 35, "Artisan"]];
+  const UNRANKED = new Set(["First Aid", "Cooking", "Poisons"]);
+  function skillCap(prof, level) {
+    if (UNRANKED.has(prof)) return { cap: 300 };
+    let cap = 0, next = null;
+    for (const [c, l, name] of RANKS) { if (level >= l) cap = c; else if (!next) next = { cap: c, level: l, name }; }
+    return { cap, next };
+  }
   const SCARCITY = 4, SCARCITY_DEPTH = 0.25; // past the listed supply: 400% of median for 25% more units
 
   const R = { // recipe tuple fields (planner/build.lua)
@@ -42,6 +52,14 @@
     let best = null;
     for (const p of pts) if (p[0] <= scan && (!best || p[0] > best[0])) best = p;
     return best && { ts: best[0], min: best[1], med: Math.max(best[1], best[2]), qty: best[3], current: best[0] === scan };
+  }
+
+  /** Median lowest price over the 3 days up to the scan (null with fewer than 3 points). */
+  function typicalPrice(house, id, scan) {
+    const pts = (house.items[id] || []).filter((p) => p[0] <= scan && p[0] > scan - 3 * 86400);
+    if (pts.length < 3) return null;
+    const mins = pts.map((x) => x[1]).sort((a, b) => a - b);
+    return mins[Math.floor(mins.length / 2)];
   }
 
   // AH price ladder from (min, median, qty): unit x costs min + (med-min)*2x/qty up to the listed
@@ -212,7 +230,7 @@
 
   /**
    * How a product sells, from AuctionDB's scan history up to the chosen scan (last 7 days):
-   * - typical: median of the lowest price per scan over the last 3 days; quote = that (or the current lowest if lower,
+   * - typical: median of the lowest price per scan over the last 3 days; quote = the lower of that and the current lowest (or
    *   or the current lowest if priceBasis is "now"), so one-off spikes don't drive the route;
    * - gone/added per day: units that left / appeared between scans (sales plus expiries);
    * - chance: gone / added (an item piling up sells worse), 30%..97%; the fallback option when history is thin;
@@ -234,7 +252,7 @@
     const gonePerDay = thin ? 0 : gone / days, addedPerDay = thin ? 0 : added / days;
     const chance = thin ? ctx.o.sellChance / 100 : Math.max(0.3, Math.min(0.97, added > 0 ? gone / added : 0.97));
     const absorb = thin ? Math.max(1, p.qty * 0.2) : Math.max(1, gonePerDay * ctx.o.sellDays * ctx.o.sellShare / 100);
-    const quote = ctx.o.priceBasis === "now" ? p.min : Math.min(p.min, Math.round(typical * 1.2));
+    const quote = ctx.o.priceBasis === "now" ? p.min : Math.min(p.min, typical);
     return (cache[id] = { quote, now: p.min, typical, chance, absorb, gonePerDay, addedPerDay, thin, qty: p.qty });
   }
   // Selling k units on top of k0 already sold: the price slides from the quote to 70% of it over
@@ -324,6 +342,10 @@
   function plan(D, opts) {
     const o = Object.assign({}, DEFAULTS, opts);
     o.from = Math.max(1, Math.min(299, +o.from)); o.to = Math.max(o.from + 1, Math.min(300, +o.to));
+    // Stop at the skill cap your level can train; say so.
+    const sc = skillCap(o.prof, o.level);
+    let capped = null;
+    if (o.to > sc.cap) { capped = { wanted: o.to, cap: sc.cap, next: sc.next }; o.to = Math.max(o.from, sc.cap); }
     const ctx = context(D, o);
     const have = new Set();
     const buyable = [];
@@ -381,6 +403,7 @@
     }
     skipped.sort((a, b) => b.net - a.net);
     const res = summarize(ctx, cur, bought);
+    res.capped = capped;
     for (const l of res.learn) Object.assign(l, savings[l.r[R.id]] || {});
     res.skipped = skipped.map((x) => ({ r: D.recipes.find((r) => r[R.id] === x.id), net: x.net, cost: ctx.learn[x.id].cost, source: ctx.learn[x.id].source }));
     return res;
@@ -457,5 +480,5 @@
     return [name].concat(items.map((x) => '"' + x.name + '";;;;;;;;;;;;;' + Math.ceil(x.n))).join("^");
   }
 
-  root.Planner = { plan, professions, specsFor, DEFAULTS, R, SPECS, pricePoint, ladderCost, chance, parseBags };
+  root.Planner = { plan, skillCap, typicalPrice, professions, specsFor, DEFAULTS, R, SPECS, pricePoint, ladderCost, chance, parseBags };
 })(typeof window !== "undefined" ? window : globalThis);

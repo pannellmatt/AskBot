@@ -210,6 +210,9 @@
   function render(res) {
     const profit = state.mode === "profit";
     const h = [];
+    if (res.capped) h.push('<div class="warn">At level ' + state.level + " you can only train " + esc(state.prof) + " to " + res.capped.cap +
+      (res.capped.next ? ": " + res.capped.next.name + " (cap " + res.capped.next.cap + ") needs level " + res.capped.next.level : "") +
+      ", so this route stops at " + res.capped.cap + ' instead of ' + res.capped.wanted + '. <span class="muted small">Rank levels are vanilla&rsquo;s; check your trainer.</span></div>');
     if (!res.ok) h.push('<div class="warn">No usable recipe covers skill ' + res.gaps.map((g) => g.from + (g.to - g.from > 1 ? "–" + (g.to - 1) : "")).join(", ") +
       ". Raise the recipe price limit, check your level and specialisation, or mark a recipe you know.</div>");
     if (res.unknownBags.length) $("bagsWarn").textContent = "Not recognised: " + res.unknownBags.join(", "); else $("bagsWarn").textContent = "";
@@ -256,7 +259,7 @@
     h.push('<section class="panel"><h2>Shopping list</h2><div class="tw"><table><tr><th class="n">Qty</th><th>Item</th><th>Source</th><th class="n">Each</th><th class="n">Total</th></tr>');
     for (const x of res.shop) {
       const pp = P.pricePoint(res.house, x.id, res.scan);
-      const src = x.source === "ah" ? "AH" + (pp && !pp.current ? ' <span class="muted small">(seen ' + ago(pp.ts) + ")</span>" : "") + (pp && x.n > pp.qty ? ' <span class="bad small">only ' + pp.qty + " listed</span>" : "") : x.source;
+      const src = x.source === "ah" ? "AH" + (pp && !pp.current ? ' <span class="muted small">(seen ' + ago(pp.ts) + ")</span>" : "") + (pp && x.n > pp.qty ? ' <span class="bad small">only ' + pp.qty + " listed</span>" : "") + (() => { const t = P.typicalPrice(res.house, x.id, res.scan); return pp && t && pp.min > t * 1.2 ? ' <span class="y small">spike: usually ' + money(t, true) + "</span>" : ""; })() : x.source;
       h.push('<tr><td class="n">' + Math.ceil(x.n) + "</td><td>" + esc(x.name) + "</td><td>" + src + '</td><td class="n">' + money(x.cost / x.n) + '</td><td class="n">' + money(x.cost) + "</td></tr>");
     }
     h.push("</table></div>");

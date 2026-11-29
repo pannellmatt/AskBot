@@ -23,3 +23,8 @@ used only if nothing else gives a point.
 
 Settings are kept in the URL and in the browser, so a link opens the same plan.
 `node test.js Alchemy 150-275 [profit]` prints a route in the terminal.
+
+Routes stop at the skill cap your level can train (Journeyman 150 at 10, Expert 225 at 20, Artisan
+300 at 35: vanilla's numbers, not yet confirmed for Forever; `RANKS` in `engine.js`). Products are
+valued at the lower of today's lowest price and the 3-day typical price, and the shopping list flags
+reagents whose price is spiking.
