@@ -45,6 +45,11 @@ for _, spell in ipairs(spells) do
     local th, product = r[2], r[4]
     local meta = ns.RecipeMeta and ns.RecipeMeta[spell] or {}
     local cost, skill = training(ns.Trainers[spell])
+    -- Trainers listed without a price and a recipe item to buy: the item is how it's learned
+    -- (Goblin Rocket Fuel: Goblin Engineering trainers are listed, Alchemists buy the recipe).
+    local priced = false
+    for _, t in ipairs(ns.Trainers[spell] or {}) do if t[2] then priced = true end end
+    if not priced and r[5] then cost, skill = nil, nil end
     if not cost and ns.AutomaticRecipes and ns.AutomaticRecipes[spell] then cost, skill = 0, th[1] end
     if skill and skill ~= th[1] then differ = differ + 1 end
     local reagents = {}

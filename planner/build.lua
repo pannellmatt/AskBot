@@ -76,6 +76,11 @@ for spell, r in pairs(ns.Recipes) do
                 if allowed(fac, side) and (not train[side] or (t[2] or 0) < train[side]) then train[side] = t[2] or 0 end
             end
         end
+        -- Trainers listed without a price and a recipe item to buy: the item is how it's learned
+        -- (Goblin Rocket Fuel: Goblin Engineering trainers are listed, Alchemists buy the recipe).
+        local priced = false
+        for _, t in ipairs(ns.Trainers[spell] or {}) do if t[2] then priced = true end end
+        if not priced and r[5] then train.A, train.H = nil, nil end
         if ns.AutomaticRecipes[spell] then train.A, train.H = 0, 0 end
         local reag = {}
         for i = 1, #(r[3] or {}), 2 do reag[#reag + 1] = r[3][i]; reag[#reag + 1] = r[3][i + 1]; use(r[3][i]) end
