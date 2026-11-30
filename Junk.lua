@@ -48,6 +48,24 @@ local function itemInfo(id)
     if f then return f(id) end
 end
 
+-- Hunters keep meat for their pet, whatever its level or quality. The game doesn't say what an
+-- item's pet food type is (QuestieDB has no foodType on Forever), so go by its name.
+-- Only meat words: animal names ("Wolf Fang", "Bear Claw") would keep vendor trash too.
+Junk.MEAT_WORDS = { "meat", "jerky", "haunch", "mutton", "steak", "rib", "ribs", "flank", "chop",
+    "bacon", "sausage", "venison", "tenderloin", "loin", "shank", "brisket", "ham", "flesh",
+    "drumstick", "snout", "liver", "kabob", "sirloin", "pork", "sliders", "bites", "slice" }
+
+local function isMeat(id)
+    local name = itemInfo(id)
+    name = name and name:lower()
+    if not name then return false end
+    for _, w in ipairs(Junk.MEAT_WORDS) do
+        if name:find("%f[%a]" .. w .. "%f[%A]") or name:find("%f[%a]" .. w .. "s%f[%A]") then return true end
+    end
+    return false
+end
+Junk.IsMeat = isMeat
+
 --- Is the item in this bag slot soulbound? (It can't go on the AH then.)
 local function slotBound(bag, slot)
     if not (C_Item and C_Item.IsBound and ItemLocation and ItemLocation.CreateFromBagAndSlot) then return nil end
@@ -74,6 +92,7 @@ local function junkReason(id, quality, ctx)
     local _, _, _, _, _, classID, subClassID = f and f(id)
     classID = classID or select(12, itemInfo(id))
     if classID == WEAPON_CLASS and subClassID == FISHING_POLE then return nil end
+    if ctx.classFile == "HUNTER" and classID ~= WEAPON_CLASS and not isGear(id) and isMeat(id) then return nil end
     if quality == POOR then return "grey" end
     if classID == CONSUMABLE_CLASS then
         -- Food and drink only (potions, stones, scrolls and bandages stay), and only with a level

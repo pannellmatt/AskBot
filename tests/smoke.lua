@@ -1719,6 +1719,14 @@ do
         failures = failures + 1; print("   !! FAIL: cheap grey worth 9x on the AH not listed")
     end
     if soldIds[1] ~= 9191 or soldIds[2] then failures = failures + 1; print("   !! FAIL: food: sold " .. table.concat(soldIds, ",")) end
+    -- A hunter keeps meat for the pet (outgrown or not); the grey fang still sells.
+    local wasClass = { units.player[2], units.player[3] }
+    units.player[2], units.player[3] = "Hunter", "HUNTER"
+    slots, soldIds = { 9191, 9190 }, {}
+    fire("MERCHANT_SHOW")
+    advance(1)
+    if soldIds[1] ~= 9190 or soldIds[2] then failures = failures + 1; print("   !! FAIL: hunter meat: sold " .. table.concat(soldIds, ",")) end
+    units.player[2], units.player[3] = wasClass[1], wasClass[2]
     C_Item.GetItemInfo = withJunk
     -- Sword and shield vs a two-hander: the shield's armour doesn't count for Arms, so the
     -- two-handed damage upgrade is kept (it lost to the shield's armour before).
