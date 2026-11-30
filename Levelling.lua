@@ -1914,3 +1914,4 @@ Levelling.routeSubject, Levelling.answerRouteTo = routeSubject, answerRouteTo
 Levelling.questsNearSubject, Levelling.answerQuestsNear = questsNearSubject, answerQuestsNear
 Levelling.sameAreaLine = sameAreaLine
 Levelling.questsToSubject, Levelling.answerQuestsTo = questsToSubject, answerQuestsTo
+Levelling.townFlightText, Levelling.CAPITALS = townFlightText, CAPITALS

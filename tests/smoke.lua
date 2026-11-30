@@ -1972,5 +1972,29 @@ do
     C_Item.GetItemInfo, C_Item.RequestLoadItemDataByID = realInfo, realReq
 end
 
+
+-- Levelling plan: a level 20 warrior to 22. Westfall (your log + new quests) and Redridge,
+-- then the Deadmines twice: 143 opens only once the plan has done 142 (the dungeon has no
+-- kill XP, so it counts quest XP alone). 144 needs 22 and isn't doable, so it's left out.
+do
+    units.player[4] = 20
+    doable[142] = true
+    questXp[142], questXp[143], questXp[144] = 3000, 3000, 4000
+    ask("levelling plan to 22", { "Levelling plan 20 to 22 (", "Westfall|r: 5 quests - Gryan Stoutmantle",
+        "Redridge Mountains|r: 4 quests", "The Deadmines|r (dungeon): 2 quests, 2 runs, pick up in Stormwind City", "[quests]",
+        "Questie runs out of quests for you at 21" }, { "Underground Assault", "Stormwind City|r:" })
+    ask("leveling plan 22", "Levelling plan 20 to 22")
+    ask("how do i get to level 22", "Levelling plan 20 to 22", { "Quickest way" })
+    ask("level plan", "Levelling plan 20 to 25")
+    ask("levelling plan to 15", "You're already level 20.")
+    -- Debug: why each stop won. Your log counts (Red Linen Goods is grey but yours).
+    ask("levelling plan to 22 debug", { "How the first stops were picked", "At 20: |cffffd100Westfall|r",
+        "Westfall: 5 quests (2 yours)", "Redridge Mountains: 4 quests (1 yours)" })
+    if not AskBot.Compat.IsDoableAssuming(143, { [142] = true }) or AskBot.Compat.IsDoableAssuming(143, {}) then
+        failures = failures + 1; print("   !! FAIL: IsDoableAssuming")
+    end
+    doable[142] = nil
+    questXp[142], questXp[143], questXp[144] = nil, nil, nil
+end
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))
 os.exit(failures == 0 and 0 or 1)

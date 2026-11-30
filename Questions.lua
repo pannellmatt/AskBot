@@ -370,6 +370,8 @@ local function answer(question)
     if AskBot.Levelling.bestQuestsQuestion(q) then return AskBot.Levelling.answerBestQuests() end
     local nearQuest = AskBot.Levelling.questsNearSubject(q)
     if nearQuest then return AskBot.Levelling.answerQuestsNear(cleanSubject(nearQuest)) end
+    local planTo, planDebug = AskBot.LevelPlan.question(q)
+    if planTo then return AskBot.LevelPlan.answer(planTo, planDebug) end
     local routeZone = AskBot.Levelling.routeSubject(q)
     if routeZone then return AskBot.Levelling.answerRouteTo(routeZone) end
     local toZone = AskBot.Levelling.questsToSubject(q)

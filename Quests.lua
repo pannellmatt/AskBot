@@ -1555,3 +1555,4 @@ Quests.answerChain, Quests.answerAfter, Quests.findDungeon = answerChain, answer
 Quests.answerDungeonPrep, Quests.answerWhoHas = answerDungeonPrep, answerWhoHas
 Quests.REP_PATTERNS, Quests.answerRep, Quests.STARTER_QUESTIONS = REP_PATTERNS, answerRep, STARTER_QUESTIONS
 Quests.answerQuestStarters, Quests.stepText, Quests.giverText = answerQuestStarters, stepText, giverText
+Quests.questInDungeon = questInDungeon

@@ -123,10 +123,18 @@ function C.QuestXP(id)
         local ok, xp = pcall(QuestXP.GetQuestLogRewardXP, QuestXP, id)
         return ok and type(xp) == "number" and xp > 0 and xp or nil
     end
-    local row = db[id]
+    local xp = C.QuestXPAt(id, UnitLevel("player") or 1)
+    xp = xp and floor(xp * (1 + buffBonus()))
+    return xp and xp > 0 and xp or nil
+end
+
+--- XP quest `id` would give at `level`, without buffs; nil if unknown, none, or at max level.
+--- Needs QuestieDB's XP table (the levelling plan works out future levels with it).
+function C.QuestXPAt(id, level)
+    local db = xpTable()
+    local row = db and db[id]
     local qLevel, xp = row and row[1], row and row[2]
     if not (qLevel and xp and qLevel > 0 and xp > 0) then return nil end
-    local level = UnitLevel("player") or 1
     if GetMaxPlayerLevel and level >= GetMaxPlayerLevel() then return nil end
     -- The scaling is cmangos's, as Questie has it.
     xp = xp * min(10, max(1, 2 * (qLevel - level) + 20)) / 10
@@ -134,9 +142,11 @@ function C.QuestXP(id)
     elseif xp <= 500 then xp = 10 * floor((xp + 5) / 10)
     elseif xp <= 1000 then xp = 25 * floor((xp + 12) / 25)
     else xp = 50 * floor((xp + 25) / 50) end
-    xp = floor(xp * (1 + buffBonus()))
     return xp > 0 and xp or nil
 end
+
+--- The XP bonus from your buffs now (0.1 = +10%).
+function C.QuestXPBonus() return buffBonus() end
 
 --------------------------------------------------------------------------------------------
 -- Grey quests and quests you can take
@@ -152,7 +162,9 @@ function C.IsTrivial(questLevel)
     return -diff > range
 end
 
+local assumedDone -- quests the levelling plan has done along its route (C.IsDoableAssuming)
 local function isDone(id)
+    if assumedDone and assumedDone[id] then return true end
     local f = (C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted) or IsQuestFlaggedCompleted
     return f ~= nil and f(id) == true
 end
@@ -296,3 +308,11 @@ function C.IsDoable(id)
 end
 
 C.OwnIsDoable = ownIsDoable -- for tests
+
+--- Our IsDoable as if the quests in `done` (id -> true) were also completed.
+function C.IsDoableAssuming(id, done)
+    assumedDone = done
+    local ok, doable = pcall(ownIsDoable, id)
+    assumedDone = nil
+    return ok and doable == true
+end
