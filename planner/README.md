@@ -26,5 +26,5 @@ Settings are kept in the URL and in the browser, so a link opens the same plan.
 
 Routes stop at the skill cap your level can train (Journeyman 150 at 10, Expert 225 at 20, Artisan
 300 at 35: vanilla's numbers, not yet confirmed for Forever; `RANKS` in `engine.js`). Products are
-valued at the lower of today's lowest price and the 3-day typical price, and the shopping list flags
+valued at the lower of today's lowest price and the typical price (the lower of the 3-day and 2-week medians), and the shopping list flags
 reagents whose price is spiking.

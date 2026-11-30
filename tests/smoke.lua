@@ -1221,6 +1221,23 @@ end
 ask("mats for 2 linen bag", { "[Linen Bag]|r x2 (Tailoring):", "  6 |cffffffff[Bolt of Linen Cloth]|r: have 1, buy 5",
     "(AH 4s each)", "  6 |cffffffff[Coarse Thread]|r: buy 6", "(vendor 10c each)", "To buy: 20s 60c",
     "sells for 50s each, so crafting saves 37s 70c each" })
+-- A guessed vendor price (4x what vendors pay) gives way to the AH (Frilled Lichen: a Black Market
+-- agent "sells" it, guess 1s 20c, AH 35s); a price seen at a merchant still wins.
+do
+    local realInfo = C_Item.GetItemInfo
+    C_Item.GetItemInfo = function(id)
+        if id == 2320 then return "Coarse Thread", il(2320), 1, 5, 0, "Trade Goods", "Cloth", 20, "", 0, 2 end
+        return realInfo(id)
+    end
+    local seen = AskBotDB.vendorPrices[2320]
+    AskBotDB.vendorPrices[2320] = nil
+    ahPrices[2320], ahAges[2320] = 50, 0
+    ask("mats for 2 linen bag", { "(AH 50c each)" }, { "(vendor" })
+    AskBotDB.vendorPrices[2320] = seen
+    ask("mats for 2 linen bag", { "(vendor 10c each)" })
+    ahPrices[2320], ahAges[2320] = nil, nil
+    C_Item.GetItemInfo = realInfo
+end
 ask("what do i need to make brown linen pants", { "Brown Linen Pants", "have 1, buy 1" })
 -- A recipe shift-clicked from the profession window: mats, cost and profit.
 local craftLink = "|cffffd000|Henchant:3755|h[Tailoring: Linen Bag]|h|r"

@@ -54,12 +54,20 @@
     return best && { ts: best[0], min: best[1], med: Math.max(best[1], best[2]), qty: best[3], current: best[0] === scan };
   }
 
-  /** Median lowest price over the 3 days up to the scan (null with fewer than 3 points). */
-  function typicalPrice(house, id, scan) {
-    const pts = (house.items[id] || []).filter((p) => p[0] <= scan && p[0] > scan - 3 * 86400);
+  /** Median lowest price per scan over `days` days up to the scan (null with fewer than 3 points). */
+  function medianLow(house, id, scan, days) {
+    const pts = (house.items[id] || []).filter((p) => p[0] <= scan && p[0] > scan - days * 86400);
     if (pts.length < 3) return null;
     const mins = pts.map((x) => x[1]).sort((a, b) => a - b);
     return mins[Math.floor(mins.length / 2)];
+  }
+  /**
+   * Typical price: the lower of the 3-day and 2-week medians of the lowest price, so a spike lasting a few
+   * days doesn't count as normal (Fire Protection Potion 2026-11-29: ~31s for a day against ~9-11s usually).
+   */
+  function typicalPrice(house, id, scan) {
+    const short = medianLow(house, id, scan, 3), long = medianLow(house, id, scan, 14);
+    return short == null ? long : long == null ? short : Math.min(short, long);
   }
 
   // AH price ladder from (min, median, qty): unit x costs min + (med-min)*2x/qty up to the listed
@@ -230,8 +238,8 @@
 
   /**
    * How a product sells, from AuctionDB's scan history up to the chosen scan (last 7 days):
-   * - typical: median of the lowest price per scan over the last 3 days; quote = the lower of that and the current lowest (or
-   *   or the current lowest if priceBasis is "now"), so one-off spikes don't drive the route;
+   * - typical: the lower of the 3-day and 2-week medians of the lowest price per scan; quote = the lower of that and the
+   *   current lowest (or the current lowest if priceBasis is "now"), so spikes don't drive the route;
    * - gone/added per day: units that left / appeared between scans (sales plus expiries);
    * - chance: gone / added (an item piling up sells worse), 30%..97%; the fallback option when history is thin;
    * - absorb: how many you can sell: your share of what goes per day, over the selling days.
@@ -242,16 +250,24 @@
     const pts = (ctx.house.items[id] || []).filter((p) => p[0] <= ctx.scan && p[0] > ctx.scan - 7 * 86400);
     const p = ctx.point(id);
     if (!p || !pts.length) return (cache[id] = null);
-    const recent = pts.filter((x) => x[0] > ctx.scan - 3 * 86400);
-    const mins = (recent.length >= 3 ? recent : pts).map((x) => x[1]).sort((a, b) => a - b);
-    const typical = mins[Math.floor(mins.length / 2)];
-    let gone = 0, added = 0;
-    for (let i = 1; i < pts.length; i++) { const d = pts[i][3] - pts[i - 1][3]; if (d < 0) gone -= d; else added += d; }
-    const days = pts.length > 1 ? (pts[pts.length - 1][0] - pts[0][0]) / 86400 : 0;
-    const thin = pts.length < 4 || days < 1;
-    const gonePerDay = thin ? 0 : gone / days, addedPerDay = thin ? 0 : added / days;
-    const chance = thin ? ctx.o.sellChance / 100 : Math.max(0.3, Math.min(0.97, added > 0 ? gone / added : 0.97));
-    const absorb = thin ? Math.max(1, p.qty * 0.2) : Math.max(1, gonePerDay * ctx.o.sellDays * ctx.o.sellShare / 100);
+    let typical = typicalPrice(ctx.house, id, ctx.scan);
+    if (typical == null) { const mins = pts.map((x) => x[1]).sort((a, b) => a - b); typical = mins[Math.floor(mins.length / 2)]; }
+    // Flow over the last day when it has enough scans, else the week: a flood (Shadow Oil, Troll's Blood
+    // on 2026-11-29: ~1,900-4,200 listed a day against ~400-800 gone) shows there long before the
+    // week's average notices it.
+    const flow = (list) => {
+      let gone = 0, added = 0;
+      for (let i = 1; i < list.length; i++) { const d = list[i][3] - list[i - 1][3]; if (d < 0) gone -= d; else added += d; }
+      return { gone, added, days: list.length > 1 ? (list[list.length - 1][0] - list[0][0]) / 86400 : 0, n: list.length };
+    };
+    const week = flow(pts), lastDay = flow(pts.filter((x) => x[0] > ctx.scan - 86400));
+    const f = lastDay.n >= 3 && lastDay.days >= 0.25 ? lastDay : week;
+    const thin = week.n < 4 || week.days < 1;
+    const gonePerDay = thin ? 0 : f.gone / f.days, addedPerDay = thin ? 0 : f.added / f.days;
+    const chance = thin ? ctx.o.sellChance / 100 : Math.max(0.1, Math.min(0.97, f.added > 0 ? f.gone / f.added : 0.97));
+    // More listed than goes in the selling days: you're one seller of many, so you sell fewer.
+    const saturation = gonePerDay > 0 ? Math.min(1, gonePerDay * ctx.o.sellDays / Math.max(1, p.qty)) : 1;
+    const absorb = thin ? Math.max(1, p.qty * 0.2) : Math.max(1, gonePerDay * ctx.o.sellDays * ctx.o.sellShare / 100 * saturation);
     const quote = ctx.o.priceBasis === "now" ? p.min : Math.min(p.min, typical);
     return (cache[id] = { quote, now: p.min, typical, chance, absorb, gonePerDay, addedPerDay, thin, qty: p.qty });
   }

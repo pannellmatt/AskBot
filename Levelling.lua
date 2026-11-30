@@ -1224,8 +1224,11 @@ local function unitPrice(itemId)
     if not P.Available() then return nil end
     local ah = P.Auction(itemId)
     local sold = ItemDB.vendors(itemId)
-    local vendor = sold and #sold > 0 and P.VendorBuy(itemId)
-    if vendor and (not ah or vendor <= ah) then return vendor, "vendor" end
+    local vendor, guessed
+    if sold and #sold > 0 then vendor, guessed = P.VendorBuy(itemId) end
+    -- A guessed vendor price (4x what vendors pay) never undercuts a real AH price: some listed
+    -- vendors are limited-stock or Black Market agents.
+    if vendor and (not ah or (not guessed and vendor <= ah)) then return vendor, "vendor" end
     return ah
 end
 

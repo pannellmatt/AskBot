@@ -386,11 +386,16 @@ local function reagentPrice(id, steady)
     local P = AskBot.Prices
     if not id then return nil end
     local vendor = ItemDB.vendors and ItemDB.vendors(id)
-    local vb = P and P.VendorBuy and P.VendorBuy(id)
-    if vendor and #vendor > 0 and vb then return vb, "vendor" end
+    local vb, guessed = nil, false
+    if P and P.VendorBuy then vb, guessed = P.VendorBuy(id) end
+    -- A price seen at a merchant wins. A guessed one (4x what vendors pay) only stands in when the
+    -- AH has none: Frilled Lichen is listed as sold by a Black Market agent, so the guess said
+    -- 1s 20c while the AH wanted 35s.
+    if vendor and #vendor > 0 and vb and not guessed then return vb, "vendor" end
     local ah = P and P.Available() and P.Auction(id) or nil
     if steady and P and P.Typical then ah = P.Typical(id) or ah end
     if ah then return ah, "AH" end
+    if vendor and #vendor > 0 and vb then return vb, "vendor" end
     if vendor and #vendor > 0 then return nil, "vendor" end
 end
 
