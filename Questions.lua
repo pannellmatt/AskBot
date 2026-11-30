@@ -108,6 +108,15 @@ local SPECIAL = {
         "^what should i mine$", "^where should i go mining$", "^where to go mining$", "^where can i go mining$",
         "^where should i level mining$", "^where to level mining$", "^where do i level mining$", "^levell?ing mining$",
         "^level mining$", "^mining nodes$", "^ore$", "^ores$" } },
+    { "lockpickBest", {
+        "^where can i level lockpicking$", "^where should i level lockpicking$", "^where to level lockpicking$",
+        "^where do i level lockpicking$", "^levell?ing lockpicking$", "^level lockpicking$", "^lockpicking$",
+        "^where can i lockpick$", "^where should i lockpick$", "^where to lockpick$", "^footlockers?$",
+        "^where can i level lock picking$", "^where should i level lock picking$", "^where to level lock picking$",
+        "^levell?ing lock picking$", "^level lock picking$", "^lock picking$", "^where are the footlockers$",
+        "^lockpicking skill ups?$", "^how do i level lockpicking$", "^how to level lockpicking$",
+        "^lockpicking (%d+)$", "^lock picking (%d+)$", "^my lockpicking is (%d+)$", "^lockpicking is (%d+)$",
+        "^set lockpicking (%d+)$", "^set lockpicking to (%d+)$", "^my lockpicking skill is (%d+)$" } },
     { "herbBest", {
         "^where can i herb$", "^where should i herb$", "^where do i herb$", "^where to herb$",
         "^where can i pick herbs$", "^where should i pick herbs$", "^where to pick herbs$", "^where can i find herbs$",
@@ -227,6 +236,7 @@ local SPECIAL_ANSWERS = {
     group = function() return answerGroup() end,
     mineBest = function() return answerGatherBest("Mining") end,
     herbBest = function() return answerGatherBest("Herbalism") end,
+    lockpickBest = function(n) return AskBot.Lockpicking.answer(tonumber(n)) end,
     next = function() return answerPlan() end,
     questLog = function() return answerQuestLog() end,
     handIn = function() return answerHandInRoute() end,

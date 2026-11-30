@@ -115,7 +115,7 @@ events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "TRADE_SKILL_LIST_UPDATE",
     "TRADE_SKILL_DATA_SOURCE_CHANGED", "CRAFT_SHOW", "CRAFT_UPDATE", "UPDATE_MOUSEOVER_UNIT", "PLAYER_TARGET_CHANGED",
     "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_ENTERING_WORLD", "HEARTHSTONE_BOUND", "TRAINER_SHOW", "TRAINER_UPDATE",
-    "LEARNED_SPELL_IN_TAB", "MERCHANT_SHOW", "TRAIT_CONFIG_UPDATED" }) do
+    "LEARNED_SPELL_IN_TAB", "MERCHANT_SHOW", "TRAIT_CONFIG_UPDATED", "CHAT_MSG_SKILL" }) do
     local valid = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(event)
     if valid then pcall(events.RegisterEvent, events, event) end
 end
@@ -145,6 +145,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         AskBotCharDB = AskBotCharDB or {}
         AskBotCharDB.knownTaxi = AskBotCharDB.knownTaxi or {}
         waitForData()
+        pcall(AskBot.Lockpicking.HookTooltip)
         C_Timer.After(20, function() pcall(AskBot.Crafts.RecordItemInfo) end)
     elseif event == "TAXIMAP_OPENED" then
         local ok, learned = pcall(D.RecordTaxiNodes)
@@ -169,6 +170,8 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif event == "HEARTHSTONE_BOUND" then
         -- Set at an inn: you're standing next to it.
         C_Timer.After(0.5, function() pcall(D.RecordBind) end)
+    elseif event == "CHAT_MSG_SKILL" then
+        pcall(AskBot.Lockpicking.OnSkillMessage, ...)
     elseif event == "UPDATE_MOUSEOVER_UNIT" or event == "PLAYER_TARGET_CHANGED" then
         pcall(learnCreature, event == "UPDATE_MOUSEOVER_UNIT" and "mouseover" or "target")
     elseif event:find("^TRADE_SKILL") or event:find("^CRAFT") then

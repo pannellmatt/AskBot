@@ -1996,5 +1996,77 @@ do
     doable[142] = nil
     questXp[142], questXp[143], questXp[144] = nil, nil, nil
 end
+
+-- Where to level lockpicking: a level 20 rogue with Lockpicking 85. Waterlogged Footlockers
+-- (~70) are yellow, the Practice Lockbox is green, Battered (~110) is next; Defias Pillagers
+-- drop Iron Lockboxes (~70). Then the tooltip says the Waterlogged one needs 75.
+do
+    local realClass = { units.player[2], units.player[3] }
+    units.player[2], units.player[3] = "Rogue", "ROGUE"
+    skillLines[#skillLines + 1] = { "Lockpicking", false, 85 }
+    objects[179487] = { "Waterlogged Footlocker", { [RR] = { { 40, 60 }, { 42, 62 } }, [W] = { { 30, 30 } } } }
+    objects[179486] = { "Battered Footlocker", { [RR] = { { 60, 60 } } } }
+    objects[178244] = { "Practice Lockbox", { [RR] = { { 25, 25 } } } }
+    items[4634] = { name = "Iron Lockbox", npcDrops = { 17 } }
+    ask("where should i level lockpicking", { "Lockpicking 85|cffaaaaaa (up to 100)|r:",
+        "Waterlogged Footlocker|r <|cffff8040Lockpicking ~70|r>", "Most footlockers:|r Redridge Mountains 2",
+        "then Battered Footlocker at ~110", "Lockboxes: pick pockets of mobs level 14-15 for",
+        "Iron Lockbox", "Most of those mobs:|r Westfall 1" }, { "Practice Lockbox" })
+    ask("lockpicking", "Waterlogged Footlocker")
+    -- The user's case: Lockpicking (80 of 100) under a collapsed "Class Skills" header is hidden
+    -- from the skill list; it's opened for the look and closed again.
+    do
+        local realNum, realInfo = GetNumSkillLines, GetSkillLineInfo
+        local all = { { "Class Skills", true }, { "Lockpicking", false, 80, 100 }, { "Professions", true }, { "Mining", false, 70, 75 } }
+        local open = { ["Class Skills"] = false, Professions = true }
+        local function visible()
+            local list, show = {}, true
+            for _, l in ipairs(all) do
+                if l[2] then list[#list + 1] = l; show = open[l[1]] elseif show then list[#list + 1] = l end
+            end
+            return list
+        end
+        GetNumSkillLines = function() return #visible() end
+        GetSkillLineInfo = function(i)
+            local l = visible()[i]
+            if l[2] then return l[1], true, open[l[1]] end
+            return l[1], false, nil, l[3], 0, 0, l[4]
+        end
+        ExpandSkillHeader = function(i) open[visible()[i][1]] = true end
+        CollapseSkillHeader = function(i) open[visible()[i][1]] = false end
+        ask("where should i level lockpicking", "Lockpicking 80|cffaaaaaa (up to 100)|r:", { "You don't have" })
+        if open["Class Skills"] ~= false then failures = failures + 1; print("   !! FAIL: header left open") end
+        GetNumSkillLines, GetSkillLineInfo, ExpandSkillHeader, CollapseSkillHeader = realNum, realInfo, nil, nil
+    end
+
+    local lines = { "Waterlogged Footlocker", "Locked", "Requires Lockpicking (75)" }
+    for i in ipairs(lines) do _G["TestTipTextLeft" .. i] = { GetText = function() return lines[i] end } end
+    local tip = { NumLines = function() return #lines end, GetName = function() return "TestTip" end,
+        GetItem = function() return nil end }
+    AskBot.Lockpicking.ReadTooltip(tip)
+    ask("where to level lockpicking", "Waterlogged Footlocker|r <|cffff8040Lockpicking 75|r>")
+    lines[1], lines[3] = "Iron Lockbox", "Requires Lockpicking (80)"
+    tip.GetItem = function() return "Iron Lockbox", "|cffffffff|Hitem:4634::::::::20:::::|h[Iron Lockbox]|h|r" end
+    AskBot.Lockpicking.ReadTooltip(tip)
+    ask("where to level lockpicking", "Iron Lockbox|r <|cffff8040Lockpicking 80|r>")
+
+    -- Forever: no Lockpicking skill line. Unknown until a skill-up message or "/ab lockpicking N".
+    table.remove(skillLines)
+    local realIPS = IsPlayerSpell
+    IsPlayerSpell = function(id) return id == 1804 end
+    ask("where should i level lockpicking", "I haven't seen your Lockpicking skill yet (the most at level 20 is 100)",
+        { "You don't have", "Footlocker" })
+    AskBot.Lockpicking.OnSkillMessage("Your skill in Mining has increased to 71.")
+    AskBot.Lockpicking.OnSkillMessage("Your skill in Lockpicking has increased to 81.")
+    ask("lockpicking", { "Lockpicking 81|cffaaaaaa (up to 100)|r:", "Waterlogged Footlocker" })
+    ask("my lockpicking is 45", { "Lockpicking 45|cffaaaaaa (up to 100)|r:", "Practice Lockbox", "then Waterlogged Footlocker" })
+    ask("lockpicking", "Lockpicking 45")
+    AskBotCharDB.lockpicking = nil
+    IsPlayerSpell = realIPS
+    units.player[2], units.player[3] = realClass[1], realClass[2]
+    ask("where to level lockpicking", "Lockpicking is a rogue skill.")
+    objects[179487], objects[179486], objects[178244], items[4634] = nil, nil, nil, nil
+    AskBotDB.lockSkill = nil
+end
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))
 os.exit(failures == 0 and 0 or 1)

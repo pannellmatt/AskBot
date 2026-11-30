@@ -96,6 +96,7 @@ The nearest node, the zones with the most nodes, and whether your skill is high 
 - `/ab where can I mine copper` (or `/ab copper ore`, `/ab tin nodes`); add a zone to stay in it: `/ab tin loch modan`, `/ab copper in elwynn`
 - `/ab Peacebloom` (or `/ab where can I pick Kingsblood`)
 - `/ab where should I mine` / `/ab where should I level herbalism`: the best node for your current skill, and what opens up next.
+- `/ab where should I level lockpicking` (or `/ab lockpicking`, `footlockers`; `/ab lockpicking 45` tells AskBot your skill): for rogues, the nearest footlockers that give you skill-ups (coloured like skill-ups), the zones with the most of them and what opens up next, then the mob level to pick pockets at for the best lockbox for your skill and where those mobs are. Lock skills start as vanilla's numbers (shown with "~"); mouse over a footlocker or a lockbox and AskBot saves the real number from its tooltip. Forever doesn't list Lockpicking with your skills, so AskBot reads your skill from the "Your skill in Lockpicking has increased to N" message.
 
 ### Professions
 AskBot knows every Forever recipe, including Forever's new ones: what it makes, its reagents, the skill it's orange, yellow, green and grey at on Forever, what trainers charge for it, the pattern, plan or formula that teaches it, and any specialisation it needs. This data comes built in, taken from **ForeverRecipes** (you don't need it installed). Open each profession window once so AskBot knows your skill and which recipes you've already learned.

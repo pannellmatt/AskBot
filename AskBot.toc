@@ -27,6 +27,7 @@ LevelPlan.lua
 GearAnswers.lua
 Junk.lua
 Professions.lua
+Lockpicking.lua
 Questions.lua
 AskBot.lua
 Sharing.lua
