@@ -16,6 +16,15 @@ console.log("inter:", res.inter.map((x) => `${x.r[13]} x${x.crafts.toFixed(0)}`)
 const assert = require("assert");
 assert.strictEqual(P.ladderCost({ min: 10, med: 20, qty: 10 }, 0, 10), 10 * 10 + 1 * 100 / 2 * 2);
 assert(Math.abs(P.chance({ o: { overtime: 0 } }, [0, "", 90, 90, 110, 130], 110) - 0.5) < 1e-9);
+// relisting: deposit is 2.5% of vendor per hour (Dark Leather Tunic 6s 89c -> 4s 13c for 24 h)
+const L = (o, ss, each, vend) => P.bestListing({ o: Object.assign({}, P.DEFAULTS, o) }, ss, each, vend);
+assert.strictEqual(L({ listHours: 24 }, { chance: 0.5 }, 9000, 689).dep, 413);
+// worth a lot more than the vendor: relist as often as the selling days allow (3 days of 8 h = 9)
+assert.strictEqual(L({}, { chance: 0.5 }, 1000, 100).n, 9);
+// barely above the vendor price, rarely sells, big deposit: vendor it
+assert.strictEqual(L({ listHours: 24 }, { chance: 0.1 }, 700, 689).n, 0);
+// relisting costs time: with a high cost per relist, list once
+assert.strictEqual(L({ relistCost: 5000 }, { chance: 0.5 }, 1000, 100).n, 1);
 console.log("ALL PASSED");
 const r2 = P.plan(D, { prof: "Alchemy", from: 150, to: 275 });
 console.log("savings:", r2.learn.map((l) => `${l.r[13]} ${l.how} ${l.at || ""} ${l.needed ? "needed" : g(l.net || 0)}`).join("; "));

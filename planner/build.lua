@@ -58,6 +58,15 @@ local function npcFaction(npc)
     local n = ns.Npcs[npc]
     return n and n[2] or false -- "A", "H" or false (both)
 end
+-- Zones only some players can reach (paid areas): their trainers and vendors are left out.
+local PAID_MAPS = { [2521] = "Zephras Isle" }
+local function paidOnly(npc)
+    local n = ns.Npcs[npc]
+    for i = 3, n and #n or 0 do
+        if type(n[i]) == "table" and n[i][2] and not PAID_MAPS[n[i][2]] then return false end
+    end
+    return n and type(n[3]) == "table" and PAID_MAPS[n[3][2]] and true or false
+end
 local function allowed(fac, side) return not fac or fac == side end
 
 -- ---------------------------------------------------------------- recipes
@@ -72,6 +81,7 @@ for spell, r in pairs(ns.Recipes) do
         local train = {}
         for _, t in ipairs(ns.Trainers[spell] or {}) do
             local fac = npcFaction(t[1])
+            if paidOnly(t[1]) then fac = "none" end
             for _, side in ipairs({ "A", "H" }) do
                 if allowed(fac, side) and (not train[side] or (t[2] or 0) < train[side]) then train[side] = t[2] or 0 end
             end
@@ -104,7 +114,7 @@ for _, rec in ipairs(recipes) do
             local money, onlyMoney = 0, true
             for _, c in ipairs(costs) do if c.kind == "money" then money = money + c.amount else onlyMoney = false end end
             local fac = npcFaction(npc)
-            if onlyMoney and money > 0 then
+            if onlyMoney and money > 0 and not paidOnly(npc) then
                 for _, side in ipairs({ "A", "H" }) do
                     if allowed(fac, side) and (not e[side] or money < e[side]) then
                         local n = ns.Npcs[npc]
@@ -133,6 +143,7 @@ for id in pairs(used) do
         for _, s in ipairs(sellers) do
             local fac = s.faction or npcFaction(s.npc)
             if s.factionGroup == 2 then fac = "A" elseif s.factionGroup == 4 then fac = "H" end
+            if s.npc and paidOnly(s.npc) then fac = "none" end
             local unit = s.price and s.price / math.max(1, s.stack or 1)
             for _, side in ipairs({ "A", "H" }) do
                 if allowed(fac, side) then

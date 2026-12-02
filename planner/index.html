@@ -96,7 +96,10 @@
       <label class="f" style="margin-top:8px"><span>Cost of your time per craft (copper; steers away from long grinds)</span><input type="number" id="craftWeight" min="0" step="5"></label>
       <label class="f"><span>Price products at</span><select id="priceBasis"><option value="typical">typical price (ignores spikes)</option><option value="now">lowest listed now</option></select></label>
       <label class="f"><span>Days you'll spend selling</span><input type="number" id="sellDays" min="0.5" step="0.5"></label>
+      <label class="f"><span>Listing length</span><select id="listHours"><option value="2">2 hours</option><option value="8">8 hours</option><option value="24">24 hours</option></select></label>
+      <label class="f"><span>Cost of your time per relist (copper)</span><input type="number" id="relistCost" min="0" step="5"></label>
       <label class="f"><span>Your share of each item's daily turnover (%)</span><input type="number" id="sellShare" min="1" max="100" step="5"></label>
+      <label class="f"><span>Share of disappearing listings that sold, not expired (%)</span><input type="number" id="soldShare" min="5" max="100" step="5"></label>
       <label class="f"><span>Chance to sell when an item has little history (%)</span><input type="number" id="sellChance" min="0" max="100" step="5"></label>
     </details>
     <label class="f"><span>Recipes you already know <span class="muted">(click to remove)</span></span><div class="chips" id="knownChips"></div></label>
@@ -133,7 +136,7 @@
 
   // ---------------------------------------------------------------- state (URL, then saved, then defaults)
   const KEYS = Object.keys(P.DEFAULTS);
-  const LIST = new Set(["known", "excluded"]), NUM = new Set(["scan", "from", "to", "level", "spec", "bartering", "overtime", "maxRecipe", "craftWeight", "sellChance", "sellDays", "sellShare"]);
+  const LIST = new Set(["known", "excluded"]), NUM = new Set(["scan", "from", "to", "level", "spec", "bartering", "overtime", "maxRecipe", "craftWeight", "sellChance", "sellDays", "sellShare", "listHours", "relistCost", "soldShare"]);
   const BOOL = new Set(["honored", "useAH"]);
   let state = Object.assign({}, P.DEFAULTS, { house: Object.keys(D.houses)[0] });
   try { Object.assign(state, JSON.parse(localStorage.getItem("plannerState") || "{}")); } catch (e) {}
@@ -173,8 +176,8 @@
     $("specwrap").style.display = specs.length ? "" : "none";
     $("spec").innerHTML = opt(0, "none", !state.spec) + specs.map((s) => opt(s.id, s.name, s.id === state.spec)).join("");
     $("overtime").innerHTML = [0, 1, 2, 3, 4, 5].map((n) => opt(n, n ? "rank " + n + " (+" + 4 * n + "%)" : "none", n === state.overtime)).join("");
-    for (const k of ["from", "to", "level", "maxRecipe", "craftWeight", "sellChance", "sellDays", "sellShare"]) $(k).value = state[k];
-    $("bartering").value = state.bartering; $("priceBasis").value = state.priceBasis;
+    for (const k of ["from", "to", "level", "maxRecipe", "craftWeight", "sellChance", "sellDays", "sellShare", "relistCost", "soldShare"]) $(k).value = state[k];
+    $("bartering").value = state.bartering; $("priceBasis").value = state.priceBasis; $("listHours").value = state.listHours;
     $("honored").checked = state.honored; $("useAH").checked = state.useAH;
     $("bags").value = state.bags;
     for (const b of $("mode").children) b.classList.toggle("on", b.dataset.v === state.mode);
@@ -183,8 +186,8 @@
   }
   function set(k, v) { state[k] = v; if (k === "house") state.scan = 0; if (k === "prof") { state.spec = 0; if (state.also === v) state.also = ""; } fillControls(); schedule(); }
   for (const k of ["house", "prof", "also", "priceBasis"]) $(k).addEventListener("change", (e) => set(k, e.target.value));
-  for (const k of ["scan", "spec", "bartering", "overtime"]) $(k).addEventListener("change", (e) => set(k, +e.target.value));
-  for (const k of ["from", "to", "level", "maxRecipe", "craftWeight", "sellChance", "sellDays", "sellShare"])
+  for (const k of ["scan", "spec", "bartering", "overtime", "listHours"]) $(k).addEventListener("change", (e) => set(k, +e.target.value));
+  for (const k of ["from", "to", "level", "maxRecipe", "craftWeight", "sellChance", "sellDays", "sellShare", "relistCost", "soldShare"])
     $(k).addEventListener("change", (e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) set(k, v); });
   for (const k of ["honored", "useAH"]) $(k).addEventListener("change", (e) => set(k, e.target.checked));
   $("bags").addEventListener("input", (e) => { state.bags = e.target.value; schedule(600); });
@@ -205,7 +208,8 @@
   function colourAt(r, s) { return s < r[R.yellow] ? "o" : s < r[R.green] ? "y" : s < r[R.grey] ? "gr" : "gy"; }
   const thresholds = (r) => '<span class="o">' + r[R.orange] + '</span> <span class="y">' + r[R.yellow] + '</span> <span class="gr">' + r[R.green] + '</span> <span class="gy">' + r[R.grey] + "</span>";
   const acts = (r) => '<span class="act" data-act="know" data-id="' + r[R.id] + '" title="I already know this recipe">know it</span><span class="act" data-act="excl" data-id="' + r[R.id] + '" title="Don\'t use this recipe">exclude</span>';
-  const fmtN = (n) => n >= 10 ? Math.round(n).toString() : n.toFixed(1);
+  // Crafts are averages (1 / skill-up chance per point): show whole crafts, the average on hover.
+  const fmtCrafts = (n) => "<span title=\"average " + n.toFixed(1) + " (skill-ups are a chance)\">" + Math.max(1, Math.round(n)) + "</span>";
 
   function render(res) {
     const profit = state.mode === "profit";
@@ -232,7 +236,7 @@
       const r = s.r;
       const alts = s.alts.map((a, i) => "#" + (i + 2) + " " + esc(a.r[R.name]) + " (" + money(profit ? -a.perPoint : a.perPoint) + "/pt)").join("<br>");
       h.push("<tr><td>" + s.from + "–" + s.to + '</td><td class="wrap"><span class="' + colourAt(r, s.from) + '">' + esc(r[R.name]) + "</span>" + acts(r) +
-        "<div class=\"alt\">" + reagentText(r) + "</div></td><td>" + thresholds(r) + '</td><td class="n">' + fmtN(s.crafts) + '</td><td class="n">' +
+        "<div class=\"alt\">" + reagentText(r) + "</div></td><td>" + thresholds(r) + '</td><td class="n">' + fmtCrafts(s.crafts) + '</td><td class="n">' +
         money(profit ? -s.score : s.score) + '</td><td class="alt">' + (alts || "—") + "</td></tr>");
     }
     h.push("</table></div></section>");
@@ -273,7 +277,7 @@
       h.push("</table></div></section>");
     }
     if (res.sell.length) {
-      h.push('<section class="panel"><h2>Sell afterwards</h2><div class="tw"><table><tr><th class="n">Qty</th><th>Item</th><th class="n">Quote (after cut)</th><th class="n">Lowest now / typical</th><th class="n">Gone / added a day</th><th class="n">Chance</th><th class="n">Market takes</th><th class="n">Vendor</th></tr>');
+      h.push('<section class="panel"><h2>Sell afterwards</h2><div class="tw"><table><tr><th class="n">Qty</th><th>Item</th><th class="n">Quote (after cut)</th><th class="n">Lowest now / typical</th><th class="n">Gone / added a day</th><th class="n">Chance a day</th><th class="n">Market takes</th><th class="n">Vendor</th><th>Listing</th></tr>');
       for (const x of res.sell) {
         const ss = x.ss;
         const spike = ss && ss.now > ss.typical * 1.2 ? ' <span class="y small">spike</span>' : ss && ss.now < ss.typical * 0.8 ? ' <span class="gr small">low</span>' : "";
@@ -282,11 +286,18 @@
         h.push('<tr><td class="n">' + Math.round(x.n) + "</td><td>" + esc(x.name) + '</td><td class="n">' + (ss ? money(x.ahEach) : "—") +
           '</td><td class="n">' + (ss ? money(ss.now) + " / " + money(ss.typical) + spike : "—") + '</td><td class="n">' + (ss ? flow : "—") +
           '</td><td class="n">' + (ss ? Math.round(ss.chance * 100) + "%" : "—") + '</td><td class="n">' + takes +
-          '</td><td class="n">' + (x.vend ? money(x.vend) : '<span class="muted">?</span>') + "</td></tr>");
+          '</td><td class="n">' + (x.vend ? money(x.vend) : '<span class="muted">?</span>') + "</td><td>" + listingText(x) + "</td></tr>");
       }
-      h.push('</table></div><div class="small muted" style="margin-top:6px">From your AuctionDB scans. Typical = median lowest price over the last 3 days. Gone / added = units that left or appeared between scans over the last 7 days (sales and expiries both count as gone). Chance = gone ÷ added. Market takes = your share of a day\'s turnover × selling days; the price slides to 70% of the quote over that many, and the rest go to the vendor. "?" = vendor price not known offline.</div></section>');
+      h.push('</table></div><div class="small muted" style="margin-top:6px">From your AuctionDB scans. Typical = median lowest price over the last 3 days. Gone / added = units that left or appeared between scans over the last 7 days (sales and expiries both count as gone). Chance a day = gone × the share you set as sold ÷ added (AuctionDB can't tell a sale from an expiry). Listing = how many times it pays to list each one (up to what fits in your selling days), the chance it sells by then, and the deposits you'd expect to lose on expired listings (2.5% of the vendor price per hour listed, refunded on a sale) plus your time per relist; "vendor it" when the AH doesn't beat that. Market takes = your share of a day\'s sales (gone × sold share) × selling days; the price slides to 70% of the quote over that many, and the rest go to the vendor. "?" = vendor price not known offline.</div></section>');
     }
     $("out").innerHTML = h.join("");
+  }
+  function listingText(x) {
+    const l = x.list;
+    if (!l) return "—";
+    if (!l.n) return '<span class="bad">vendor it</span>';
+    const lost = l.lost > 0.5 ? " · " + money(Math.round(l.lost)) + " deposits lost" : "";
+    return (l.n > 1 ? "up to " + l.n + "× " : "once, ") + state.listHours + "h · " + Math.round(l.sells * 100) + "% sell" + lost;
   }
   const card = (k, v) => '<div class="card"><div class="k">' + k + '</div><div class="v">' + v + "</div></div>";
   function reagentText(r) {

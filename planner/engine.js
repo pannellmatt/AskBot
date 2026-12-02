@@ -12,6 +12,9 @@
   const ESSENCES = [[10938, 10939], [10998, 11082], [11134, 11135], [11174, 11175], [16202, 16203]];
   const COOLDOWN = (name) => /^Transmute:/.test(name) || name === "Mooncloth";
   const AH_CUT = 0.05;
+  // AH deposit: 2.5% of the vendor price per hour listed (Dark Leather Tunic, vendor 6s 89c: 4s 13c
+  // for 24 h on Forever, 2026-12-02; vanilla's rule). Kept if the item expires, refunded if it sells.
+  const DEPOSIT_PER_HOUR = 0.025;
   // Profession ranks: skill cap and the character level to train it (vanilla's numbers; Forever's
   // not confirmed). First Aid, Cooking and Poisons are left uncapped by level.
   const RANKS = [[75, 5, "Apprentice"], [150, 10, "Journeyman"], [225, 20, "Expert"], [300, 35, "Artisan"]];
@@ -32,6 +35,7 @@
   const DEFAULTS = {
     house: "", scan: 0, prof: "Alchemy", mode: "skillup", from: 1, to: 300, also: "", level: 60, spec: 0,
     honored: false, bartering: 0, overtime: 0, maxRecipe: 50, craftWeight: 20, sellChance: 80, sellDays: 3, sellShare: 20, priceBasis: "typical",
+    listHours: 8, relistCost: 10, soldShare: 60,
     useAH: true, known: [], excluded: [], bags: "",
   };
 
@@ -263,13 +267,15 @@
     const week = flow(pts), lastDay = flow(pts.filter((x) => x[0] > ctx.scan - 86400));
     const f = lastDay.n >= 3 && lastDay.days >= 0.25 ? lastDay : week;
     const thin = week.n < 4 || week.days < 1;
-    const gonePerDay = thin ? 0 : f.gone / f.days, addedPerDay = thin ? 0 : f.added / f.days;
-    const chance = thin ? ctx.o.sellChance / 100 : Math.max(0.1, Math.min(0.97, f.added > 0 ? f.gone / f.added : 0.97));
+    // "Gone" is sales plus expiries (a scan can't tell them apart): only soldShare of it counts as sold.
+    const sold = (ctx.o.soldShare == null ? 60 : ctx.o.soldShare) / 100;
+    const gonePerDay = thin ? 0 : f.gone / f.days, addedPerDay = thin ? 0 : f.added / f.days, soldPerDay = gonePerDay * sold;
+    const chance = thin ? ctx.o.sellChance / 100 : Math.max(0.1, Math.min(0.97, f.added > 0 ? f.gone * sold / f.added : 0.97));
     // More listed than goes in the selling days: you're one seller of many, so you sell fewer.
-    const saturation = gonePerDay > 0 ? Math.min(1, gonePerDay * ctx.o.sellDays / Math.max(1, p.qty)) : 1;
-    const absorb = thin ? Math.max(1, p.qty * 0.2) : Math.max(1, gonePerDay * ctx.o.sellDays * ctx.o.sellShare / 100 * saturation);
+    const saturation = soldPerDay > 0 ? Math.min(1, soldPerDay * ctx.o.sellDays / Math.max(1, p.qty)) : 1;
+    const absorb = thin ? Math.max(1, p.qty * 0.2) : Math.max(1, soldPerDay * ctx.o.sellDays * ctx.o.sellShare / 100 * saturation);
     const quote = ctx.o.priceBasis === "now" ? p.min : Math.min(p.min, typical);
-    return (cache[id] = { quote, now: p.min, typical, chance, absorb, gonePerDay, addedPerDay, thin, qty: p.qty });
+    return (cache[id] = { quote, now: p.min, typical, chance, absorb, gonePerDay, soldPerDay, addedPerDay, thin, qty: p.qty });
   }
   // Selling k units on top of k0 already sold: the price slides from the quote to 70% of it over
   // the units the market absorbs; past that a product goes to the vendor.
@@ -278,6 +284,27 @@
     if (a <= b) return { ah: 0, factor: 0 };
     const f = (x) => x - 0.3 * x * x / (2 * absorb);
     return { ah: a - b, factor: f(a) - f(b) };
+  }
+
+  /**
+   * Best way to sell one unit worth `each` on the AH (after the cut) and `vend` at a vendor: list it up to N
+   * times (N from 0, straight to the vendor, to as many listings as fit in the selling days), where
+   * each listing sells with the item's daily chance scaled to the listing length, an expired one loses
+   * its deposit, each relist costs your time, and what never sells goes to the vendor.
+   */
+  function bestListing(ctx, ss, each, vend) {
+    const o = ctx.o, h = o.listHours || 24;
+    const c = Math.max(0, Math.min(1, 1 - Math.pow(1 - ss.chance, h / 24)));
+    const dep = Math.floor(vend * DEPOSIT_PER_HOUR * h);
+    const max = Math.max(1, Math.floor((o.sellDays * 24) / h + 1e-9));
+    let best = { n: 0, value: vend, sells: 0, lost: 0, listings: 0, dep, c };
+    for (let n = 1; n <= max; n++) {
+      const q = Math.pow(1 - c, n), sells = 1 - q, listings = c > 0 ? sells / c : n;
+      const lost = (listings - sells) * dep, effort = (listings - 1) * (o.relistCost || 0);
+      const value = sells * each + q * vend - lost - effort;
+      if (value > best.value + 1e-9) best = { n, value, sells, lost, listings, dep, c };
+    }
+    return best;
   }
 
   function productValue(ctx, st, r, units) {
@@ -289,8 +316,8 @@
     if (!ss) return { value: vend * units, ah: 0 };
     const sl = sellSlide(ss.absorb, st.sold[id] || 0, units);
     const net = ss.quote * (1 - AH_CUT);
-    // Each unit put up: sells with the item's chance at its slid price, else goes to the vendor.
-    const ahValue = sl.factor * net * ss.chance + sl.ah * (1 - ss.chance) * vend;
+    // Each unit put up: listed (and relisted) at its slid price while that pays, else vendored.
+    const ahValue = sl.ah > 0 ? sl.ah * bestListing(ctx, ss, sl.factor * net / sl.ah, vend).value : 0;
     return { value: ahValue + vend * (units - sl.ah), ah: sl.ah };
   }
 
@@ -473,7 +500,7 @@
     const sell = Object.entries(made).map(([id, n]) => {
       const ss = o.mode === "profit" || true ? sellStats(ctx, +id) : null, vend = ctx.sellValue(+id);
       const ahEach = ss ? ss.quote * (1 - AH_CUT) : 0;
-      return { id: +id, name: D.names[id] || "Item " + id, n, ahEach, vend, ss,
+      return { id: +id, name: D.names[id] || "Item " + id, n, ahEach, vend, ss, list: ss ? bestListing(ctx, ss, ahEach, vend) : null,
         absorbed: ss ? Math.min(1, ss.absorb / n) : 0, likely: ss ? ss.chance : 0 };
     }).sort((a, b) => b.n * Math.max(b.ahEach, b.vend) - a.n * Math.max(a.ahEach, a.vend));
     const spent = shop.reduce((t, x) => t + x.cost, 0);
@@ -496,5 +523,5 @@
     return [name].concat(items.map((x) => '"' + x.name + '";;;;;;;;;;;;;' + Math.ceil(x.n))).join("^");
   }
 
-  root.Planner = { plan, skillCap, typicalPrice, professions, specsFor, DEFAULTS, R, SPECS, pricePoint, ladderCost, chance, parseBags };
+  root.Planner = { plan, skillCap, typicalPrice, professions, specsFor, DEFAULTS, R, SPECS, pricePoint, ladderCost, chance, parseBags, bestListing };
 })(typeof window !== "undefined" ? window : globalThis);
