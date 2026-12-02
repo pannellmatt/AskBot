@@ -25,6 +25,9 @@ assert.strictEqual(L({}, { chance: 0.5 }, 1000, 100).n, 9);
 assert.strictEqual(L({ listHours: 24 }, { chance: 0.1 }, 700, 689).n, 0);
 // relisting costs time: with a high cost per relist, list once
 assert.strictEqual(L({ relistCost: 5000 }, { chance: 0.5 }, 1000, 100).n, 1);
+// the page's own script must parse (an unescaped ' in a '...' string once stopped it loading)
+const html = require("fs").readFileSync(__dirname + "/index.html", "utf8");
+for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(m[1]);
 console.log("ALL PASSED");
 const r2 = P.plan(D, { prof: "Alchemy", from: 150, to: 275 });
 console.log("savings:", r2.learn.map((l) => `${l.r[13]} ${l.how} ${l.at || ""} ${l.needed ? "needed" : g(l.net || 0)}`).join("; "));
