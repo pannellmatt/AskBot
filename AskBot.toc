@@ -17,6 +17,7 @@ Options.lua
 Compat.lua
 Data.lua
 RecipeData.lua
+PetData.lua
 Integrations.lua
 Gear.lua
 Output.lua
@@ -28,6 +29,7 @@ GearAnswers.lua
 Junk.lua
 Professions.lua
 Lockpicking.lua
+PetPlanner.lua
 Questions.lua
 AskBot.lua
 Sharing.lua

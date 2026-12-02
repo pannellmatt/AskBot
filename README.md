@@ -97,6 +97,7 @@ The nearest node, the zones with the most nodes, and whether your skill is high 
 - `/ab Peacebloom` (or `/ab where can I pick Kingsblood`)
 - `/ab where should I mine` / `/ab where should I level herbalism`: the best node for your current skill, and what opens up next.
 - `/ab where should I level lockpicking` (or `/ab lockpicking`, `footlockers`; `/ab lockpicking 45` tells AskBot your skill): for rogues, the nearest footlockers that give you skill-ups (coloured like skill-ups), the zones with the most of them and what opens up next, then the mob level to pick pockets at for the best lockbox for your skill and where those mobs are. Lock skills start as vanilla's numbers (shown with "~"); mouse over a footlocker or a lockbox and AskBot saves the real number from its tooltip. Forever doesn't list Lockpicking with your skills, so AskBot reads your skill from the "Your skill in Lockpicking has increased to N" message.
+- `/ab pet upgrades` (or `what can my pet learn`, `what should I tame`): for hunters, what your pet can learn next. Ranks you already know say "teach it in Beast Training". Others name the best beast to tame for the highest rank your pet's level allows, within your level: verified tames first, then not elite, then nearest, with a pin. Each line shows the training points (red if your pet hasn't enough free) and the next rank's pet level, plus the pet trainer's skills (Growl, Great Stamina, Natural Armor, resistances). With your pet stabled, it uses the last pet it saw. `/ab pet upgrades for cat` (or `what can a cat learn`) plans for a new pet of any family at your level.
 
 ### Professions
 AskBot knows every Forever recipe, including Forever's new ones: what it makes, its reagents, the skill it's orange, yellow, green and grey at on Forever, what trainers charge for it, the pattern, plan or formula that teaches it, and any specialisation it needs. This data comes built in, taken from **ForeverRecipes** (you don't need it installed). Open each profession window once so AskBot knows your skill and which recipes you've already learned.
@@ -228,6 +229,8 @@ AskBot answers in whichever chat tab you type in, so you can give it a tab of it
 AskBot stands on the shoulders of **Questie** and **QuestieDB** (data), **HereBeDragons** (map maths), **TomTom**, **AtlasLoot** and **Auctionator**. Thanks to their authors.
 
 Recipe data (`RecipeData.lua`) is baked from **ForeverRecipes** by Ismail and contributors (GPL-3.0), which draws on WoW Forever client data and the [CMaNGOS Classic DB](https://github.com/cmangos/classic-db) (GPL-3.0). `tools/frbake.lua` rebuilds it when ForeverRecipes updates.
+
+Hunter pet data (`PetData.lua`) is baked from [**TrueshotLodge**](https://github.com/chazlander/TrueshotLodge) by Chazlander (MIT): every pet ability rank and the beasts that teach it on WoW Forever, with player-verified tames. `tools/tslbake.lua` rebuilds it.
 
 ## License
 

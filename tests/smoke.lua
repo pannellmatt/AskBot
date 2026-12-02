@@ -2076,5 +2076,64 @@ do
     objects[179487], objects[179486], objects[178244], items[4634] = nil, nil, nil, nil
     AskBotDB.lockSkill = nil
 end
+-- Pet upgrades: a level 20 hunter with a level 16 wolf that knows Bite 2 and Growl 1. The
+-- hunter knows Furious Howl 1 (teach now); Bite 3 needs a tame: the verified Elite Wolf beats
+-- the untamed Coyote; Bite 4's only beast is level 25 (too high), and Dash needs pet 30.
+do
+    local realData, realClass = AskBot.PetData, { units.player[2], units.player[3] }
+    local function pack(x, y)
+        local A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        local n = math.floor(x * 5 + 0.5) * 501 + math.floor(y * 5 + 0.5)
+        local function d(v) return A:sub(v + 1, v + 1) end
+        return d(math.floor(n / 4096)) .. d(math.floor(n / 64) % 64) .. d(n % 64)
+    end
+    AskBot.PetData = { version = "test",
+        families = { Wolf = { diet = "Meat" }, Cat = { diet = "Meat, Fish" } },
+        abilities = {
+            { name = "Bite", families = { "Wolf", "Cat" }, ranks = { { 1, 1, 1, 101, 201, {} }, { 2, 8, 4, 102, 202, { 900 } },
+                { 3, 16, 7, 103, 203, { 901, 902 } }, { 4, 24, 10, 104, 204, { 903 } } } },
+            { name = "Dash", families = { "Wolf", "Cat" }, ranks = { { 1, 30, 15, 121, 221, { 905 } } } },
+            { name = "Furious Howl", families = { "Wolf" }, ranks = { { 1, 10, 10, 111, 211, { 904 } }, { 2, 24, 15, 112, 212, {} } } },
+            { name = "Growl", trainer = true, ranks = { { 1, 1, 0, 131, 231, {} }, { 2, 10, 0, 132, 232, {} } } },
+            { name = "Prowl", families = { "Cat" }, ranks = { { 1, 12, 0, 141, 241, { 906 } } } },
+        },
+        beasts = {
+            [900] = { "Young Wolf", "Wolf", 8, 9, false, true, { 40 }, { [1436] = pack(50, 50) } },
+            [901] = { "Elite Wolf", "Wolf", 16, false, "Elite", true, { 40 }, { [1436] = pack(60, 60) .. pack(61, 61) } },
+            [902] = { "Coyote", "Wolf", 16, 17, false, false, { 40 }, { [1436] = pack(40, 40) } },
+            [903] = { "Big Wolf", "Wolf", 25, 26, false, true, { 44 }, { [1433] = pack(50, 50) } },
+            [904] = { "Howler", "Wolf", 12, 12, false, true, { 44 }, { [1433] = pack(50, 50) } },
+            [906] = { "Night Cat", "Cat", 13, 14, "Rare", true, { 44 }, { [1433] = pack(20, 30) } },
+        } }
+    units.player[2], units.player[3] = "Hunter", "HUNTER"
+    local petOut = true
+    local realExists, realLevelFn, realIPS, realName = UnitExists, UnitLevel, IsPlayerSpell, UnitName
+    UnitExists = function(u) if u == "pet" then return petOut end return realExists(u) end
+    UnitLevel = function(u) if u == "pet" then return 16 end return realLevelFn(u) end
+    UnitName = function(u) if u == "pet" then return "Fang" end return realName(u) end
+    UnitCreatureFamily = function(u) return u == "pet" and "Wolf" or nil end
+    HasPetSpells = function() return 2 end
+    GetSpellBookItemInfo = function(slot) return "PETACTION", ({ 202, 231 })[slot] end
+    GetPetTrainingPoints = function() return 20, 5 end
+    IsPlayerSpell = function(id) return id == 111 end
+    ask("pet upgrades", { "Fang, Wolf level 16, 15 TP free", "eats Meat",
+        "Furious Howl 1|r <+10 TP>: you know it - teach it in Beast Training",
+        "Bite 3 <+3 TP>: tame |cffffd100Elite Wolf|r 16", "elite", "Westfall", "rank 4 at pet 24",
+        "Pet trainer:|r Growl 2", "To learn: stable your pet" },
+        { "Coyote", "Big Wolf", "Dash", "Prowl" })
+    -- Stabled: the last pet seen is used.
+    petOut = false
+    ask("what can my pet learn", { "Fang, Wolf level 16", "(last seen)", "Bite 3" })
+    -- A fresh cat at your level: Prowl from the rare Night Cat in Redridge.
+    ask("what can a cat learn", { "A new Cat at level 20", "Prowl 1 <0 TP>: tame |cffffd100Night Cat|r 13-14", "rare",
+        "Redridge Mountains" }, { "Furious Howl" })
+    ask("pet upgrades for dragons", "I don't know the pet family \"dragons\". Families: Cat, Wolf.")
+    units.player[2], units.player[3] = realClass[1], realClass[2]
+    ask("pet upgrades", "Pet upgrades are for hunters")
+    ask("pet upgrades for wolves", "A new Wolf at level 20")
+    UnitExists, UnitLevel, IsPlayerSpell, UnitName = realExists, realLevelFn, realIPS, realName
+    UnitCreatureFamily, HasPetSpells, GetSpellBookItemInfo, GetPetTrainingPoints = nil, nil, nil, nil
+    AskBot.PetData, AskBotCharDB.pet = realData, nil
+end
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))
 os.exit(failures == 0 and 0 or 1)
