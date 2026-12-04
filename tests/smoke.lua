@@ -1132,6 +1132,12 @@ advance(1)
 ask("spells i can learn", "Ready to train (1): |cffffd100Rend|r 3", { "Growl" })
 ask("skills available", "Ready to train (1): |cffffd100Rend|r 3")
 ask("available spells", "Ready to train (1): |cffffd100Rend|r 3")
+-- Beast Training (the spellbook, no NPC) uses the same window: it isn't read, and class spells stay unlearned
+UnitGUID = realGuid
+trainerList = { { "Claw", "Rank 2", "available", nil, 1, 4 } }
+fire("TRAINER_SHOW")
+advance(1)
+ask("skills available", { "Ready to train (1): |cffffd100Rend|r 3", "Next at level 28" }, { "Claw" })
 -- Forever's rows: name, type, no rank. Each rank of a spell is its own entry (by level), and
 -- an old list that stored the type as the rank is dropped.
 AskBotCharDB.training.spells["Heroic Strike|unavailable"] = { name = "Heroic Strike", rank = "unavailable", level = 56 }

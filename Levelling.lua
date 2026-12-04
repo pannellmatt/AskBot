@@ -777,10 +777,21 @@ local function isClassTrainerWindow()
     if IsTradeskillTrainer and IsTradeskillTrainer() then return false end
     local guid = UnitGUID and UnitGUID("npc")
     local npcId = guid and tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
-    local sub = npcId and NpcDB.subName(npcId)
+    -- No NPC: Beast Training from the spellbook uses the same window. It isn't the class trainer.
+    if not npcId then return false end
+    local sub = NpcDB.subName(npcId)
     if not sub then return true end -- a trainer Questie doesn't know
     local t = targetsById[askerClass()]
     return t ~= nil and t.test(sub:lower(), function() return true end)
+end
+
+local function isPetAbility(name)
+    local P = AskBot.PetData
+    if not (P and name) then return false end
+    for _, a in ipairs(P.abilities) do
+        if a.name == name then return true end
+    end
+    return false
 end
 
 --- Reads the open class trainer window into AskBotCharDB.training, merged with earlier visits.
@@ -791,8 +802,10 @@ local function recordTraining()
     AskBotCharDB.training = t
     -- Lists saved before 0.14.1 on Forever stored the type as the rank, one entry per spell
     -- name (the highest rank won): drop them, this visit rebuilds the list.
+    -- Beast Training was once read as the class trainer: drop its pet abilities (this visit
+    -- also un-ticks the class spells it marked learned).
     for key, e in pairs(t.spells) do
-        if SERVICE_TYPES[e.rank] then t.spells[key] = nil end
+        if SERVICE_TYPES[e.rank] or isPetAbility(e.name) then t.spells[key] = nil end
     end
     local visible, collapsed = {}, false
     for i = 1, (GetNumTrainerServices() or 0) do
@@ -888,7 +901,7 @@ local function answerTraining()
     end
     local now, nextLevel, cost = {}, nil, 0
     for _, e in pairs(t.spells) do
-        if not e.used and e.level then
+        if not e.used and e.level and not isPetAbility(e.name) then
             if e.level <= level then
                 now[#now + 1] = e
                 cost = cost + (e.cost or 0)
@@ -913,7 +926,7 @@ local function answerTraining()
     if nextLevel then
         local later = {}
         for _, e in pairs(t.spells) do
-            if not e.used and e.level == nextLevel then later[#later + 1] = e end
+            if not e.used and e.level == nextLevel and not isPetAbility(e.name) then later[#later + 1] = e end
         end
         table.sort(later, bySpell)
         local labels = {}
