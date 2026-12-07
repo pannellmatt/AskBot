@@ -68,6 +68,21 @@ local function mailKey(index, part)
     return table.concat({ tostring(sender), tostring(subject), string.format("%.4f", daysLeft or 0), part }, "|")
 end
 
+-- What mail `index` holds: the first attachment's name and id, and the count across all its
+-- attachments. A purchase of more than a stack comes as one mail with several stacks attached
+-- (50 Copper Bar: 20 + 20 + 10, 2026-12-07), and its invoice's price is for all of them.
+local function attached(index)
+    local name, itemID, total
+    for a = 1, (ATTACHMENTS_MAX_RECEIVE or 16) do
+        local n, id, _, count = GetInboxItem(index, a)
+        if n then
+            name, itemID = name or n, itemID or id
+            if n == name then total = (total or 0) + (count or 1) end
+        end
+    end
+    return name, itemID, total
+end
+
 -- Called as the money or item is taken from mail `index` (post-hook; see Sales.Hook).
 function Sales.OnTake(index, what)
     if not (GetInboxHeaderInfo and index) then return end
@@ -113,7 +128,7 @@ function Sales.OnTake(index, what)
         local key = mailKey(index, "item")
         if taken[key] then return end
         taken[key] = true
-        local name, itemID, _, n = GetInboxItem(index, 1)
+        local name, itemID, n = attached(index)
         return add({ k = "bought", id = itemID, name = name or itemName, q = n or count or 1, price = bid, seller = buyer })
     elseif what == "item" and hasItem then
         local kind, subjName = returnedKind(subject)
@@ -121,7 +136,7 @@ function Sales.OnTake(index, what)
         local key = mailKey(index, "item")
         if taken[key] then return end
         taken[key] = true
-        local name, itemID, _, n = GetInboxItem(index, 1)
+        local name, itemID, n = attached(index)
         return add({ k = kind, id = itemID, name = name or subjName, q = n or 1 })
     end
 end

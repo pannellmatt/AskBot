@@ -2207,7 +2207,11 @@ do
         return nil, nil, m.sender, m.subject, m.money or 0, 0, m.days, m.item and 1 or nil
     end
     function GetInboxInvoiceInfo(i) local m = mail[i]; if m and m.invoice then return unpack(m.invoice) end end
-    function GetInboxItem(i) local m = mail[i]; if m and m.item then return m.item[1], m.item[2], nil, m.item[3] end end
+    function GetInboxItem(i, a)
+        local m = mail[i]
+        local it = m and (m.items and m.items[a or 1] or (a or 1) == 1 and m.item)
+        if it then return it[1], it[2], nil, it[3] end
+    end
     function TakeInboxMoney() end
     function TakeInboxItem() end
     function AutoLootMailItem() end
@@ -2234,6 +2238,11 @@ do
         { sender = "Stormwind Auction House", subject = "Auction won: Swiftthistle", days = 29.7, item = { "Swiftthistle", 2452, 20 },
           invoice = { "buyer", "Swiftthistle", "Seller", 13000, 13000, 0, 0 } },
         { sender = "Friend", subject = "Auction expired: a joke", days = 29.6, money = 100 },
+        -- 50 bought in one purchase: three stacks in one mail, one invoice for all of them.
+        { sender = "Stormwind Auction House", subject = "Auction won: Copper Bar", days = 29.55,
+          item = { "Copper Bar", 2840, 20 },
+          items = { { "Copper Bar", 2840, 20 }, { "Copper Bar", 2840, 20 }, { "Copper Bar", 2840, 10 } },
+          invoice = { "buyer", "Copper Bar", "Seller", 7850, 7850, 0, 0 } },
         -- Posted before AskBot recorded postings, and Forever's invoice has no count: unknown, not 1.
         { sender = "Stormwind Auction House", subject = "Auction successful: Frilled Lichen", money = 40673, days = 29.5,
           invoice = { "seller", "Frilled Lichen", "", 42750, 42750, 60, 2137, 0, 0, false, nil } },
@@ -2244,7 +2253,10 @@ do
     TakeInboxMoney(1); mail[1].money = 0; TakeInboxMoney(1) -- a retry (money already gone) counts once
     AutoLootMailItem(2); TakeInboxItem(3)
     TakeInboxMoney(4) -- ordinary mail money: not a sale
-    TakeInboxMoney(5); TakeInboxMoney(6)
+    TakeInboxItem(5, 1); TakeInboxItem(5, 2) -- stacks taken one at a time: one purchase
+    assert(log[5].k == "bought" and log[5].q == 50 and log[5].price == 7850, "multi-stack purchase: " .. tostring(log[5].q))
+    table.remove(log, 5)
+    TakeInboxMoney(6); TakeInboxMoney(7)
     assert(#log == 6, "six entries, got " .. #log)
     assert(log[5].k == "sold" and log[5].q == nil and log[5].qs == nil, "unknown count stays unknown")
     assert(log[6].q == 5 and log[6].qs == "posting", "count from the posting's deposit")
