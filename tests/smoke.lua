@@ -1726,6 +1726,17 @@ do
     if soldIds[1] or not text2:find("Fine Tunic of Strength]|h|r ~28s 50c", 1, true) then
         failures = failures + 1; print("   !! FAIL: random suffix tunic worth listing not kept with its suffix")
     end
+    -- One cheap listing today (45c) but a 20s typical price: kept at the typical price, not vendored.
+    AuctionDB.LastPrice = function(_, key) if key == "9017:12721" then return { 1800000000 - 3600, 45, 2000, 9 } end end
+    AuctionDB.Typical = function(_, key) if key == "9017:12721" then return 2000, 2500, 12 end end
+    slots, soldIds = { 9017 }, {}
+    local from3 = #output + 1
+    fire("MERCHANT_SHOW")
+    advance(1)
+    local text3 = table.concat(output, "\n", from3)
+    if soldIds[1] or not text3:find("Fine Tunic of Strength]|h|r ~19s", 1, true) then
+        failures = failures + 1; print("   !! FAIL: a dip in today's lowest price got the tunic vendored")
+    end
     AuctionDB, GetServerTime, C_Container.GetContainerItemLink = nil, realServerTime, nil
     -- Food: Haunch of Meat (level 5) sells at 20; a level-15 snack doesn't yet; a level-3 potion
     -- never does (food and drink only). A grey worth 1s 31c on the AH vs 15c at the vendor stays.

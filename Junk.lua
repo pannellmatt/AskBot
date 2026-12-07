@@ -155,7 +155,15 @@ function Junk.Scan(ids)
                     -- Random suffix gear ("of Strength") at that suffix's price, not every suffix's.
                     local link = slotLink(bag, slot)
                     local key = P and P.SuffixKey and P.SuffixKey(link) or id
-                    local ah = not bound and P and (P.SaleOf and P.SaleOf(id, link) or P.Sale(id)) or nil
+                    -- Its typical price when known, not today's lowest: you can list it once a cheap one
+                    -- has gone. Bard's Trousers of the Bear (2026-12-07): one listing at 8s among 9,
+                    -- 13s-27s typical, sold for 38s; the 8s made it look like vendor junk (5s 25c).
+                    local ah
+                    if not bound and P then
+                        local sale, typical
+                        if P.SaleOf then sale, typical = P.SaleOf(id, link) else sale, typical = P.Sale(id) end
+                        ah = typical or sale
+                    end
                     local net = ah and math.floor(ah * (1 - Junk.AH_CUT))
                     if net and net >= vendor * Junk.AH_RATIO and net - vendor >= Junk.AH_MARGIN then
                         if not seenAh[key] then seenAh[key] = true; out.ah[#out.ah + 1] = { id = id, link = link, ah = net, vendor = vendor } end
