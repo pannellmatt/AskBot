@@ -2221,6 +2221,12 @@ do
     function CalculateAuctionDeposit() return 120 end
     AUCTION_EXPIRED_MAIL_SUBJECT, AUCTION_REMOVED_MAIL_SUBJECT = "Auction expired: %s", "Auction cancelled: %s"
     AskBotDB.sales = nil
+    -- Auctionator's event bus: it announces each post (PostAttempt) before calling PostAuction.
+    local listener
+    local realAuctionator = Auctionator
+    Auctionator = Auctionator or {}
+    Auctionator.EventBus = { Register = function(_, l, events) if events[1] == "selling_post_attempt" then listener = l end end }
+    Auctionator.Selling = { Events = { PostAttempt = "selling_post_attempt" } }
     AskBot.Sales.Hook()
 
     sellSlot = { "Elixir of Lesser Agility", 3390, 5 }
@@ -2229,6 +2235,17 @@ do
     local log = AskBotDB.sales.log
     assert(#log == 1 and log[1].k == "posted" and log[1].id == 3390 and log[1].q == 5 and log[1].stacks == 2
         and log[1].hours == 8 and log[1].deposit == 120 and log[1].c == "Me-Forever", "posting recorded")
+    -- Posted through Auctionator: recorded once, from its event (the item's link, its deposit for all stacks).
+    assert(listener, "listening to Auctionator's posts")
+    listener:ReceiveEvent("selling_post_attempt", { numStacks = 3, stackSize = 1, duration = 2, startingBid = 7600,
+        buyoutPrice = 7999, deposit = 1227,
+        itemInfo = { itemLink = "|cff1eff00|Hitem:3490::::::::20:::::|h[Deadly Bronze Poniard]|h|r" } })
+    PostAuction(7600, 7999, 2, 1, 3)
+    assert(#log == 2 and log[2].name == "Deadly Bronze Poniard" and log[2].id == 3490 and log[2].stacks == 3
+        and log[2].q == 1 and log[2].buyout == 7999 and log[2].hours == 8 and log[2].deposit == 1227, "Auctionator posting recorded once")
+    table.remove(log, 2)
+    Auctionator.EventBus, Auctionator.Selling = nil, nil
+    if not realAuctionator then Auctionator = nil end
 
     mail = {
         { sender = "Stormwind Auction House", subject = "Auction successful: Elixir of Lesser Agility", money = 4750, days = 29.9,

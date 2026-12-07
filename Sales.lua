@@ -179,16 +179,54 @@ function Sales.OnSellSlot()
     slot = name and { name = name, id = itemID, q = count } or nil
 end
 
+local HOURS = { [1] = 2, [2] = 8, [3] = 24, [120] = 2, [480] = 8, [1440] = 24 }
+
+-- Auctionator says what it's about to post (its PostAttempt event, just before it calls PostAuction),
+-- with the item's link: no postings were recorded on Forever from PostAuction alone (2026-12-07).
+local fromAuctionator
+function Sales.OnAuctionatorPost(d)
+    if type(d) ~= "table" then return end
+    local link = d.itemInfo and d.itemInfo.itemLink
+    local id = link and tonumber(link:match("item:(%d+)"))
+    local name = link and link:match("%[(.-)%]")
+    if not name then return end
+    fromAuctionator = true
+    local stacks = d.numStacks or 1
+    return add({ k = "posted", id = id, name = name, q = d.stackSize or 1, stacks = stacks, bid = d.startingBid,
+        buyout = d.buyoutPrice, hours = HOURS[d.duration] or d.duration,
+        deposit = d.deposit, via = "Auctionator" }) -- Auctionator's deposit is for all the stacks
+end
+
 function Sales.OnPost(minBid, buyout, runTime, stackSize, numStacks)
+    -- Auctionator's post: already recorded from its event.
+    if fromAuctionator then fromAuctionator = false; return end
     local name, _, count, _, _, _, _, _, _, itemID
-    if GetAuctionSellItemInfo then name, _, count, _, _, _, _, _, _, itemID = GetAuctionSellItemInfo() end
+    if GetAuctionSellItemInfo then
+        local ok, n, _, c, _, _, _, _, _, _, i = pcall(GetAuctionSellItemInfo)
+        if ok then name, count, itemID = n, c, i end
+    end
+    if type(name) ~= "string" then name = nil end
     if not name and slot then name, itemID, count = slot.name, slot.id, slot.q end
     if not name then return end
     if not itemID then itemID = idForName(name) end
-    local hours = ({ [1] = 2, [2] = 8, [3] = 24, [120] = 2, [480] = 8, [1440] = 24 })[runTime] or runTime
-    local deposit = CalculateAuctionDeposit and CalculateAuctionDeposit(runTime, stackSize, numStacks)
+    local hours = HOURS[runTime] or runTime
+    local deposit
+    -- Classic clients: GetAuctionDeposit(duration, bid, buyout, stack, stacks), as Auctionator uses it.
+    local okD, dep
+    if GetAuctionDeposit then okD, dep = pcall(GetAuctionDeposit, runTime, minBid, buyout, stackSize, numStacks)
+    elseif CalculateAuctionDeposit then okD, dep = pcall(CalculateAuctionDeposit, runTime, stackSize, numStacks) end
+    if okD and type(dep) == "number" then deposit = dep end
     return add({ k = "posted", id = itemID, name = name, q = stackSize or count or 1, stacks = numStacks or 1,
         bid = minBid, buyout = buyout, hours = hours, deposit = deposit })
+end
+
+-- An error while recording goes to the error handler (BugGrabber) once, instead of vanishing.
+local reported
+local function report(ok, err)
+    if not ok and not reported then
+        reported = true
+        if geterrorhandler then geterrorhandler()(err) end
+    end
 end
 
 local hooked
@@ -203,7 +241,16 @@ function Sales.Hook()
             pcall(Sales.OnTake, i, "money"); pcall(Sales.OnTake, i, "item")
         end)
     end
-    if PostAuction then hooksecurefunc("PostAuction", function(...) pcall(Sales.OnPost, ...) end) end
+    if PostAuction then hooksecurefunc("PostAuction", function(...) report(pcall(Sales.OnPost, ...)) end) end
+    local A = _G.Auctionator
+    local event = A and A.EventBus and A.Selling and A.Selling.Events and A.Selling.Events.PostAttempt
+    if event then
+        pcall(A.EventBus.Register, A.EventBus, {
+            ReceiveEvent = function(_, name, details)
+                if name == event then report(pcall(Sales.OnAuctionatorPost, details)) end
+            end,
+        }, { event })
+    end
 end
 
 --------------------------------------------------------------------------------------------
