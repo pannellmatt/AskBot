@@ -43,6 +43,11 @@ local function containerApi()
         (C and C.GetContainerItemInfo) or GetContainerItemInfo, (C and C.UseContainerItem) or UseContainerItem
 end
 
+local function slotLink(bag, slot)
+    local f = (C_Container and C_Container.GetContainerItemLink) or GetContainerItemLink
+    return f and f(bag, slot) or nil
+end
+
 local function itemInfo(id)
     local f = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if f then return f(id) end
@@ -147,10 +152,13 @@ function Junk.Scan(ids)
                     and ctx.spec and junkReason(id, quality, ctx)
                 if reason then
                     -- Soulbound items can't be auctioned: vendor them whatever the AH says.
-                    local ah = not bound and P and P.Sale(id) or nil
+                    -- Random suffix gear ("of Strength") at that suffix's price, not every suffix's.
+                    local link = slotLink(bag, slot)
+                    local key = P and P.SuffixKey and P.SuffixKey(link) or id
+                    local ah = not bound and P and (P.SaleOf and P.SaleOf(id, link) or P.Sale(id)) or nil
                     local net = ah and math.floor(ah * (1 - Junk.AH_CUT))
                     if net and net >= vendor * Junk.AH_RATIO and net - vendor >= Junk.AH_MARGIN then
-                        if not seenAh[id] then seenAh[id] = true; out.ah[#out.ah + 1] = { id = id, ah = net, vendor = vendor } end
+                        if not seenAh[key] then seenAh[key] = true; out.ah[#out.ah + 1] = { id = id, link = link, ah = net, vendor = vendor } end
                     elseif not net and not bound and quality and quality >= 2 then
                         -- A green or blue with no AH price: could be worth a lot, so keep it.
                         if not seenUnpriced[id] then seenUnpriced[id] = true; out.unpriced[#out.unpriced + 1] = id end
@@ -236,7 +244,7 @@ function Junk.OnMerchant()
                 local parts = {}
                 for i, e in ipairs(junk.ah) do
                     if i > 3 then parts[#parts + 1] = GREY .. "+" .. (#junk.ah - 3) .. "|r"; break end
-                    parts[#parts + 1] = itemLinkText(e.id) .. " ~" .. AskBot.Prices.Format(e.ah)
+                    parts[#parts + 1] = (e.link or itemLinkText(e.id)) .. " ~" .. AskBot.Prices.Format(e.ah)
                         .. GREY .. " (vendor " .. AskBot.Prices.Format(e.vendor) .. ")|r"
                 end
                 say("  Better on the AH: " .. table.concat(parts, ", "))

@@ -528,6 +528,27 @@ function Prices.Sale(id)
     return math.min(live, typical), typical, live > typical * 1.25
 end
 
+--- AHDB's history key of random suffix gear ("itemID:bonusIDs") when AHDB has prices for that
+--- suffix, else nil. AHDB keeps the item ID's history as all its suffixes together.
+function Prices.SuffixKey(link)
+    local adb = _G.AuctionDB
+    if not (link and type(adb) == "table" and type(adb.SuffixKey) == "function") then return nil end
+    local ok, key = pcall(adb.SuffixKey, adb, link)
+    if ok and key and lastScan(key) then return key end
+end
+
+--- Prices.Sale for an item you hold (`link`): random suffix gear at its own suffix's prices.
+--- Bandit Bracers of Strength (2026-12-07): 39s-49s typical for "of Strength", 21s-76s across
+--- every suffix, and one listing at 89s.
+function Prices.SaleOf(id, link)
+    local key = Prices.SuffixKey(link)
+    if not key then return Prices.Sale(id) end
+    local live = lastScan(key)
+    local typical = Prices.Typical(key)
+    if not typical then return live end
+    return math.min(live, typical), typical, live > typical * 1.25
+end
+
 --- What a vendor pays you for the item (from the game's item info), or nil.
 function Prices.VendorSell(id)
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo

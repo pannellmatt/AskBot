@@ -1700,6 +1700,33 @@ do
     advance(1)
     if soldIds[1] ~= 9018 then failures = failures + 1; print("   !! FAIL: soulbound unpriced green not sold") end
     C_Container.GetContainerItemInfo = function(_, slot) return slots[slot] and { stackCount = 1, isLocked = false } end
+    -- Random suffix gear: priced as its own suffix (AHDB "itemID:bonusIDs"), not every suffix of the
+    -- item. The tunic's suffix goes for 45c (42c after the cut, vs 40c at the vendor): sell it, though
+    -- the item across all suffixes is worth 50s.
+    slots, soldIds = { 9017 }, {}
+    C_Container.GetContainerItemLink = function(_, slot)
+        return slots[slot] and "|cff1eff00|Hitem:9017::::::::20:::1:12721:::|h[Fine Tunic of Strength]|h|r"
+    end
+    local realServerTime = GetServerTime
+    GetServerTime = function() return 1800000000 end
+    AuctionDB = { PlayerHouse = function() return "Alliance" end,
+        SuffixKey = function(_, link) return link and link:find("12721") and "9017:12721" or nil end,
+        LastPrice = function(_, key) if key == "9017:12721" then return { 1800000000 - 3600, 45, 45, 1 } end end,
+        Typical = function() return nil end, RecentHistory = function() return {} end }
+    fire("MERCHANT_SHOW")
+    advance(1)
+    if soldIds[1] ~= 9017 then failures = failures + 1; print("   !! FAIL: random suffix tunic priced as any suffix, not sold") end
+    -- Its suffix worth listing: kept, and named with its suffix.
+    AuctionDB.LastPrice = function(_, key) if key == "9017:12721" then return { 1800000000 - 3600, 3000, 3000, 4 } end end
+    slots, soldIds = { 9017 }, {}
+    local from2 = #output + 1
+    fire("MERCHANT_SHOW")
+    advance(1)
+    local text2 = table.concat(output, "\n", from2)
+    if soldIds[1] or not text2:find("Fine Tunic of Strength]|h|r ~28s 50c", 1, true) then
+        failures = failures + 1; print("   !! FAIL: random suffix tunic worth listing not kept with its suffix")
+    end
+    AuctionDB, GetServerTime, C_Container.GetContainerItemLink = nil, realServerTime, nil
     -- Food: Haunch of Meat (level 5) sells at 20; a level-15 snack doesn't yet; a level-3 potion
     -- never does (food and drink only). A grey worth 1s 31c on the AH vs 15c at the vendor stays.
     itemCache[9191], itemCache[9192], itemCache[9195], itemCache[9196] = "Haunch of Meat", "Hearty Snack",
