@@ -103,6 +103,7 @@
       <label class="f"><span>Chance to sell when an item has little history (%)</span><input type="number" id="sellChance" min="0" max="100" step="5"></label>
     </details>
     <label class="f"><span>Recipes you already know <span class="muted">(click to remove)</span></span><div class="chips" id="knownChips"></div></label>
+    <label class="f"><span>Add a recipe you know</span><input id="addKnown" list="recipeList" placeholder="type a recipe name" autocomplete="off"><datalist id="recipeList"></datalist></label>
     <label class="f"><span>Excluded recipes <span class="muted">(click to remove)</span></span><div class="chips" id="exclChips"></div></label>
     <button class="btn" id="reset">Reset</button>
   </aside>
@@ -181,7 +182,10 @@
     $("honored").checked = state.honored; $("useAH").checked = state.useAH;
     $("bags").value = state.bags;
     for (const b of $("mode").children) b.classList.toggle("on", b.dataset.v === state.mode);
-    $("knownChips").innerHTML = state.known.map((id) => '<span class="chip" data-k="known" data-id="' + id + '">' + esc(recipeName(id)) + " ✕</span>").join("") || '<span class="muted small">none — mark them in the route</span>';
+    $("knownChips").innerHTML = state.known.map((id) => '<span class="chip" data-k="known" data-id="' + id + '">' + esc(recipeName(id)) + " ✕</span>").join("") || '<span class="muted small">none — add one below, or mark it in the route</span>';
+    $("recipeList").innerHTML = D.recipes.filter((r) => r[R.prof] === state.prof && !state.known.includes(r[R.id]))
+      .sort((a, b) => a[R.orange] - b[R.orange] || (a[R.name] < b[R.name] ? -1 : 1))
+      .map((r) => '<option value="' + esc(r[R.name]) + '">' + r[R.orange] + (r[R.trainA] === false && r[R.trainH] === false ? " · recipe item" : " · trainer") + "</option>").join("");
     $("exclChips").innerHTML = state.excluded.map((id) => '<span class="chip" data-k="excluded" data-id="' + id + '">' + esc(recipeName(id)) + " ✕</span>").join("") || '<span class="muted small">none</span>';
   }
   function set(k, v) { state[k] = v; if (k === "house") state.scan = 0; if (k === "prof") { state.spec = 0; if (state.also === v) state.also = ""; } fillControls(); schedule(); }
@@ -190,6 +194,15 @@
   for (const k of ["from", "to", "level", "maxRecipe", "craftWeight", "sellChance", "sellDays", "sellShare", "relistCost", "soldShare"])
     $(k).addEventListener("change", (e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) set(k, v); });
   for (const k of ["honored", "useAH"]) $(k).addEventListener("change", (e) => set(k, e.target.checked));
+  // Picking a name from the list marks that recipe known (this profession's first, if two share a name).
+  $("addKnown").addEventListener("input", (e) => {
+    const name = e.target.value.trim().toLowerCase();
+    const r = D.recipes.find((x) => x[R.prof] === state.prof && x[R.name].toLowerCase() === name) || D.recipes.find((x) => x[R.name].toLowerCase() === name);
+    if (!r) return;
+    e.target.value = "";
+    if (!state.known.includes(r[R.id])) state.known = state.known.concat(r[R.id]);
+    fillControls(); schedule();
+  });
   $("bags").addEventListener("input", (e) => { state.bags = e.target.value; schedule(600); });
   $("mode").addEventListener("click", (e) => { if (e.target.dataset.v) set("mode", e.target.dataset.v); });
   document.addEventListener("click", (e) => {
