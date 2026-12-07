@@ -875,6 +875,18 @@ ask("zones for level 14", { "Where to quest at level 14:", "Westfall|r: 2 yours 
     { "Too Easy" })
 ask("which region should i level in now", { "Where to quest at level 20:", "Redridge Mountains|r: 1 yours + 3 new" })
 ask("best place to level", "Where to quest at level 20:")
+-- A quest only elites can complete: listed as a group quest, its XP not counted (Redridge's
+-- Tharil'zun and Gath'Ilzogg, 2026-12-07). At 5 levels over it, it's soloable and counts again.
+do
+    local realRank, realObj = NpcDB.rank, quests[113][7]
+    NpcDB.rank = function(id) if id == 777 then return 1 end return realRank(id) end
+    quests[113][7] = { { { 777 } } }
+    ask("where should i level", { "Redridge Mountains|r: 1 yours + 2 new", "(+1 group, not counted)" })
+    units.player[4] = 27
+    ask("where should i level", "Where to quest at level 27:", { "group, not counted" })
+    units.player[4] = 20
+    NpcDB.rank, quests[113][7] = realRank, realObj
+end
 -- Travel to a zone: its flight master, else inn, else a quest giver there
 ask("quickest route to redridge", { "Quickest way to |cffffd100Redridge Mountains|r, ",
     "fly Westfall > Redridge Mountains - |cffffd100Ariena Stormfeather" }, { "Where to quest" })

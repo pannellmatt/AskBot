@@ -216,6 +216,44 @@ local function rankXP(id)
     return not hasXPTable() and 1000 or nil
 end
 
+-- Elite and boss ranks in QuestieDB (1 elite, 2 rare elite, 3 boss; 4 is a plain rare).
+local ELITE = { [1] = true, [2] = true, [3] = true }
+-- Out-level an elite quest by this much and it's soloable.
+local SOLO_LEVELS = 5
+local function isElite(npc)
+    local ok, rank = pcall(NpcDB.rank, npc)
+    return ok and ELITE[rank or 0] or false
+end
+--- Does quest `id` need a group: an objective only elites can give (a kill, or an item only elites
+--- drop)? Redridge (2026-12-07): Tharil'zun, Gath'Ilzogg and Morganth counted 4k of a zone's 20k XP.
+local function needsGroup(id)
+    local found = false
+    local ok, obj = pcall(QuestDB.objectives, id)
+    if ok and type(obj) == "table" then
+        for _, c in ipairs(obj[1] or {}) do
+            if type(c) == "table" and isElite(c[1]) then found = true end
+        end
+        for _, it in ipairs(obj[3] or {}) do
+            local item = type(it) == "table" and it[1]
+            local npcs = item and ItemDB.npcDrops and ItemDB.npcDrops(item)
+            local objects = item and ItemDB.objectDrops and ItemDB.objectDrops(item)
+            if npcs and #npcs > 0 and not (objects and #objects > 0) then
+                local all = true
+                for _, n in ipairs(npcs) do if not isElite(n) then all = false; break end end
+                if all then found = true end
+            end
+        end
+    end
+    return found
+end
+--- A group quest you can't solo yet: elite objectives within SOLO_LEVELS of yours, or the quest
+--- log's suggested group.
+local function groupOnly(id, level, suggested)
+    if suggested and suggested > 1 then return true end
+    local ql = QuestDB.questLevel(id) or 0
+    return level < ql + SOLO_LEVELS and needsGroup(id)
+end
+
 --- Zones worth questing in, best first: the most XP from quests within two levels of yours,
 --- weighed by how far away the zone is. Each is { map, active = your quests there,
 --- levels = new quests' levels, xp, r = where to start (ranked result) }, or nil if none.
@@ -244,8 +282,13 @@ local function rankZones(level, ids)
             nextStep = nextStep or turnIn
             if nextStep and nextStep.spawn and not CAPITALS[nextStep.spawn.uiMapId] then
                 local z = zoneFor(nextStep.spawn.uiMapId)
-                z.active[#z.active + 1] = { id = q.id, r = nextStep }
-                z.xp = z.xp + (rankXP(q.id) or 0)
+                -- Group quests are listed but their XP isn't counted: a group isn't guaranteed.
+                if groupOnly(q.id, level, q.group) then
+                    z.group = (z.group or 0) + 1
+                else
+                    z.active[#z.active + 1] = { id = q.id, r = nextStep }
+                    z.xp = z.xp + (rankXP(q.id) or 0)
+                end
             end
         end
     end
@@ -256,7 +299,10 @@ local function rankZones(level, ids)
         local spawn = giver and giver.spawns[1]
         local ql = info.level or 0
         local xp = rankXP(id)
-        if spawn and not CAPITALS[spawn.uiMapId] and xp and math.abs(ql - level) <= ZONE_LEVELS then
+        if spawn and not CAPITALS[spawn.uiMapId] and xp and math.abs(ql - level) <= ZONE_LEVELS and groupOnly(id, level) then
+            local z = zoneFor(spawn.uiMapId)
+            z.group = (z.group or 0) + 1
+        elseif spawn and not CAPITALS[spawn.uiMapId] and xp and math.abs(ql - level) <= ZONE_LEVELS then
             local z = zoneFor(spawn.uiMapId)
             z.quests[#z.quests + 1] = id
             z.levels[#z.levels + 1] = ql
@@ -315,7 +361,7 @@ local function zoneCounts(z)
     local counts = {}
     if #z.active > 0 then counts[#counts + 1] = #z.active .. " yours" end
     if #z.levels > 0 then counts[#counts + 1] = #z.levels .. " new" end
-    return table.concat(counts, " + ")
+    return table.concat(counts, " + ") .. ((z.group or 0) > 0 and (GREY .. " (+" .. z.group .. " group, not counted)|r") or "")
 end
 
 --- ", FP Lakeshire (not learned)": the flight path in the zone's busiest town, for zones
