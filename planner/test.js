@@ -40,7 +40,7 @@ console.log("skipped:", r2.skipped.slice(0, 6).map((x) => `${x.r[13]} ${g(x.cost
   const el = (id) => els[id] || (els[id] = { id, value: id === "days" ? "7" : "", innerHTML: "", textContent: "", addEventListener() {} });
   const doc = { getElementById: el, addEventListener() {} };
   const now = 1800000000;
-  const win = { PLANNER_DATA: D, Planner: P, SALES_DATA: { built: now, rows: [
+  const win = { PLANNER_DATA: D, Planner: P, SALES_DATA: { built: now, listed: [["Me-Forever", now - 300, [[3490, "Deadly Bronze Poniard", 1, 6000, 6700, 4, 0], [3490, "Deadly Bronze Poniard", 1, 6000, 6700, 4, 0], [3490, "Deadly Bronze Poniard", 1, 6000, 6700, 1, 1]]]], rows: [
     [now - 9000, "crafted", "Me-Forever", 3390, "Elixir of Lesser Agility", 10, 80000, 0, 0, 0, 0, 1, 0],
     [now - 7200, "posted", "Me-Forever", 3390, "Elixir of Lesser Agility", 5, 5000, 120, 0, 0, 8, 2],
     [now - 3600, "sold", "Me-Forever", 3390, "Elixir of Lesser Agility", 5, 5000, 120, 250, 4870, 0, 1],
@@ -51,7 +51,7 @@ console.log("skipped:", r2.skipped.slice(0, 6).map((x) => `${x.r[13]} ${g(x.cost
   ] } };
   new Function("window", "document", src)(win, doc);
   const out = els.out.innerHTML;
-  for (const s of ["Income after AH cut", "50%", "Elixir of Lesser Agility", "Swiftthistle", "Alt-Forever", "+1 stack ?", "your crafts", "Profit", "excl. 1 ?"])
+  for (const s of ["Income after AH cut", "50%", "Elixir of Lesser Agility", "Swiftthistle", "Alt-Forever", "+1 stack ?", "your crafts", "Profit", "excl. 1 ?", "Listed now", "2 auctions worth", "sold, gold in the mail", "over 8 h"])
     assert(out.includes(s), "sales page shows " + s);
   assert(!out.includes("Giant Growth"), "sales page: 7 days leaves out a sale 40 days ago");
   assert(els.char.innerHTML.includes("Alt-Forever"), "sales page lists characters");

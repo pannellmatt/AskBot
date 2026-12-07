@@ -207,6 +207,7 @@ function Sales.OnPost(minBid, buyout, runTime, stackSize, numStacks)
     end
     if type(name) ~= "string" then name = nil end
     if not name and slot then name, itemID, count = slot.name, slot.id, slot.q end
+    slot = nil -- posted: the next post reads the slot afresh
     if not name then return end
     if not itemID then itemID = idForName(name) end
     local hours = HOURS[runTime] or runTime
@@ -218,6 +219,53 @@ function Sales.OnPost(minBid, buyout, runTime, stackSize, numStacks)
     if okD and type(dep) == "number" then deposit = dep end
     return add({ k = "posted", id = itemID, name = name, q = stackSize or count or 1, stacks = numStacks or 1,
         bid = minBid, buyout = buyout, hours = hours, deposit = deposit })
+end
+
+-- Your auctions as the AH's Auctions tab lists them (AUCTION_OWNED_LIST_UPDATE): a snapshot per
+-- character in AskBotDB.sales.listed[character] = { t, items = { { id, name, q, bid, buyout,
+-- timeLeft (1 under 30 min, 2 under 2 h, 3 under 8 h, 4 longer), sold } } }. Auctions there that
+-- no posting accounts for (posted before AskBot recorded postings, or a posting it missed) get a
+-- posting, so their sales get a stack size.
+local BACKFILL_SECONDS = 2 * 86400
+function Sales.OnOwnedList()
+    if not (GetNumAuctionItems and GetAuctionItemInfo) then return end
+    local n = GetNumAuctionItems("owner") or 0
+    local items, have = {}, {}
+    for i = 1, n do
+        local name, _, count, _, _, _, _, minBid, _, buyout, _, _, _, _, _, saleStatus, itemId = GetAuctionItemInfo("owner", i)
+        if name then
+            local left = GetAuctionItemTimeLeft and GetAuctionItemTimeLeft("owner", i)
+            items[#items + 1] = { id = itemId, name = name, q = count or 1, bid = minBid, buyout = buyout,
+                timeLeft = left, sold = saleStatus == 1 or nil }
+            local key = name .. "|" .. (count or 1) .. "|" .. tostring(buyout)
+            local h = have[key] or { name = name, id = itemId, q = count or 1, bid = minBid, buyout = buyout, n = 0 }
+            h.n = h.n + 1
+            have[key] = h
+        end
+    end
+    local s, who, t = store(), charName(), now()
+    s.listed = s.listed or {}
+    s.listed[who] = { t = t, items = items }
+    -- Postings of the last two days by this character, per item, stack and buyout.
+    local posted = {}
+    for i = #s.log, 1, -1 do
+        local e = s.log[i]
+        if e.t < t - BACKFILL_SECONDS then break end
+        if e.k == "posted" and e.c == who then
+            local key = tostring(e.name) .. "|" .. (e.q or 1) .. "|" .. tostring(e.buyout)
+            posted[key] = (posted[key] or 0) + (e.stacks or 1)
+        end
+    end
+    local added = 0
+    for key, h in pairs(have) do
+        local missing = h.n - (posted[key] or 0)
+        if missing > 0 then
+            add({ k = "posted", id = h.id, name = h.name, q = h.q, stacks = missing, bid = h.bid, buyout = h.buyout,
+                via = "auctions list" })
+            added = added + missing
+        end
+    end
+    return #items, added
 end
 
 -- An error while recording goes to the error handler (BugGrabber) once, instead of vanishing.

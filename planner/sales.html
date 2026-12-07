@@ -222,6 +222,35 @@
     if (!list.length) h.push("<tr><td colspan=\"13\" class=\"muted\">Nothing in this period.</td></tr>");
     h.push("</table></div><div class=\"small muted\" style=\"margin-top:6px\">Profit = income after the cut − what the units sold cost you (crafted from your crafts&rsquo; mats, AH bought, an estimate from the recipe, or nothing for gathered and looted items) − deposits lost. Sold vs expired counts auctions, not units. Deposits lost are estimated from each item&rsquo;s latest posting. Sales and expiries are recorded when you take the mail, so mail still in a mailbox isn&rsquo;t here yet.</div></div>");
 
+    // What's listed now: each character's Auctions tab, as last opened.
+    const L = (S.listed || []).filter((x) => (!ch || x[0] === ch));
+    if (L.length) {
+      const LEFT = ["", "under 30 min", "30 min – 2 h", "2 – 8 h", "over 8 h"];
+      let worth = 0, inMail = 0, n = 0;
+      const lines = [];
+      for (const [who, t, items] of L) {
+        const groups = {};
+        for (const a of items) {
+          if (find && !a[1].toLowerCase().includes(find)) continue;
+          const key = a[1] + "|" + a[2] + "|" + a[4] + "|" + a[5] + "|" + a[6];
+          (groups[key] = groups[key] || { a, n: 0 }).n++;
+        }
+        for (const g of Object.values(groups)) {
+          const a = g.a, after = a[4] * 0.95 * g.n;
+          if (a[6]) inMail += after; else { worth += after; n += g.n; }
+          lines.push("<tr><td>" + esc(a[1]) + (a[2] > 1 ? " <span class=\"muted small\">×" + a[2] + "</span>" : "") + "</td><td>" + esc(who) +
+            "</td><td class=\"n\">" + g.n + "</td><td class=\"n\">" + (a[4] ? money(a[4]) : "<span class=\"muted small\">bid " + money(a[3]) + "</span>") +
+            "</td><td>" + (a[6] ? "<span class=\"good\">sold, gold in the mail</span>" : LEFT[a[5]] || "") +
+            "</td><td class=\"muted small\">as of " + when(t) + "</td></tr>");
+        }
+      }
+      h.push("<div class=\"panel\"><h2>Listed now <span class=\"muted small\">" + n + " auctions worth " + money(worth) + " after the cut" +
+        (inMail ? ", " + money(inMail) + " sold and waiting in the mail" : "") + "</span></h2><div class=\"tw\"><table><tr><th>Item</th><th>Character</th>" +
+        "<th class=\"n\">Auctions</th><th class=\"n\">Buyout each</th><th>Time left</th><th>Seen</th></tr>",
+        lines.join("") || "<tr><td colspan=\"6\" class=\"muted\">Nothing listed.</td></tr>",
+        "</table></div><div class=\"small muted\" style=\"margin-top:6px\">From each character&rsquo;s Auctions tab when it was last opened at the AH.</div></div>");
+    }
+
     // Recent entries.
     const LABEL = { sold: "<span class=\"good\">sold</span>", crafted: "crafted", expired: "<span class=\"bad\">expired</span>", cancelled: "cancelled", posted: "posted", bought: "bought" };
     h.push("<div class=\"panel\"><h2>Recent</h2><div class=\"tw\"><table><tr><th>When</th><th>Character</th><th>What</th><th>Item</th><th class=\"n\">Count</th><th class=\"n\">Amount</th></tr>");

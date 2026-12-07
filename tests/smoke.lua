@@ -2281,6 +2281,36 @@ do
     assert(log[2].k == "sold" and log[2].id == 3390 and log[2].q == 5 and log[2].net == 4750 and log[2].cut == 250, "sale recorded")
     assert(log[3].k == "expired" and log[3].id == 3390 and log[3].q == 5, "expiry recorded")
     assert(log[4].k == "bought" and log[4].id == 2452 and log[4].q == 20 and log[4].price == 13000, "purchase recorded")
+    -- The Auctions tab: a snapshot of what's listed; auctions no posting accounts for get one.
+    -- 2 of the 3 poniards at 67s were posted before postings were recorded; the agility elixirs were.
+    local owned = {
+        { "Deadly Bronze Poniard", 1, 6000, 6700, 0, 3490, 4 },
+        { "Deadly Bronze Poniard", 1, 6000, 6700, 0, 3490, 4 },
+        { "Deadly Bronze Poniard", 1, 6000, 6700, 1, 3490, 1 }, -- sold, gold in the mail
+        { "Elixir of Lesser Agility", 5, 4500, 5000, 0, 3390, 3 },
+    }
+    sellSlot = { "Deadly Bronze Poniard", 3490, 1 }
+    fire("NEW_AUCTION_UPDATE")
+    PostAuction(6000, 6700, 2, 1, 1) -- one of the poniards, recorded
+    local before = #log
+    assert(log[before].name == "Deadly Bronze Poniard", "poniard posting recorded")
+    function GetNumAuctionItems(list) return list == "owner" and #owned or 0 end
+    function GetAuctionItemInfo(_, i)
+        local a = owned[i]
+        return a[1], nil, a[2], 2, true, 20, nil, a[3], 0, a[4], 0, nil, nil, "Me", nil, a[5], a[6]
+    end
+    function GetAuctionItemTimeLeft(_, i) return owned[i][7] end
+    fire("AUCTION_OWNED_LIST_UPDATE"); fire("AUCTION_OWNED_LIST_UPDATE")
+    advance(1)
+    local snap = AskBotDB.sales.listed["Me-Forever"]
+    assert(snap and #snap.items == 4 and snap.items[3].sold and snap.items[1].timeLeft == 4, "owned auctions snapshot")
+    assert(#log == before + 1 and log[#log].k == "posted" and log[#log].name == "Deadly Bronze Poniard"
+        and log[#log].stacks == 2 and log[#log].buyout == 6700 and log[#log].via == "auctions list",
+        "unrecorded poniards backfilled: " .. (#log - before))
+    fire("AUCTION_OWNED_LIST_UPDATE"); advance(1)
+    assert(#log == before + 1, "no second backfill")
+    for _ = before, #log do table.remove(log) end
+    GetNumAuctionItems, GetAuctionItemInfo, GetAuctionItemTimeLeft = nil, nil, nil
     GetMoneyString = function(c) return c .. "c" end
     ask("sales", { "Last 7 days", -- income is the price less the cut: the deposit the mail returns was paid when listing
         "10 + 1 stack sold for 49483c", "1 expired", "2 posted", "13000c spent",
