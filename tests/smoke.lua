@@ -2227,6 +2227,7 @@ do
     Auctionator = Auctionator or {}
     Auctionator.EventBus = { Register = function(_, l, events) if events[1] == "selling_post_attempt" then listener = l end end }
     Auctionator.Selling = { Events = { PostAttempt = "selling_post_attempt" } }
+    function GetOwnerAuctionItems() end
     AskBot.Sales.Hook()
 
     sellSlot = { "Elixir of Lesser Agility", 3390, 5 }
@@ -2309,8 +2310,16 @@ do
         "unrecorded poniards backfilled: " .. (#log - before))
     fire("AUCTION_OWNED_LIST_UPDATE"); advance(1)
     assert(#log == before + 1, "no second backfill")
+    -- No event: the Auctions tab's request for the list still gets it read.
+    owned = { owned[4] }
+    GetOwnerAuctionItems(); advance(2)
+    assert(#AskBotDB.sales.listed["Me-Forever"].items == 1, "read after the Auctions tab asked for the list")
+    -- Closing the AH with the list already emptied keeps the last snapshot.
+    owned = {}
+    fire("AUCTION_HOUSE_CLOSED")
+    assert(#AskBotDB.sales.listed["Me-Forever"].items == 1, "an empty list on closing doesn't wipe the snapshot")
     for _ = before, #log do table.remove(log) end
-    GetNumAuctionItems, GetAuctionItemInfo, GetAuctionItemTimeLeft = nil, nil, nil
+    GetNumAuctionItems, GetAuctionItemInfo, GetAuctionItemTimeLeft, GetOwnerAuctionItems = nil, nil, nil, nil
     GetMoneyString = function(c) return c .. "c" end
     ask("sales", { "Last 7 days", -- income is the price less the cut: the deposit the mail returns was paid when listing
         "10 + 1 stack sold for 49483c", "1 expired", "2 posted", "13000c spent",

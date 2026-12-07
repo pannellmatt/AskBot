@@ -115,11 +115,16 @@ events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "TRADE_SKILL_LIST_UPDATE",
     "TRADE_SKILL_DATA_SOURCE_CHANGED", "CRAFT_SHOW", "CRAFT_UPDATE", "UPDATE_MOUSEOVER_UNIT", "PLAYER_TARGET_CHANGED",
     "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_ENTERING_WORLD", "HEARTHSTONE_BOUND", "TRAINER_SHOW", "TRAINER_UPDATE",
-    "LEARNED_SPELL_IN_TAB", "MERCHANT_SHOW", "TRAIT_CONFIG_UPDATED", "CHAT_MSG_SKILL", "NEW_AUCTION_UPDATE", "AUCTION_OWNED_LIST_UPDATE" }) do
+    "LEARNED_SPELL_IN_TAB", "MERCHANT_SHOW", "TRAIT_CONFIG_UPDATED", "CHAT_MSG_SKILL", "NEW_AUCTION_UPDATE" }) do
     local valid = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(event)
     if valid then pcall(events.RegisterEvent, events, event) end
 end
-local recordTimer, trainerTimer, ownedTimer
+-- The AH's own-auctions events: registered whatever IsEventValid says (Forever's legacy AH fires
+-- AUCTION_OWNED_LIST_UPDATE, as Auctionator relies on, but AskBot never got it via the check above).
+for _, event in ipairs({ "AUCTION_OWNED_LIST_UPDATE", "AUCTION_HOUSE_CLOSED" }) do
+    pcall(events.RegisterEvent, events, event)
+end
+local recordTimer, trainerTimer
 local hearthPending
 
 -- Questie has no creature types, so remember which NPCs the game calls beasts as you meet
@@ -173,12 +178,10 @@ events:SetScript("OnEvent", function(_, event, ...)
         -- Set at an inn: you're standing next to it.
         C_Timer.After(0.5, function() pcall(D.RecordBind) end)
     elseif event == "AUCTION_OWNED_LIST_UPDATE" then
-        -- The list fills in over several updates: read it once it settles.
-        if ownedTimer then ownedTimer:Cancel() end
-        ownedTimer = C_Timer.NewTimer(0.5, function()
-            local ok, err = pcall(AskBot.Sales.OnOwnedList)
-            if not ok and geterrorhandler then geterrorhandler()(err) end
-        end)
+        AskBot.Sales.ReadOwnedSoon(0.5)
+    elseif event == "AUCTION_HOUSE_CLOSED" then
+        -- Last chance for this visit (only if the list still holds anything).
+        pcall(AskBot.Sales.OnOwnedList, true)
     elseif event == "NEW_AUCTION_UPDATE" then
         pcall(AskBot.Sales.OnSellSlot)
     elseif event == "CHAT_MSG_SKILL" then

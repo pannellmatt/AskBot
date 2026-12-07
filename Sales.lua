@@ -227,9 +227,10 @@ end
 -- no posting accounts for (posted before AskBot recorded postings, or a posting it missed) get a
 -- posting, so their sales get a stack size.
 local BACKFILL_SECONDS = 2 * 86400
-function Sales.OnOwnedList()
+function Sales.OnOwnedList(onlyIfAny)
     if not (GetNumAuctionItems and GetAuctionItemInfo) then return end
     local n = GetNumAuctionItems("owner") or 0
+    if onlyIfAny and n == 0 then return end
     local items, have = {}, {}
     for i = 1, n do
         local name, _, count, _, _, _, _, minBid, _, buyout, _, _, _, _, _, saleStatus, itemId = GetAuctionItemInfo("owner", i)
@@ -268,6 +269,17 @@ function Sales.OnOwnedList()
     return #items, added
 end
 
+-- Reads the list once it settles (it fills in over several updates).
+local ownedTimer
+function Sales.ReadOwnedSoon(delay)
+    if not (C_Timer and C_Timer.NewTimer) then return end
+    if ownedTimer then ownedTimer:Cancel() end
+    ownedTimer = C_Timer.NewTimer(delay or 0.5, function()
+        local ok, err = pcall(Sales.OnOwnedList)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end)
+end
+
 -- An error while recording goes to the error handler (BugGrabber) once, instead of vanishing.
 local reported
 local function report(ok, err)
@@ -290,6 +302,8 @@ function Sales.Hook()
         end)
     end
     if PostAuction then hooksecurefunc("PostAuction", function(...) report(pcall(Sales.OnPost, ...)) end) end
+    -- The Auctions tab asks for your auctions: read them a moment later, in case the event doesn't come.
+    if GetOwnerAuctionItems then hooksecurefunc("GetOwnerAuctionItems", function() Sales.ReadOwnedSoon(1.5) end) end
     local A = _G.Auctionator
     local event = A and A.EventBus and A.Selling and A.Selling.Events and A.Selling.Events.PostAttempt
     if event then
