@@ -130,6 +130,13 @@ end
 -- (or the vendor's, for vendor mats) when you made it. That's what the mats were worth, gathered or
 -- bought. Crafts of one item by one character within 10 minutes share an entry ("Create All").
 local MERGE_SECONDS = 600
+-- The product's item name (sales match on it): "Bronze Bar", not the recipe's "Smelt Bronze".
+local function productName(c)
+    local n = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(c.item)
+    if not n and GetItemInfo then n = GetItemInfo(c.item) end
+    if not n and ItemDB and ItemDB.name then n = ItemDB.name(c.item) end
+    return n or c.name
+end
 function Sales.OnCraft(spell)
     local c = AskBot.Crafts.bySpell[spell]
     if not (c and c.item) then return end
@@ -145,7 +152,7 @@ function Sales.OnCraft(spell)
         if missing then last.missing = true end
         return last
     end
-    return add({ k = "crafted", id = c.item, name = GetItemInfo and GetItemInfo(c.item) or c.name, q = c.made, cost = cost,
+    return add({ k = "crafted", id = c.item, name = productName(c), q = c.made, cost = cost,
         missing = missing, spell = spell })
 end
 
