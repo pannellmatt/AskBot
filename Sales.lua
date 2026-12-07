@@ -227,33 +227,63 @@ end
 -- no posting accounts for (posted before AskBot recorded postings, or a posting it missed) get a
 -- posting, so their sales get a stack size.
 local BACKFILL_SECONDS = 2 * 86400
-function Sales.OnOwnedList(onlyIfAny)
-    if not (GetNumAuctionItems and GetAuctionItemInfo) then return end
-    local n = GetNumAuctionItems("owner") or 0
-    if onlyIfAny and n == 0 then return end
-    local items, have = {}, {}
-    for i = 1, n do
+-- Your auctions, from the modern AH (C_AuctionHouse: Forever) or the legacy one: { id, name, q, bid,
+-- buyout (for the whole auction), each (the price the posting is matched on: per unit for
+-- commodities, else the auction's buyout), timeLeft 1-4, sold }.
+local function ownedAuctions()
+    local A = C_AuctionHouse
+    if A and A.GetNumOwnedAuctions and A.GetOwnedAuctionInfo then
+        local out = {}
+        for i = 1, A.GetNumOwnedAuctions() or 0 do
+            local info = A.GetOwnedAuctionInfo(i)
+            if type(info) == "table" then
+                local link = info.itemLink
+                local id = info.itemKey and info.itemKey.itemID or (link and tonumber(link:match("item:(%d+)")))
+                local name = link and link:match("%[(.-)%]") or (id and productName({ item = id }))
+                local q = info.quantity or 1
+                -- More than one in an auction: a commodity, priced per unit.
+                local each = info.buyoutAmount
+                local buyout = each and (q > 1 and each * q or each)
+                if name then
+                    out[#out + 1] = { id = id, name = name, q = q, bid = info.bidAmount, buyout = buyout, each = each,
+                        timeLeft = type(info.timeLeft) == "number" and info.timeLeft + 1 or nil, sold = info.status == 1 or nil }
+                end
+            end
+        end
+        return out
+    end
+    if not (GetNumAuctionItems and GetAuctionItemInfo) then return nil end
+    local out = {}
+    for i = 1, GetNumAuctionItems("owner") or 0 do
         local name, _, count, _, _, _, _, minBid, _, buyout, _, _, _, _, _, saleStatus, itemId = GetAuctionItemInfo("owner", i)
         if name then
-            local left = GetAuctionItemTimeLeft and GetAuctionItemTimeLeft("owner", i)
-            items[#items + 1] = { id = itemId, name = name, q = count or 1, bid = minBid, buyout = buyout,
-                timeLeft = left, sold = saleStatus == 1 or nil }
-            local key = name .. "|" .. (count or 1) .. "|" .. tostring(buyout)
-            local h = have[key] or { name = name, id = itemId, q = count or 1, bid = minBid, buyout = buyout, n = 0 }
-            h.n = h.n + 1
-            have[key] = h
+            out[#out + 1] = { id = itemId, name = name, q = count or 1, bid = minBid, buyout = buyout, each = buyout,
+                timeLeft = GetAuctionItemTimeLeft and GetAuctionItemTimeLeft("owner", i), sold = saleStatus == 1 or nil }
         end
+    end
+    return out
+end
+
+function Sales.OnOwnedList(onlyIfAny)
+    local items = ownedAuctions()
+    if not items or (onlyIfAny and #items == 0) then return end
+    local have = {}
+    for _, a in ipairs(items) do
+        local key = a.name .. "|" .. a.q .. "|" .. tostring(a.each)
+        local h = have[key] or { a = a, n = 0 }
+        h.n = h.n + 1
+        have[key] = h
     end
     local s, who, t = store(), charName(), now()
     s.listed = s.listed or {}
     s.listed[who] = { t = t, items = items }
-    -- Postings of the last two days by this character, per item, stack and buyout.
+    -- Postings of the last two days by this character, per item, stack and price.
     local posted = {}
     for i = #s.log, 1, -1 do
         local e = s.log[i]
         if e.t < t - BACKFILL_SECONDS then break end
         if e.k == "posted" and e.c == who then
-            local key = tostring(e.name) .. "|" .. (e.q or 1) .. "|" .. tostring(e.buyout)
+            local key = tostring(e.name) .. "|" .. (e.q or 1) .. "|" .. tostring(e.each or e.buyout)
             posted[key] = (posted[key] or 0) + (e.stacks or 1)
         end
     end
@@ -261,12 +291,34 @@ function Sales.OnOwnedList(onlyIfAny)
     for key, h in pairs(have) do
         local missing = h.n - (posted[key] or 0)
         if missing > 0 then
-            add({ k = "posted", id = h.id, name = h.name, q = h.q, stacks = missing, bid = h.bid, buyout = h.buyout,
-                via = "auctions list" })
+            local a = h.a
+            add({ k = "posted", id = a.id, name = a.name, q = a.q, stacks = missing, bid = a.bid, buyout = a.buyout,
+                each = a.each, via = "auctions list" })
             added = added + missing
         end
     end
     return #items, added
+end
+
+-- Posted on the modern AH (C_AuctionHouse.PostItem / PostCommodity, Blizzard's Sell tab or
+-- Auctionator's): `item` is the bag location. Items: one auction per unit at `buyout`; commodities:
+-- one auction of `quantity` at `unitPrice` each.
+function Sales.OnModernPost(commodity, item, duration, quantity, a, b)
+    local link = C_Item and C_Item.GetItemLink and C_Item.GetItemLink(item)
+    local id = (C_Item and C_Item.GetItemID and C_Item.GetItemID(item)) or (link and tonumber(link:match("item:(%d+)")))
+    local name = link and link:match("%[(.-)%]") or (id and productName({ item = id }))
+    if not name then return end
+    quantity = quantity or 1
+    local A, ok, deposit = C_AuctionHouse, false, nil
+    if commodity and A.CalculateCommodityDeposit then ok, deposit = pcall(A.CalculateCommodityDeposit, id, duration, quantity)
+    elseif A.CalculateItemDeposit then ok, deposit = pcall(A.CalculateItemDeposit, item, duration, quantity) end
+    if not (ok and type(deposit) == "number") then deposit = nil end
+    if commodity then
+        return add({ k = "posted", id = id, name = name, q = quantity, stacks = 1, buyout = (a or 0) * quantity, each = a,
+            hours = HOURS[duration] or duration, deposit = deposit })
+    end
+    return add({ k = "posted", id = id, name = name, q = 1, stacks = quantity, bid = a, buyout = b, each = b,
+        hours = HOURS[duration] or duration, deposit = deposit })
 end
 
 -- Reads the list once it settles (it fills in over several updates).
@@ -304,6 +356,13 @@ function Sales.Hook()
     if PostAuction then hooksecurefunc("PostAuction", function(...) report(pcall(Sales.OnPost, ...)) end) end
     -- The Auctions tab asks for your auctions: read them a moment later, in case the event doesn't come.
     if GetOwnerAuctionItems then hooksecurefunc("GetOwnerAuctionItems", function() Sales.ReadOwnedSoon(1.5) end) end
+    -- The modern AH (Forever's): Blizzard's Sell tab and Auctionator both post through these.
+    local A = C_AuctionHouse
+    if A then
+        if A.PostItem then hooksecurefunc(A, "PostItem", function(...) report(pcall(Sales.OnModernPost, false, ...)) end) end
+        if A.PostCommodity then hooksecurefunc(A, "PostCommodity", function(...) report(pcall(Sales.OnModernPost, true, ...)) end) end
+        if A.QueryOwnedAuctions then hooksecurefunc(A, "QueryOwnedAuctions", function() Sales.ReadOwnedSoon(1.5) end) end
+    end
     local A = _G.Auctionator
     local event = A and A.EventBus and A.Selling and A.Selling.Events and A.Selling.Events.PostAttempt
     if event then

@@ -2193,9 +2193,10 @@ do
 end
 -- Auction history: postings, then sold / expired / bought mail as it's taken (each mail once).
 do
-    function hooksecurefunc(name, fn)
-        local orig = _G[name]
-        _G[name] = function(...) local r = { orig(...) }; fn(...); return unpack(r) end
+    function hooksecurefunc(t, name, fn)
+        if type(t) ~= "table" then t, name, fn = _G, t, name end
+        local orig = t[name]
+        t[name] = function(...) local r = { orig(...) }; fn(...); return unpack(r) end
     end
     function GetRealmName() return "Forever" end
     local clock = 1800000000
@@ -2319,6 +2320,49 @@ do
     fire("AUCTION_HOUSE_CLOSED")
     assert(#AskBotDB.sales.listed["Me-Forever"].items == 1, "an empty list on closing doesn't wipe the snapshot")
     for _ = before, #log do table.remove(log) end
+    GetNumAuctionItems, GetAuctionItemInfo, GetAuctionItemTimeLeft, GetOwnerAuctionItems = nil, nil, nil, nil
+
+    -- The modern AH (Forever's): posts through C_AuctionHouse, owned auctions from GetOwnedAuctionInfo.
+    before = #log
+    local bag = { [1] = { "|cff1eff00|Hitem:3490::::::::20:::::|h[Deadly Bronze Poniard]|h|r", 3490 },
+        [2] = { "|cffffffff|Hitem:2841::::::::20:::::|h[Bronze Bar]|h|r", 2841 } }
+    C_Item.GetItemLink = function(loc) return bag[loc] and bag[loc][1] end
+    C_Item.GetItemID = function(loc) return bag[loc] and bag[loc][2] end
+    local modernOwned = {}
+    C_AuctionHouse = {
+        PostItem = function() return true end, PostCommodity = function() return true end,
+        CalculateItemDeposit = function(_, _, n) return 102 * n end,
+        CalculateCommodityDeposit = function(_, _, n) return 2 * n end,
+        QueryOwnedAuctions = function() end,
+        GetNumOwnedAuctions = function() return #modernOwned end,
+        GetOwnedAuctionInfo = function(i) return modernOwned[i] end,
+    }
+    AskBot.Sales.Hook = nil -- (already hooked: hook the new table directly, as at login)
+    hooksecurefunc(C_AuctionHouse, "PostItem", function(...) AskBot.Sales.OnModernPost(false, ...) end)
+    hooksecurefunc(C_AuctionHouse, "PostCommodity", function(...) AskBot.Sales.OnModernPost(true, ...) end)
+    C_AuctionHouse.PostItem(1, 2, 3, nil, 6700)       -- 3 poniards, an auction each
+    C_AuctionHouse.PostCommodity(2, 2, 100, 300)      -- 100 bars at 3s each
+    assert(#log == before + 2, "modern posts recorded: " .. (#log - before))
+    local p1, p2 = log[before + 1], log[before + 2]
+    assert(p1.name == "Deadly Bronze Poniard" and p1.q == 1 and p1.stacks == 3 and p1.buyout == 6700 and p1.deposit == 306
+        and p1.hours == 8, "modern item post")
+    assert(p2.name == "Bronze Bar" and p2.q == 100 and p2.stacks == 1 and p2.buyout == 30000 and p2.each == 300
+        and p2.deposit == 200, "modern commodity post")
+    -- Listed: the 3 poniards (one sold), the bars, and a poniard posted before recording began.
+    local key = { itemID = 3490 }
+    modernOwned = {
+        { itemKey = key, itemLink = bag[1][1], quantity = 1, buyoutAmount = 6700, timeLeft = 3, status = 0 },
+        { itemKey = key, itemLink = bag[1][1], quantity = 1, buyoutAmount = 6700, timeLeft = 3, status = 0 },
+        { itemKey = key, itemLink = bag[1][1], quantity = 1, buyoutAmount = 6700, timeLeft = 3, status = 1 },
+        { itemKey = key, itemLink = bag[1][1], quantity = 1, buyoutAmount = 6700, timeLeft = 3, status = 0 },
+        { itemKey = { itemID = 2841 }, itemLink = bag[2][1], quantity = 100, buyoutAmount = 300, timeLeft = 3, status = 0 },
+    }
+    fire("OWNED_AUCTIONS_UPDATED"); advance(1)
+    local snap2 = AskBotDB.sales.listed["Me-Forever"].items
+    assert(#snap2 == 5 and snap2[3].sold and snap2[1].timeLeft == 4 and snap2[5].buyout == 30000, "modern owned snapshot")
+    assert(#log == before + 3 and log[#log].stacks == 1 and log[#log].via == "auctions list", "one poniard backfilled: " .. (#log - before))
+    for _ = before + 1, #log do table.remove(log) end
+    C_AuctionHouse, C_Item.GetItemLink, C_Item.GetItemID = nil, nil, nil
     GetNumAuctionItems, GetAuctionItemInfo, GetAuctionItemTimeLeft, GetOwnerAuctionItems = nil, nil, nil, nil
     GetMoneyString = function(c) return c .. "c" end
     ask("sales", { "Last 7 days", -- income is the price less the cut: the deposit the mail returns was paid when listing

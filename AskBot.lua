@@ -121,7 +121,7 @@ for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "TRADE_SKILL_
 end
 -- The AH's own-auctions events: registered whatever IsEventValid says (Forever's legacy AH fires
 -- AUCTION_OWNED_LIST_UPDATE, as Auctionator relies on, but AskBot never got it via the check above).
-for _, event in ipairs({ "AUCTION_OWNED_LIST_UPDATE", "AUCTION_HOUSE_CLOSED" }) do
+for _, event in ipairs({ "AUCTION_OWNED_LIST_UPDATE", "OWNED_AUCTIONS_UPDATED", "AUCTION_HOUSE_CLOSED" }) do
     pcall(events.RegisterEvent, events, event)
 end
 local recordTimer, trainerTimer
@@ -177,7 +177,7 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif event == "HEARTHSTONE_BOUND" then
         -- Set at an inn: you're standing next to it.
         C_Timer.After(0.5, function() pcall(D.RecordBind) end)
-    elseif event == "AUCTION_OWNED_LIST_UPDATE" then
+    elseif event == "AUCTION_OWNED_LIST_UPDATE" or event == "OWNED_AUCTIONS_UPDATED" then
         AskBot.Sales.ReadOwnedSoon(0.5)
     elseif event == "AUCTION_HOUSE_CLOSED" then
         -- Last chance for this visit (only if the list still holds anything).
