@@ -230,6 +230,10 @@ local BACKFILL_SECONDS = 2 * 86400
 -- Your auctions, from the modern AH (C_AuctionHouse: Forever) or the legacy one: { id, name, q, bid,
 -- buyout (for the whole auction), each (the price the posting is matched on: per unit for
 -- commodities, else the auction's buyout), timeLeft 1-4, sold }.
+local function linkName(link)
+    local n = link and link:match("%[(.-)%]")
+    return n ~= "" and n or nil
+end
 local function ownedAuctions()
     local A = C_AuctionHouse
     if A and A.GetNumOwnedAuctions and A.GetOwnedAuctionInfo then
@@ -239,7 +243,7 @@ local function ownedAuctions()
             if type(info) == "table" then
                 local link = info.itemLink
                 local id = info.itemKey and info.itemKey.itemID or (link and tonumber(link:match("item:(%d+)")))
-                local name = link and link:match("%[(.-)%]") or (id and productName({ item = id }))
+                local name = linkName(link) or (id and productName({ item = id }))
                 local q = info.quantity or 1
                 -- More than one in an auction: a commodity, priced per unit.
                 local each = info.buyoutAmount
@@ -306,7 +310,7 @@ end
 function Sales.OnModernPost(commodity, item, duration, quantity, a, b)
     local link = C_Item and C_Item.GetItemLink and C_Item.GetItemLink(item)
     local id = (C_Item and C_Item.GetItemID and C_Item.GetItemID(item)) or (link and tonumber(link:match("item:(%d+)")))
-    local name = link and link:match("%[(.-)%]") or (id and productName({ item = id }))
+    local name = linkName(link) or (id and productName({ item = id }))
     if not name then return end
     quantity = quantity or 1
     local A, ok, deposit = C_AuctionHouse, false, nil

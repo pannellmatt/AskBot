@@ -2362,6 +2362,11 @@ do
     assert(#snap2 == 5 and snap2[3].sold and snap2[1].timeLeft == 4 and snap2[5].buyout == 30000, "modern owned snapshot")
     assert(#log == before + 3 and log[#log].stacks == 1 and log[#log].via == "auctions list", "one poniard backfilled: " .. (#log - before))
     for _ = before + 1, #log do table.remove(log) end
+    -- A link whose name hasn't loaded reads "[]": the item's name is used, not "" (Item 3490 on the page).
+    modernOwned[1].itemLink = "|cff1eff00|Hitem:3490::::::::20:::::|h[]|h|r"
+    fire("OWNED_AUCTIONS_UPDATED"); advance(1)
+    assert(AskBotDB.sales.listed["Me-Forever"].items[1].name ~= "", "unloaded link name")
+    for _ = before + 1, #log do table.remove(log) end
     C_AuctionHouse, C_Item.GetItemLink, C_Item.GetItemID = nil, nil, nil
     GetNumAuctionItems, GetAuctionItemInfo, GetAuctionItemTimeLeft, GetOwnerAuctionItems = nil, nil, nil, nil
     GetMoneyString = function(c) return c .. "c" end
