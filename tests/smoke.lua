@@ -2141,5 +2141,65 @@ do
     UnitCreatureFamily, HasPetSpells, GetSpellBookItemInfo, GetPetTrainingPoints = nil, nil, nil, nil
     AskBot.PetData, AskBotCharDB.pet = realData, nil
 end
+-- Auction history: postings, then sold / expired / bought mail as it's taken (each mail once).
+do
+    function hooksecurefunc(name, fn)
+        local orig = _G[name]
+        _G[name] = function(...) local r = { orig(...) }; fn(...); return unpack(r) end
+    end
+    function GetRealmName() return "Forever" end
+    local clock = 1800000000
+    time = function() return clock end
+    -- Mailbox: { header = {sender, subject, money, daysLeft, hasItem}, invoice = {...}, item = {name, id, count} }
+    local mail = {}
+    function GetInboxHeaderInfo(i)
+        local m = mail[i]; if not m then return nil end
+        return nil, nil, m.sender, m.subject, m.money or 0, 0, m.days, m.item and 1 or nil
+    end
+    function GetInboxInvoiceInfo(i) local m = mail[i]; if m and m.invoice then return unpack(m.invoice) end end
+    function GetInboxItem(i) local m = mail[i]; if m and m.item then return m.item[1], m.item[2], nil, m.item[3] end end
+    function TakeInboxMoney() end
+    function TakeInboxItem() end
+    function AutoLootMailItem() end
+    local sellSlot
+    function GetAuctionSellItemInfo() if sellSlot then return sellSlot[1], nil, sellSlot[3], 1, true, 0, 0, 1, sellSlot[3], sellSlot[2] end end
+    function PostAuction() sellSlot = nil end -- the slot empties once posted
+    function CalculateAuctionDeposit() return 120 end
+    AUCTION_EXPIRED_MAIL_SUBJECT, AUCTION_REMOVED_MAIL_SUBJECT = "Auction expired: %s", "Auction cancelled: %s"
+    AskBotDB.sales = nil
+    AskBot.Sales.Hook()
+
+    sellSlot = { "Elixir of Lesser Agility", 3390, 5 }
+    fire("NEW_AUCTION_UPDATE")
+    PostAuction(4500, 5000, 2, 5, 2)
+    local log = AskBotDB.sales.log
+    assert(#log == 1 and log[1].k == "posted" and log[1].id == 3390 and log[1].q == 5 and log[1].stacks == 2
+        and log[1].hours == 8 and log[1].deposit == 120 and log[1].c == "Me-Forever", "posting recorded")
+
+    mail = {
+        { sender = "Stormwind Auction House", subject = "Auction successful: Elixir of Lesser Agility", money = 4750, days = 29.9,
+          invoice = { "seller", "Elixir of Lesser Agility", "Buyer", 5000, 5000, 120, 250 } },
+        { sender = "Stormwind Auction House", subject = "Auction expired: Elixir of Lesser Agility", days = 29.8,
+          item = { "Elixir of Lesser Agility", 3390, 5 } },
+        { sender = "Stormwind Auction House", subject = "Auction won: Swiftthistle", days = 29.7, item = { "Swiftthistle", 2452, 20 },
+          invoice = { "buyer", "Swiftthistle", "Seller", 13000, 13000, 0, 0 } },
+        { sender = "Friend", subject = "Auction expired: a joke", days = 29.6, money = 100 },
+    }
+    TakeInboxMoney(1); mail[1].money = 0; TakeInboxMoney(1) -- a retry (money already gone) counts once
+    AutoLootMailItem(2); TakeInboxItem(3)
+    TakeInboxMoney(4) -- ordinary mail money: not a sale
+    assert(#log == 4, "four entries, got " .. #log)
+    -- The invoice gave no count: the posting at that buyout says 5.
+    assert(log[2].k == "sold" and log[2].id == 3390 and log[2].q == 5 and log[2].net == 4750 and log[2].cut == 250, "sale recorded")
+    assert(log[3].k == "expired" and log[3].id == 3390 and log[3].q == 5, "expiry recorded")
+    assert(log[4].k == "bought" and log[4].id == 2452 and log[4].q == 20 and log[4].price == 13000, "purchase recorded")
+    GetMoneyString = function(c) return c .. "c" end
+    ask("sales", { "Last 7 days", "5 sold for 4750c", "1 expired", "2 posted", "13000c spent",
+        "Elixir of Lesser Agility: 5 sold 4750c" })
+    clock = clock + 8 * 86400
+    ask("my sales", { "0 sold", "0 posted" }, { "Elixir of Lesser Agility:" })
+    GetMoneyString, time = nil, nil
+end
+
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))
 os.exit(failures == 0 and 0 or 1)

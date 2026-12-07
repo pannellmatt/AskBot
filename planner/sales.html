@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Sales</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc; --accent: #2f6fdb;
+    --good: #2e8b3e; --bad: #c0392b; --bar: #2f6fdb;
+    --gold: #a97c00; --silver: #6f7a85; --copper: #a0522d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141416; --panel: #1d1d20; --ink: #ececec; --muted: #9a9aa0; --line: #2e2e33; --accent: #6ea0ff;
+      --good: #5bd06a; --bad: #ff6b5b; --bar: #6ea0ff; --gold: #f2c94c; --silver: #c0c8d0; --copper: #e08a5a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 16px 20px 8px; }
+  h1 { margin: 0; font-size: 20px; }
+  h1 a { font-size: 13px; font-weight: 400; margin-left: 10px; color: var(--accent); }
+  .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  main { padding: 8px 20px 40px; max-width: 1200px; }
+  .bar { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-bottom: 14px; }
+  label.f { font-size: 12px; color: var(--muted); } label.f > span { display: block; margin-bottom: 3px; }
+  select, input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card .k { font-size: 12px; color: var(--muted); } .card .v { font-size: 18px; font-weight: 600; margin-top: 2px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  .tw { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; cursor: pointer; user-select: none; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); } .small { font-size: 12px; } .good { color: var(--good); } .bad { color: var(--bad); }
+  .g { color: var(--gold); } .s { color: var(--silver); } .c { color: var(--copper); }
+  .days { display: flex; align-items: end; gap: 2px; height: 120px; border-bottom: 1px solid var(--line); }
+  .days div { flex: 1; background: var(--bar); border-radius: 2px 2px 0 0; min-width: 3px; }
+  .axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .warn { border-left: 3px solid var(--bad); padding: 8px 12px; background: var(--panel); border-radius: 6px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>My Sales <a href="index.html">← Profession Planner</a></h1>
+  <div class="sub" id="dataline"></div>
+</header>
+<main>
+  <div class="bar">
+    <label class="f"><span>Period</span><select id="days">
+      <option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option>
+      <option value="90">Last 90 days</option><option value="0">All time</option></select></label>
+    <label class="f"><span>Character</span><select id="char"></select></label>
+    <label class="f"><span>Item</span><input id="find" placeholder="filter by name"></label>
+  </div>
+  <div id="out"></div>
+</main>
+<script src="sales.js"></script>
+<script>
+(function () {
+  "use strict";
+  const S = window.SALES_DATA;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
+  function money(c) {
+    const neg = c < 0; c = Math.round(Math.abs(c));
+    const g = Math.floor(c / 10000), s = Math.floor(c % 10000 / 100), k = c % 100, p = [];
+    if (g) p.push("<span class=\"g\">" + g + "g</span>");
+    if (g || s) p.push("<span class=\"s\">" + s + "s</span>");
+    p.push("<span class=\"c\">" + k + "c</span>");
+    return (neg ? "−" : "") + p.join(" ");
+  }
+  const when = (ts) => new Date(ts * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  if (!S) {
+    $("out").innerHTML = "<div class=\"warn\">No sales data yet. Double-click <b>update.cmd</b> in this folder after playing with AskBot, then reload this page.</div>";
+    return;
+  }
+  // [time, kind, character, item id, name, count, price, deposit, cut, net, hours, stacks]
+  const rows = S.rows.map((r) => ({ t: r[0], k: r[1], c: r[2], id: r[3], name: r[4] || ("Item " + r[3]), q: r[5], price: r[6],
+    deposit: r[7], cut: r[8], net: r[9], hours: r[10], stacks: r[11] })).sort((a, b) => a.t - b.t);
+  $("dataline").textContent = rows.length + " entries recorded by AskBot" + (rows.length ? " since " + when(rows[0].t) : "") +
+    ". Built " + when(S.built) + ": run update.cmd for newer ones.";
+  const chars = [...new Set(rows.map((r) => r.c))].sort();
+  $("char").innerHTML = "<option value=\"\">All characters</option>" + chars.map((c) => "<option>" + esc(c) + "</option>").join("");
+  let sortKey = "net", sortDir = -1;
+
+  function render() {
+    const days = +$("days").value, ch = $("char").value, find = $("find").value.trim().toLowerCase();
+    const end = Math.max(S.built, rows.length ? rows[rows.length - 1].t : 0);
+    const since = days ? end - days * 86400 : 0;
+    // Deposit per auction of each item, from its postings (all time): what an expiry lost.
+    const depEach = {};
+    for (const r of rows) if (r.k === "posted" && r.deposit) depEach[r.name] = r.deposit / Math.max(1, r.stacks);
+    const sel = rows.filter((r) => r.t >= since && (!ch || r.c === ch) && (!find || r.name.toLowerCase().includes(find)));
+    const items = {}, T = { net: 0, units: 0, sold: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, spent: 0, boughtUnits: 0, cut: 0 };
+    const it = (r) => items[r.name] || (items[r.name] = { name: r.name, id: r.id, units: 0, sold: 0, net: 0, gross: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, bought: 0, spent: 0, last: 0 });
+    for (const r of sel) {
+      const x = it(r); x.last = Math.max(x.last, r.t);
+      if (r.k === "sold") { x.units += r.q; x.sold++; x.net += r.net; x.gross += r.price; T.units += r.q; T.sold++; T.net += r.net; T.cut += r.cut; }
+      else if (r.k === "expired" || r.k === "cancelled") {
+        x[r.k]++; T[r.k]++;
+        const d = depEach[r.name] || 0; x.lostDep += d; T.lostDep += d;
+      } else if (r.k === "posted") { x.posted += r.stacks; T.posted += r.stacks; }
+      else if (r.k === "bought") { x.bought += r.q; x.spent += r.price; T.boughtUnits += r.q; T.spent += r.price; }
+    }
+    const through = (sold, exp) => sold + exp ? Math.round(100 * sold / (sold + exp)) + "%" : "—";
+    const h = [];
+    h.push("<div class=\"cards\">",
+      card("Income after AH cut", money(T.net)),
+      card("Units sold", T.units + " <span class=\"muted small\">in " + T.sold + " auctions</span>"),
+      card("Sold vs expired", through(T.sold, T.expired) + " <span class=\"muted small\">" + T.expired + " expired</span>"),
+      card("Deposits lost (est.)", money(T.lostDep)),
+      card("AH cut paid", money(T.cut)),
+      card("Bought on the AH", money(T.spent) + " <span class=\"muted small\">" + T.boughtUnits + " units</span>"),
+      "</div>");
+
+    // Income per day (the period, or the last 60 days for all time).
+    const nDays = days && days <= 90 ? Math.max(days, 1) : 60, dayStart = (ts) => Math.floor(ts / 86400);
+    const last = dayStart(end), perDay = new Array(nDays).fill(0);
+    for (const r of sel) if (r.k === "sold") { const i = nDays - 1 - (last - dayStart(r.t)); if (i >= 0) perDay[i] += r.net; }
+    const max = Math.max(1, ...perDay);
+    if (nDays > 1) h.push("<div class=\"panel\"><h2>Income per day</h2><div class=\"days\">",
+      perDay.map((v, i) => "<div title=\"" + new Date((last - nDays + 1 + i) * 86400000).toLocaleDateString() + ": " + (v / 10000).toFixed(2) + "g\" style=\"height:" + (100 * v / max) + "%\"></div>").join(""),
+      "</div><div class=\"axis\"><span>" + nDays + " days ago</span><span>today</span></div></div>");
+
+    // Per item.
+    const list = Object.values(items);
+    const keyOf = { name: (x) => x.name.toLowerCase(), units: (x) => x.units, avg: (x) => x.units ? x.gross / x.units : 0, net: (x) => x.net,
+      through: (x) => x.sold + x.expired ? x.sold / (x.sold + x.expired) : -1, expired: (x) => x.expired, lostDep: (x) => x.lostDep,
+      posted: (x) => x.posted, spent: (x) => x.spent, last: (x) => x.last };
+    list.sort((a, b) => { const p = keyOf[sortKey](a), q = keyOf[sortKey](b); return (p < q ? -1 : p > q ? 1 : 0) * sortDir; });
+    const th = (k, t, n) => "<th" + (n ? " class=\"n\"" : "") + " data-sort=\"" + k + "\">" + t + (sortKey === k ? (sortDir < 0 ? " ▾" : " ▴") : "") + "</th>";
+    h.push("<div class=\"panel\"><h2>By item</h2><div class=\"tw\"><table><tr>", th("name", "Item"), th("units", "Sold", 1), th("avg", "Avg price each", 1),
+      th("net", "Income", 1), th("through", "Sold vs expired", 1), th("expired", "Expired", 1), th("lostDep", "Deposits lost", 1),
+      th("posted", "Posted", 1), th("spent", "Bought", 1), th("last", "Last", 1), "</tr>");
+    for (const x of list) h.push("<tr><td>" + esc(x.name) + "</td><td class=\"n\">" + (x.units || "") + "</td><td class=\"n\">" + (x.units ? money(x.gross / x.units) : "") +
+      "</td><td class=\"n\">" + (x.net ? money(x.net) : "") + "</td><td class=\"n\">" + through(x.sold, x.expired) + "</td><td class=\"n\">" + (x.expired || "") +
+      (x.cancelled ? " <span class=\"muted small\">+" + x.cancelled + " cancelled</span>" : "") + "</td><td class=\"n\">" + (x.lostDep ? money(x.lostDep) : "") +
+      "</td><td class=\"n\">" + (x.posted || "") + "</td><td class=\"n\">" + (x.spent ? money(x.spent) + " <span class=\"muted small\">(" + x.bought + ")</span>" : "") +
+      "</td><td class=\"n muted\">" + when(x.last) + "</td></tr>");
+    if (!list.length) h.push("<tr><td colspan=\"10\" class=\"muted\">Nothing in this period.</td></tr>");
+    h.push("</table></div><div class=\"small muted\" style=\"margin-top:6px\">Sold vs expired counts auctions, not units. Deposits lost are estimated from each item&rsquo;s latest posting. Sales and expiries are recorded when you take the mail, so mail still in a mailbox isn&rsquo;t here yet.</div></div>");
+
+    // Recent entries.
+    const LABEL = { sold: "<span class=\"good\">sold</span>", expired: "<span class=\"bad\">expired</span>", cancelled: "cancelled", posted: "posted", bought: "bought" };
+    h.push("<div class=\"panel\"><h2>Recent</h2><div class=\"tw\"><table><tr><th>When</th><th>Character</th><th>What</th><th>Item</th><th class=\"n\">Count</th><th class=\"n\">Amount</th></tr>");
+    for (const r of sel.slice(-50).reverse()) {
+      const amt = r.k === "sold" ? money(r.net) : r.k === "bought" ? money(-r.price) : r.k === "posted" ? money(r.price) + " <span class=\"muted small\">" + (r.stacks > 1 ? r.stacks + " stacks, " : "") + r.hours + " h</span>" : "";
+      h.push("<tr><td class=\"muted\">" + when(r.t) + "</td><td>" + esc(r.c) + "</td><td>" + (LABEL[r.k] || esc(r.k)) + "</td><td>" + esc(r.name) +
+        "</td><td class=\"n\">" + r.q + "</td><td class=\"n\">" + amt + "</td></tr>");
+    }
+    h.push("</table></div></div>");
+    $("out").innerHTML = h.join("");
+  }
+  function card(k, v) { return "<div class=\"card\"><div class=\"k\">" + k + "</div><div class=\"v\">" + v + "</div></div>"; }
+  for (const id of ["days", "char"]) $(id).addEventListener("change", render);
+  $("find").addEventListener("input", render);
+  document.addEventListener("click", (e) => {
+    const k = e.target.dataset && e.target.dataset.sort;
+    if (!k) return;
+    if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = k === "name" ? 1 : -1; }
+    render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

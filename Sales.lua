@@ -1,0 +1,198 @@
+-- Sales.lua
+-- Your own auction house history, account-wide (AskBotDB.sales), for the planner's "My sales" page
+-- (planner/sales.html) and "/ab sales":
+--   posted    when you put an auction up (PostAuction): item, stack, buyout, deposit, duration;
+--   sold      when you take the money from an "Auction successful" mail (its invoice: price, deposit, cut);
+--   bought    when you take an item you won (its invoice: what you paid);
+--   expired / cancelled  when you take an item back from "Auction expired" / "Auction cancelled" mail.
+-- Mail is recorded when it's taken, so each one counts once, whoever takes it (you or a mail addon).
+
+local _, AskBot = ...
+local Out = AskBot.Out
+local Sales = {}
+AskBot.Sales = Sales
+local GOLD, GREY, say = Out.GOLD, Out.GREY, Out.say
+
+local MAX_ENTRIES = 20000 -- oldest dropped past this (years of play for most)
+
+local function store()
+    AskBotDB = AskBotDB or {}
+    AskBotDB.sales = AskBotDB.sales or { v = 1, log = {} }
+    return AskBotDB.sales
+end
+
+local function charName()
+    local realm = GetRealmName and GetRealmName() or ""
+    return (UnitName("player") or "?") .. (realm ~= "" and ("-" .. realm) or "")
+end
+
+local function now() return time and time() or os.time() end
+
+-- Item ids by name: from postings (the invoice names the item, not its id) and the item cache.
+local function idForName(name)
+    if not name then return nil end
+    local s = store()
+    if s.ids and s.ids[name] then return s.ids[name] end
+    local link = GetItemInfo and select(2, GetItemInfo(name))
+    return link and tonumber(link:match("item:(%d+)"))
+end
+
+local function add(e)
+    local s = store()
+    e.t, e.c = e.t or now(), e.c or charName()
+    if e.name and e.id then s.ids = s.ids or {}; s.ids[e.name] = e.id end
+    if not e.id then e.id = idForName(e.name) end
+    s.log[#s.log + 1] = e
+    while #s.log > MAX_ENTRIES do table.remove(s.log, 1) end
+    return e
+end
+Sales.Add = add
+
+-- "Auction expired: %s" from the game's own strings, as a pattern capturing the item name.
+local function subjectPattern(fmt, fallback)
+    fmt = fmt or fallback
+    return "^" .. fmt:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)") .. "$"
+end
+local function returnedKind(subject)
+    if not subject then return nil end
+    local name = subject:match(subjectPattern(_G.AUCTION_EXPIRED_MAIL_SUBJECT, "Auction expired: %s"))
+    if name then return "expired", name end
+    name = subject:match(subjectPattern(_G.AUCTION_REMOVED_MAIL_SUBJECT, "Auction cancelled: %s"))
+    if name then return "cancelled", name end
+end
+
+-- A mail taken twice (a retry, or money then item from the same mail) counts once.
+local taken = {}
+local function mailKey(index, part)
+    local _, _, sender, subject, _, _, daysLeft = GetInboxHeaderInfo(index)
+    return table.concat({ tostring(sender), tostring(subject), string.format("%.4f", daysLeft or 0), part }, "|")
+end
+
+-- Called as the money or item is taken from mail `index` (post-hook; see Sales.Hook).
+function Sales.OnTake(index, what)
+    if not (GetInboxHeaderInfo and index) then return end
+    local _, _, sender, subject, money, _, _, hasItem = GetInboxHeaderInfo(index)
+    if not subject then return end
+    local invoiceType, itemName, buyer, bid, buyout, deposit, cut, _, _, count
+    if GetInboxInvoiceInfo then
+        invoiceType, itemName, buyer, bid, buyout, deposit, cut, _, _, count = GetInboxInvoiceInfo(index)
+    end
+    if invoiceType == "seller" and what == "money" then
+        local key = mailKey(index, "money")
+        if taken[key] then return end
+        taken[key] = true
+        local s = store()
+        local id = idForName(itemName)
+        -- The invoice may not say how many: use the stack of your latest posting of it at that price.
+        if not count or count < 1 then
+            count = 1
+            for i = #s.log, math.max(1, #s.log - 500), -1 do
+                local p = s.log[i]
+                if p.k == "posted" and (p.name == itemName or (id and p.id == id)) and p.buyout == bid then count = p.q or 1; break end
+            end
+        end
+        return add({ k = "sold", id = id, name = itemName, q = count, price = bid, deposit = deposit or 0, cut = cut or 0,
+            net = (money or 0) > 0 and money or ((bid or 0) - (cut or 0) + (deposit or 0)), buyer = buyer })
+    elseif invoiceType == "buyer" and what == "item" and hasItem then
+        local key = mailKey(index, "item")
+        if taken[key] then return end
+        taken[key] = true
+        local name, itemID, _, n = GetInboxItem(index, 1)
+        return add({ k = "bought", id = itemID, name = name or itemName, q = n or count or 1, price = bid, seller = buyer })
+    elseif what == "item" and hasItem then
+        local kind, subjName = returnedKind(subject)
+        if not kind then return end
+        local key = mailKey(index, "item")
+        if taken[key] then return end
+        taken[key] = true
+        local name, itemID, _, n = GetInboxItem(index, 1)
+        return add({ k = kind, id = itemID, name = name or subjName, q = n or 1 })
+    end
+end
+
+-- The item in the AH's sell slot, read as it changes (the slot may be empty once PostAuction returns).
+local slot
+function Sales.OnSellSlot()
+    if not GetAuctionSellItemInfo then return end
+    local name, _, count, _, _, _, _, _, _, itemID = GetAuctionSellItemInfo()
+    slot = name and { name = name, id = itemID, q = count } or nil
+end
+
+function Sales.OnPost(minBid, buyout, runTime, stackSize, numStacks)
+    local name, _, count, _, _, _, _, _, _, itemID
+    if GetAuctionSellItemInfo then name, _, count, _, _, _, _, _, _, itemID = GetAuctionSellItemInfo() end
+    if not name and slot then name, itemID, count = slot.name, slot.id, slot.q end
+    if not name then return end
+    if not itemID then itemID = idForName(name) end
+    local hours = ({ [1] = 2, [2] = 8, [3] = 24, [120] = 2, [480] = 8, [1440] = 24 })[runTime] or runTime
+    local deposit = CalculateAuctionDeposit and CalculateAuctionDeposit(runTime, stackSize, numStacks)
+    return add({ k = "posted", id = itemID, name = name, q = stackSize or count or 1, stacks = numStacks or 1,
+        bid = minBid, buyout = buyout, hours = hours, deposit = deposit })
+end
+
+local hooked
+function Sales.Hook()
+    if hooked or not hooksecurefunc then return end
+    hooked = true
+    -- Pre-hooks would taint the mail UI; a post-hook still sees the mail (it goes once the server replies).
+    if TakeInboxMoney then hooksecurefunc("TakeInboxMoney", function(i) pcall(Sales.OnTake, i, "money") end) end
+    if TakeInboxItem then hooksecurefunc("TakeInboxItem", function(i) pcall(Sales.OnTake, i, "item") end) end
+    if AutoLootMailItem then
+        hooksecurefunc("AutoLootMailItem", function(i)
+            pcall(Sales.OnTake, i, "money"); pcall(Sales.OnTake, i, "item")
+        end)
+    end
+    if PostAuction then hooksecurefunc("PostAuction", function(...) pcall(Sales.OnPost, ...) end) end
+end
+
+--------------------------------------------------------------------------------------------
+-- "/ab sales": the last 7 days across your characters, in a few lines.
+--------------------------------------------------------------------------------------------
+
+local PATTERNS = { "^sales$", "^my sales$", "^auction sales$", "^ah sales$", "^what did i sell$", "^sales history$" }
+function Sales.question(q)
+    for _, p in ipairs(PATTERNS) do if q:find(p) then return true end end
+    return false
+end
+
+function Sales.Summary(days, at)
+    local since = (at or now()) - days * 86400
+    local items, total = {}, { sold = 0, net = 0, expired = 0, posted = 0, bought = 0, spent = 0, deposits = 0 }
+    for _, e in ipairs(store().log) do
+        if e.t >= since then
+            local key = e.name or ("item " .. tostring(e.id))
+            local it = items[key] or { name = key, sold = 0, net = 0, expired = 0 }
+            items[key] = it
+            if e.k == "sold" then
+                it.sold, it.net = it.sold + (e.q or 1), it.net + (e.net or 0)
+                total.sold, total.net = total.sold + (e.q or 1), total.net + (e.net or 0)
+            elseif e.k == "expired" then
+                it.expired = it.expired + 1; total.expired = total.expired + 1
+            elseif e.k == "posted" then
+                total.posted = total.posted + (e.stacks or 1)
+                total.deposits = total.deposits + (e.deposit or 0)
+            elseif e.k == "bought" then
+                total.bought, total.spent = total.bought + (e.q or 1), total.spent + (e.price or 0)
+            end
+        end
+    end
+    local list = {}
+    for _, it in pairs(items) do if it.sold > 0 or it.expired > 0 then list[#list + 1] = it end end
+    table.sort(list, function(a, b) return a.net > b.net or (a.net == b.net and a.name < b.name) end)
+    return total, list
+end
+
+function Sales.answer()
+    local fmt = AskBot.Prices.Format
+    local total, list = Sales.Summary(7)
+    if #store().log == 0 then
+        return say("No auction history yet. AskBot records what you post, and sales and expiries as you take them from the mailbox.")
+    end
+    say(GOLD .. "Last 7 days|r (all characters): " .. total.sold .. " sold for " .. fmt(total.net) .. " after the cut, "
+        .. total.expired .. " expired, " .. total.posted .. " posted" .. (total.bought > 0 and (", " .. fmt(total.spent) .. " spent on the AH") or "") .. ".")
+    for i = 1, math.min(5, #list) do
+        local it = list[i]
+        say("  " .. it.name .. ": " .. it.sold .. " sold " .. fmt(it.net) .. (it.expired > 0 and (GREY .. ", " .. it.expired .. " expired|r") or ""))
+    end
+    say(GREY .. "Full history: planner/update.cmd, then the My sales page.|r")
+end

@@ -32,3 +32,26 @@ console.log("ALL PASSED");
 const r2 = P.plan(D, { prof: "Alchemy", from: 150, to: 275 });
 console.log("savings:", r2.learn.map((l) => `${l.r[13]} ${l.how} ${l.at || ""} ${l.needed ? "needed" : g(l.net || 0)}`).join("; "));
 console.log("skipped:", r2.skipped.slice(0, 6).map((x) => `${x.r[13]} ${g(x.cost)} ${g(x.net)}`).join("; "));
+// The sales page: its script parses and renders fake history (stub DOM).
+{
+  const page = require("fs").readFileSync(__dirname + "/sales.html", "utf8");
+  const src = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n");
+  const els = {};
+  const el = (id) => els[id] || (els[id] = { id, value: id === "days" ? "7" : "", innerHTML: "", textContent: "", addEventListener() {} });
+  const doc = { getElementById: el, addEventListener() {} };
+  const now = 1800000000;
+  const win = { SALES_DATA: { built: now, rows: [
+    [now - 7200, "posted", "Me-Forever", 3390, "Elixir of Lesser Agility", 5, 5000, 120, 0, 0, 8, 2],
+    [now - 3600, "sold", "Me-Forever", 3390, "Elixir of Lesser Agility", 5, 5000, 120, 250, 4870, 0, 1],
+    [now - 1800, "expired", "Alt-Forever", 3390, "Elixir of Lesser Agility", 5, 0, 0, 0, 0, 0, 1],
+    [now - 900, "bought", "Me-Forever", 2452, "Swiftthistle", 20, 13000, 0, 0, 0, 0, 1],
+    [now - 40 * 86400, "sold", "Me-Forever", 6662, "Elixir of Giant Growth", 1, 1200, 0, 60, 1140, 0, 1],
+  ] } };
+  new Function("window", "document", src)(win, doc);
+  const out = els.out.innerHTML;
+  for (const s of ["Income after AH cut", "50%", "Elixir of Lesser Agility", "Swiftthistle", "Alt-Forever"])
+    assert(out.includes(s), "sales page shows " + s);
+  assert(!out.includes("Giant Growth"), "sales page: 7 days leaves out a sale 40 days ago");
+  assert(els.char.innerHTML.includes("Alt-Forever"), "sales page lists characters");
+  console.log("SALES PAGE OK");
+}

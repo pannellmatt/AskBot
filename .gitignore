@@ -6,4 +6,5 @@ HANDOFF.md
 
 # Planner data baked from local saved variables (planner/update.cmd)
 planner/data.js
+planner/sales.js
 .playwright-mcp/

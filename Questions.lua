@@ -373,6 +373,7 @@ local function answer(question)
     end
 
     -- "pet upgrades": before the gear questions, which would take "upgrades".
+    if AskBot.Sales.question(q) then return AskBot.Sales.answer() end
     local isPet, petFamily = AskBot.PetPlanner.question(q)
     if isPet then return AskBot.PetPlanner.answer(petFamily) end
     local gearSlots, gearWords = gearQuestion(q)

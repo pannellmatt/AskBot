@@ -30,6 +30,7 @@ Junk.lua
 Professions.lua
 Lockpicking.lua
 PetPlanner.lua
+Sales.lua
 Questions.lua
 AskBot.lua
 Sharing.lua
