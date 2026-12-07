@@ -2184,18 +2184,27 @@ do
         { sender = "Stormwind Auction House", subject = "Auction won: Swiftthistle", days = 29.7, item = { "Swiftthistle", 2452, 20 },
           invoice = { "buyer", "Swiftthistle", "Seller", 13000, 13000, 0, 0 } },
         { sender = "Friend", subject = "Auction expired: a joke", days = 29.6, money = 100 },
+        -- Posted before AskBot recorded postings, and Forever's invoice has no count: unknown, not 1.
+        { sender = "Stormwind Auction House", subject = "Auction successful: Frilled Lichen", money = 40673, days = 29.5,
+          invoice = { "seller", "Frilled Lichen", "", 42750, 42750, 60, 2137, 0, 0, false, nil } },
+        -- Sold below buyout: matched to the posting by its deposit per auction (120 over 2 stacks = 60).
+        { sender = "Stormwind Auction House", subject = "Auction successful: Elixir of Lesser Agility", money = 4300, days = 29.4,
+          invoice = { "seller", "Elixir of Lesser Agility", "", 4500, 5000, 60, 225 } },
     }
     TakeInboxMoney(1); mail[1].money = 0; TakeInboxMoney(1) -- a retry (money already gone) counts once
     AutoLootMailItem(2); TakeInboxItem(3)
     TakeInboxMoney(4) -- ordinary mail money: not a sale
-    assert(#log == 4, "four entries, got " .. #log)
+    TakeInboxMoney(5); TakeInboxMoney(6)
+    assert(#log == 6, "six entries, got " .. #log)
+    assert(log[5].k == "sold" and log[5].q == nil and log[5].qs == nil, "unknown count stays unknown")
+    assert(log[6].q == 5 and log[6].qs == "posting", "count from the posting's deposit")
     -- The invoice gave no count: the posting at that buyout says 5.
     assert(log[2].k == "sold" and log[2].id == 3390 and log[2].q == 5 and log[2].net == 4750 and log[2].cut == 250, "sale recorded")
     assert(log[3].k == "expired" and log[3].id == 3390 and log[3].q == 5, "expiry recorded")
     assert(log[4].k == "bought" and log[4].id == 2452 and log[4].q == 20 and log[4].price == 13000, "purchase recorded")
     GetMoneyString = function(c) return c .. "c" end
-    ask("sales", { "Last 7 days", "5 sold for 4750c", "1 expired", "2 posted", "13000c spent",
-        "Elixir of Lesser Agility: 5 sold 4750c" })
+    ask("sales", { "Last 7 days", "10 + 1 stack sold for 49723c", "1 expired", "2 posted", "13000c spent",
+        "Elixir of Lesser Agility: 10 sold 9050c", "Frilled Lichen: 1 stack sold 40673c" })
     clock = clock + 8 * 86400
     ask("my sales", { "0 sold", "0 posted" }, { "Elixir of Lesser Agility:" })
     GetMoneyString, time = nil, nil

@@ -94,22 +94,27 @@
     const depEach = {};
     for (const r of rows) if (r.k === "posted" && r.deposit) depEach[r.name] = r.deposit / Math.max(1, r.stacks);
     const sel = rows.filter((r) => r.t >= since && (!ch || r.c === ch) && (!find || r.name.toLowerCase().includes(find)));
-    const items = {}, T = { net: 0, units: 0, sold: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, spent: 0, boughtUnits: 0, cut: 0 };
-    const it = (r) => items[r.name] || (items[r.name] = { name: r.name, id: r.id, units: 0, sold: 0, net: 0, gross: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, bought: 0, spent: 0, last: 0 });
+    const items = {}, T = { net: 0, units: 0, unk: 0, sold: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, spent: 0, boughtUnits: 0, cut: 0 };
+    const it = (r) => items[r.name] || (items[r.name] = { name: r.name, id: r.id, units: 0, unk: 0, sold: 0, net: 0, gross: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, bought: 0, spent: 0, last: 0 });
     for (const r of sel) {
       const x = it(r); x.last = Math.max(x.last, r.t);
-      if (r.k === "sold") { x.units += r.q; x.sold++; x.net += r.net; x.gross += r.price; T.units += r.q; T.sold++; T.net += r.net; T.cut += r.cut; }
+      if (r.k === "sold") {
+        // Count 0: posted before AskBot recorded postings, so how many sold is unknown (left out of the average).
+        if (r.q > 0) { x.units += r.q; x.gross += r.price; T.units += r.q; } else { x.unk++; T.unk++; }
+        x.sold++; x.net += r.net; T.sold++; T.net += r.net; T.cut += r.cut;
+      }
       else if (r.k === "expired" || r.k === "cancelled") {
         x[r.k]++; T[r.k]++;
         const d = depEach[r.name] || 0; x.lostDep += d; T.lostDep += d;
       } else if (r.k === "posted") { x.posted += r.stacks; T.posted += r.stacks; }
       else if (r.k === "bought") { x.bought += r.q; x.spent += r.price; T.boughtUnits += r.q; T.spent += r.price; }
     }
+    const unkText = (n) => n ? " <span class=\"muted small\" title=\"sold before AskBot recorded your postings, so the stack size is unknown\">+" + n + " stack" + (n > 1 ? "s" : "") + " ?</span>" : "";
     const through = (sold, exp) => sold + exp ? Math.round(100 * sold / (sold + exp)) + "%" : "—";
     const h = [];
     h.push("<div class=\"cards\">",
       card("Income after AH cut", money(T.net)),
-      card("Units sold", T.units + " <span class=\"muted small\">in " + T.sold + " auctions</span>"),
+      card("Units sold", T.units + unkText(T.unk) + " <span class=\"muted small\">in " + T.sold + " auctions</span>"),
       card("Sold vs expired", through(T.sold, T.expired) + " <span class=\"muted small\">" + T.expired + " expired</span>"),
       card("Deposits lost (est.)", money(T.lostDep)),
       card("AH cut paid", money(T.cut)),
@@ -135,7 +140,7 @@
     h.push("<div class=\"panel\"><h2>By item</h2><div class=\"tw\"><table><tr>", th("name", "Item"), th("units", "Sold", 1), th("avg", "Avg price each", 1),
       th("net", "Income", 1), th("through", "Sold vs expired", 1), th("expired", "Expired", 1), th("lostDep", "Deposits lost", 1),
       th("posted", "Posted", 1), th("spent", "Bought", 1), th("last", "Last", 1), "</tr>");
-    for (const x of list) h.push("<tr><td>" + esc(x.name) + "</td><td class=\"n\">" + (x.units || "") + "</td><td class=\"n\">" + (x.units ? money(x.gross / x.units) : "") +
+    for (const x of list) h.push("<tr><td>" + esc(x.name) + "</td><td class=\"n\">" + (x.units || "") + unkText(x.unk) + "</td><td class=\"n\">" + (x.units ? money(x.gross / x.units) : "") +
       "</td><td class=\"n\">" + (x.net ? money(x.net) : "") + "</td><td class=\"n\">" + through(x.sold, x.expired) + "</td><td class=\"n\">" + (x.expired || "") +
       (x.cancelled ? " <span class=\"muted small\">+" + x.cancelled + " cancelled</span>" : "") + "</td><td class=\"n\">" + (x.lostDep ? money(x.lostDep) : "") +
       "</td><td class=\"n\">" + (x.posted || "") + "</td><td class=\"n\">" + (x.spent ? money(x.spent) + " <span class=\"muted small\">(" + x.bought + ")</span>" : "") +
@@ -149,7 +154,7 @@
     for (const r of sel.slice(-50).reverse()) {
       const amt = r.k === "sold" ? money(r.net) : r.k === "bought" ? money(-r.price) : r.k === "posted" ? money(r.price) + " <span class=\"muted small\">" + (r.stacks > 1 ? r.stacks + " stacks, " : "") + r.hours + " h</span>" : "";
       h.push("<tr><td class=\"muted\">" + when(r.t) + "</td><td>" + esc(r.c) + "</td><td>" + (LABEL[r.k] || esc(r.k)) + "</td><td>" + esc(r.name) +
-        "</td><td class=\"n\">" + r.q + "</td><td class=\"n\">" + amt + "</td></tr>");
+        "</td><td class=\"n\">" + (r.q || "?") + "</td><td class=\"n\">" + amt + "</td></tr>");
     }
     h.push("</table></div></div>");
     $("out").innerHTML = h.join("");

@@ -73,9 +73,13 @@ function Sales.OnTake(index, what)
     if not (GetInboxHeaderInfo and index) then return end
     local _, _, sender, subject, money, _, _, hasItem = GetInboxHeaderInfo(index)
     if not subject then return end
-    local invoiceType, itemName, buyer, bid, buyout, deposit, cut, _, _, count
+    local invoiceType, itemName, buyer, bid, buyout, deposit, cut, count
     if GetInboxInvoiceInfo then
-        invoiceType, itemName, buyer, bid, buyout, deposit, cut, _, _, count = GetInboxInvoiceInfo(index)
+        local r = { GetInboxInvoiceInfo(index) }
+        invoiceType, itemName, buyer, bid, buyout, deposit, cut = r[1], r[2], r[3], r[4], r[5], r[6], r[7]
+        -- Newer clients add (multipleSale, multipleSaleNum) after moneyDelay and etherealCut; a whole
+        -- stack's sale leaves them false/nil (Forever, 2026-12-07), so the count isn't there.
+        if r[10] and type(r[11]) == "number" and r[11] > 0 then count = r[11] end
     end
     if invoiceType == "seller" and what == "money" then
         local key = mailKey(index, "money")
@@ -83,15 +87,27 @@ function Sales.OnTake(index, what)
         taken[key] = true
         local s = store()
         local id = idForName(itemName)
-        -- The invoice may not say how many: use the stack of your latest posting of it at that price.
-        if not count or count < 1 then
-            count = 1
-            for i = #s.log, math.max(1, #s.log - 500), -1 do
-                local p = s.log[i]
-                if p.k == "posted" and (p.name == itemName or (id and p.id == id)) and p.buyout == bid then count = p.q or 1; break end
-            end
+        -- How many sold: "(20)" in the subject if the game adds it; else your posting of that item whose
+        -- deposit per auction or buyout matches the invoice; else your latest posting of it. Unknown
+        -- (nil) when it was posted before AskBot recorded postings: better than a wrong 1.
+        local how = count and "invoice"
+        if not count then
+            local n = subject:match("%((%d+)%)%s*$")
+            if n then count, how = tonumber(n), "subject" end
         end
-        return add({ k = "sold", id = id, name = itemName, q = count, price = bid, deposit = deposit or 0, cut = cut or 0,
+        if not count then
+            local latest
+            for i = #s.log, math.max(1, #s.log - 2000), -1 do
+                local p = s.log[i]
+                if p.k == "posted" and (p.name == itemName or (id and p.id == id)) then
+                    local each = p.deposit and math.floor(p.deposit / math.max(1, p.stacks or 1) + 0.5)
+                    if (deposit and deposit > 0 and (each == deposit or p.deposit == deposit)) or (bid and p.buyout == bid) then count, how = p.q, "posting"; break end
+                    latest = latest or p
+                end
+            end
+            if not count and latest then count, how = latest.q, "latest posting" end
+        end
+        return add({ k = "sold", id = id, name = itemName, q = count, qs = how, price = bid, deposit = deposit or 0, cut = cut or 0,
             net = (money or 0) > 0 and money or ((bid or 0) - (cut or 0) + (deposit or 0)), buyer = buyer })
     elseif invoiceType == "buyer" and what == "item" and hasItem then
         local key = mailKey(index, "item")
@@ -157,15 +173,16 @@ end
 
 function Sales.Summary(days, at)
     local since = (at or now()) - days * 86400
-    local items, total = {}, { sold = 0, net = 0, expired = 0, posted = 0, bought = 0, spent = 0, deposits = 0 }
+    local items, total = {}, { sold = 0, unk = 0, net = 0, expired = 0, posted = 0, bought = 0, spent = 0, deposits = 0 }
     for _, e in ipairs(store().log) do
         if e.t >= since then
             local key = e.name or ("item " .. tostring(e.id))
-            local it = items[key] or { name = key, sold = 0, net = 0, expired = 0 }
+            local it = items[key] or { name = key, sold = 0, unk = 0, net = 0, expired = 0 }
             items[key] = it
             if e.k == "sold" then
-                it.sold, it.net = it.sold + (e.q or 1), it.net + (e.net or 0)
-                total.sold, total.net = total.sold + (e.q or 1), total.net + (e.net or 0)
+                local q = e.qs and e.q -- entries before the count was tracked: unknown
+                it.sold, it.unk, it.net = it.sold + (q or 0), (it.unk or 0) + (q and 0 or 1), it.net + (e.net or 0)
+                total.sold, total.unk, total.net = total.sold + (q or 0), total.unk + (q and 0 or 1), total.net + (e.net or 0)
             elseif e.k == "expired" then
                 it.expired = it.expired + 1; total.expired = total.expired + 1
             elseif e.k == "posted" then
@@ -177,9 +194,15 @@ function Sales.Summary(days, at)
         end
     end
     local list = {}
-    for _, it in pairs(items) do if it.sold > 0 or it.expired > 0 then list[#list + 1] = it end end
+    for _, it in pairs(items) do if it.sold > 0 or it.unk > 0 or it.expired > 0 then list[#list + 1] = it end end
     table.sort(list, function(a, b) return a.net > b.net or (a.net == b.net and a.name < b.name) end)
     return total, list
+end
+
+-- "5 sold", or "5 + 2 stacks sold" when some sales' counts are unknown.
+local function soldText(x)
+    if x.unk == 0 then return x.sold .. " sold" end
+    return (x.sold > 0 and (x.sold .. " + ") or "") .. x.unk .. (x.unk == 1 and " stack" or " stacks") .. " sold"
 end
 
 function Sales.answer()
@@ -188,11 +211,11 @@ function Sales.answer()
     if #store().log == 0 then
         return say("No auction history yet. AskBot records what you post, and sales and expiries as you take them from the mailbox.")
     end
-    say(GOLD .. "Last 7 days|r (all characters): " .. total.sold .. " sold for " .. fmt(total.net) .. " after the cut, "
+    say(GOLD .. "Last 7 days|r (all characters): " .. soldText(total) .. " for " .. fmt(total.net) .. " after the cut, "
         .. total.expired .. " expired, " .. total.posted .. " posted" .. (total.bought > 0 and (", " .. fmt(total.spent) .. " spent on the AH") or "") .. ".")
     for i = 1, math.min(5, #list) do
         local it = list[i]
-        say("  " .. it.name .. ": " .. it.sold .. " sold " .. fmt(it.net) .. (it.expired > 0 and (GREY .. ", " .. it.expired .. " expired|r") or ""))
+        say("  " .. it.name .. ": " .. soldText(it) .. " " .. fmt(it.net) .. (it.expired > 0 and (GREY .. ", " .. it.expired .. " expired|r") or ""))
     end
     say(GREY .. "Full history: planner/update.cmd, then the My sales page.|r")
 end

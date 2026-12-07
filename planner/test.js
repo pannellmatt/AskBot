@@ -45,11 +45,12 @@ console.log("skipped:", r2.skipped.slice(0, 6).map((x) => `${x.r[13]} ${g(x.cost
     [now - 3600, "sold", "Me-Forever", 3390, "Elixir of Lesser Agility", 5, 5000, 120, 250, 4870, 0, 1],
     [now - 1800, "expired", "Alt-Forever", 3390, "Elixir of Lesser Agility", 5, 0, 0, 0, 0, 0, 1],
     [now - 900, "bought", "Me-Forever", 2452, "Swiftthistle", 20, 13000, 0, 0, 0, 0, 1],
+    [now - 600, "sold", "Me-Forever", 3356, "Frilled Lichen", 0, 42750, 60, 2137, 40673, 0, 1],
     [now - 40 * 86400, "sold", "Me-Forever", 6662, "Elixir of Giant Growth", 1, 1200, 0, 60, 1140, 0, 1],
   ] } };
   new Function("window", "document", src)(win, doc);
   const out = els.out.innerHTML;
-  for (const s of ["Income after AH cut", "50%", "Elixir of Lesser Agility", "Swiftthistle", "Alt-Forever"])
+  for (const s of ["Income after AH cut", "50%", "Elixir of Lesser Agility", "Swiftthistle", "Alt-Forever", "+1 stack ?"])
     assert(out.includes(s), "sales page shows " + s);
   assert(!out.includes("Giant Growth"), "sales page: 7 days leaves out a sale 40 days ago");
   assert(els.char.innerHTML.includes("Alt-Forever"), "sales page lists characters");

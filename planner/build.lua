@@ -237,7 +237,9 @@ do
     local rows = {}
     for _, e in ipairs(log) do
         -- [time, kind, character, item id, name, count, price, deposit, cut, net, hours, stacks]
-        rows[#rows + 1] = js({ e.t or 0, e.k or "?", e.c or "?", e.id or 0, e.name or "", e.q or 1, e.price or e.buyout or 0,
+        -- count 0 = unknown: a sale recorded before AskBot tracked where the count came from (qs)
+        local q = (e.k == "sold" and not e.qs) and 0 or e.q or (e.k == "sold" and 0 or 1)
+        rows[#rows + 1] = js({ e.t or 0, e.k or "?", e.c or "?", e.id or 0, e.name or "", q, e.price or e.buyout or 0,
             e.deposit or 0, e.cut or 0, e.net or 0, e.hours or 0, e.stacks or 1 })
     end
     local f = assert(io.open(here .. "/sales.js", "wb"))
