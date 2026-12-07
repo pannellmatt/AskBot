@@ -126,6 +126,29 @@ function Sales.OnTake(index, what)
     end
 end
 
+-- Crafts, for what the products you sell cost you: each craft's reagents at their typical AH price
+-- (or the vendor's, for vendor mats) when you made it. That's what the mats were worth, gathered or
+-- bought. Crafts of one item by one character within 10 minutes share an entry ("Create All").
+local MERGE_SECONDS = 600
+function Sales.OnCraft(spell)
+    local c = AskBot.Crafts.bySpell[spell]
+    if not (c and c.item) then return end
+    local cost, missing = 0, nil
+    for _, r in ipairs(c.reagents) do
+        local p = AskBot.Professions.reagentPrice(r.id, true)
+        if p then cost = cost + p * r.count else missing = true end
+    end
+    local s, t, who = store(), now(), charName()
+    local last = s.log[#s.log]
+    if last and last.k == "crafted" and last.id == c.item and last.c == who and t - last.t <= MERGE_SECONDS then
+        last.q, last.cost, last.t = last.q + c.made, last.cost + cost, t
+        if missing then last.missing = true end
+        return last
+    end
+    return add({ k = "crafted", id = c.item, name = GetItemInfo and GetItemInfo(c.item) or c.name, q = c.made, cost = cost,
+        missing = missing, spell = spell })
+end
+
 -- The item in the AH's sell slot, read as it changes (the slot may be empty once PostAuction returns).
 local slot
 function Sales.OnSellSlot()
@@ -181,8 +204,9 @@ function Sales.Summary(days, at)
             items[key] = it
             if e.k == "sold" then
                 local q = e.qs and e.q -- entries before the count was tracked: unknown
-                it.sold, it.unk, it.net = it.sold + (q or 0), (it.unk or 0) + (q and 0 or 1), it.net + (e.net or 0)
-                total.sold, total.unk, total.net = total.sold + (q or 0), total.unk + (q and 0 or 1), total.net + (e.net or 0)
+                local income = (e.net or 0) - (e.deposit or 0) -- the mail returns the deposit, paid when listed
+                it.sold, it.unk, it.net = it.sold + (q or 0), (it.unk or 0) + (q and 0 or 1), it.net + income
+                total.sold, total.unk, total.net = total.sold + (q or 0), total.unk + (q and 0 or 1), total.net + income
             elseif e.k == "expired" then
                 it.expired = it.expired + 1; total.expired = total.expired + 1
             elseif e.k == "posted" then

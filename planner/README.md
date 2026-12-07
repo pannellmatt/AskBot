@@ -32,5 +32,5 @@ reagents whose price is spiking.
 **My sales** (`sales.html`, linked from the planner's header): your own auction history across all your
 characters, recorded by AskBot (`Sales.lua`) into its account-wide saved variables: what you post, and
 sales, expiries, cancellations and AH purchases as you take their mail. `update.cmd` writes it to
-`sales.js`. Shows income per day, and per item: units sold, average price, sold vs expired, deposits lost.
+`sales.js`. Shows income per day, and per item: units sold, average price, income (price less the AH cut), cost each, profit, sold vs expired, deposits lost. Cost each comes from your own crafts (AskBot records each craft's mats at their typical AH or vendor price), else what you paid on the AH, else the cheapest recipe's mats at the AH prices when it sold, else nothing (gathered or looted).
 In game, `/ab sales` gives the last 7 days.

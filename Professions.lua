@@ -1213,4 +1213,4 @@ end
 Professions.professionSkill, Professions.gatherLookup = professionSkill, gatherLookup
 Professions.answerGather, Professions.answerGatherBest = answerGather, answerGatherBest
 Professions.professionQuestion, Professions.recordRecipes = professionQuestion, recordRecipes
-Professions.personalProfession = personalProfession
+Professions.personalProfession, Professions.reagentPrice = personalProfession, reagentPrice

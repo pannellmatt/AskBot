@@ -2203,8 +2203,16 @@ do
     assert(log[3].k == "expired" and log[3].id == 3390 and log[3].q == 5, "expiry recorded")
     assert(log[4].k == "bought" and log[4].id == 2452 and log[4].q == 20 and log[4].price == 13000, "purchase recorded")
     GetMoneyString = function(c) return c .. "c" end
-    ask("sales", { "Last 7 days", "10 + 1 stack sold for 49723c", "1 expired", "2 posted", "13000c spent",
-        "Elixir of Lesser Agility: 10 sold 9050c", "Frilled Lichen: 1 stack sold 40673c" })
+    ask("sales", { "Last 7 days", -- income is the price less the cut: the deposit the mail returns was paid when listing
+        "10 + 1 stack sold for 49483c", "1 expired", "2 posted", "13000c spent",
+        "Elixir of Lesser Agility: 10 sold 8870c", "Frilled Lichen: 1 stack sold 40613c" })
+    -- Crafts: each records its mats' value; a "Create All" run shares one entry.
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 2149)
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 2149)
+    fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "cast-3", 2149) -- not yours
+    local c = log[#log]
+    assert(#log == 7 and c.k == "crafted" and c.id == 2302 and c.q == 2 and type(c.cost) == "number" and c.c == "Me-Forever",
+        "crafts recorded: " .. #log .. " " .. tostring(c.k) .. " " .. tostring(c.q))
     clock = clock + 8 * 86400
     ask("my sales", { "0 sold", "0 posted" }, { "Elixir of Lesser Agility:" })
     GetMoneyString, time = nil, nil

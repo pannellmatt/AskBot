@@ -156,6 +156,7 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         -- Hearthstone used: where you arrive is where it goes (a loading screen may come first).
         local unit, _, spellId = ...
+        if unit == "player" and AskBot.Crafts.bySpell[spellId] then pcall(AskBot.Sales.OnCraft, spellId) end
         if unit == "player" and spellId == 8690 then
             hearthPending = true
             C_Timer.After(3, function()

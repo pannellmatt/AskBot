@@ -57,6 +57,8 @@
   </div>
   <div id="out"></div>
 </main>
+<script src="data.js"></script>
+<script src="engine.js"></script>
 <script src="sales.js"></script>
 <script>
 (function () {
@@ -77,14 +79,66 @@
     $("out").innerHTML = "<div class=\"warn\">No sales data yet. Double-click <b>update.cmd</b> in this folder after playing with AskBot, then reload this page.</div>";
     return;
   }
-  // [time, kind, character, item id, name, count, price, deposit, cut, net, hours, stacks]
+  // [time, kind, character, item id, name, count, price (crafted: reagent cost), deposit, cut, net, hours, stacks, partial cost]
   const rows = S.rows.map((r) => ({ t: r[0], k: r[1], c: r[2], id: r[3], name: r[4] || ("Item " + r[3]), q: r[5], price: r[6],
-    deposit: r[7], cut: r[8], net: r[9], hours: r[10], stacks: r[11] })).sort((a, b) => a.t - b.t);
+    // A sale's mail returns the deposit too, but you paid that when you listed: income is the price less the cut.
+    deposit: r[7], cut: r[8], net: r[1] === "sold" ? r[9] - r[7] : r[9], hours: r[10], stacks: r[11], partial: !!r[12] })).sort((a, b) => a.t - b.t);
+
+  // ---------------------------------------------------------------- what a sold unit cost you
+  // 1. crafted: your own crafts of it (AskBot records each craft's mats at their typical AH or vendor price);
+  // 2. bought: what you paid for it on the AH (resold);
+  // 3. recipe: the cheapest recipe's mats at the AH prices of the time of the sale (planner data);
+  // 4. none: gathered or looted, so the whole income is profit.
+  const PD = window.PLANNER_DATA, PL = window.Planner;
+  const house = PD && Object.values(PD.houses)[0];
+  const nameToId = {};
+  if (PD) for (const [id, n] of Object.entries(PD.names)) nameToId[n] = +id;
+  const basis = {};
+  for (const r of rows) {
+    if (r.k !== "crafted" && r.k !== "bought") continue;
+    const b = basis[r.name] || (basis[r.name] = { made: 0, makeCost: 0, bought: 0, buyCost: 0, partial: false });
+    if (r.k === "crafted") { b.made += r.q; b.makeCost += r.price; if (r.partial) b.partial = true; }
+    else { b.bought += r.q; b.buyCost += r.price; }
+  }
+  const estCache = {};
+  function recipeEstimate(name, id, t) {
+    id = id || nameToId[name];
+    if (!house || !id) return null;
+    const scan = house.scans.filter((x) => x <= t).pop() || house.scans[0];
+    const key = id + ":" + scan;
+    if (key in estCache) return estCache[key];
+    const side = house.side === "A" ? 0 : 1;
+    let best = null;
+    for (const rc of PD.recipes) {
+      if (rc[6] !== id) continue;
+      let cost = 0;
+      for (let i = 0; i < rc[14].length && cost != null; i += 2) {
+        const rid = rc[14][i], v = PD.vendor[rid] && PD.vendor[rid][side];
+        const pp = PL.pricePoint(house, rid, scan), typ = PL.typicalPrice(house, rid, scan);
+        const ah = typ != null ? typ : pp ? pp.min : null;
+        const unit = v && ah != null ? Math.min(v[0], ah) : v ? v[0] : ah;
+        cost = unit == null ? null : cost + unit * rc[14][i + 1];
+      }
+      if (cost != null && (best == null || cost / rc[7] < best)) best = cost / rc[7];
+    }
+    return (estCache[key] = best);
+  }
+  function costEach(r) {
+    const b = basis[r.name];
+    if (b && b.made) return { each: b.makeCost / b.made, how: "crafted", partial: b.partial };
+    if (b && b.bought) return { each: b.buyCost / b.bought, how: "bought" };
+    const e = recipeEstimate(r.name, r.id, r.t);
+    if (e != null) return { each: e, how: "recipe" };
+    return { each: 0, how: "none" };
+  }
+  const HOW = { crafted: ["your crafts", "Average cost of the mats when you crafted it (typical AH or vendor price)"],
+    bought: ["AH bought", "What you paid for it on the AH"], recipe: ["est.", "Estimate: the cheapest recipe's mats at the AH prices of the time you sold it"],
+    none: ["none", "Not crafted or bought: gathered or looted, so all of it is profit"] };
   $("dataline").textContent = rows.length + " entries recorded by AskBot" + (rows.length ? " since " + when(rows[0].t) : "") +
     ". Built " + when(S.built) + ": run update.cmd for newer ones.";
   const chars = [...new Set(rows.map((r) => r.c))].sort();
   $("char").innerHTML = "<option value=\"\">All characters</option>" + chars.map((c) => "<option>" + esc(c) + "</option>").join("");
-  let sortKey = "net", sortDir = -1;
+  let sortKey = "profit", sortDir = -1;
 
   function render() {
     const days = +$("days").value, ch = $("char").value, find = $("find").value.trim().toLowerCase();
@@ -94,30 +148,46 @@
     const depEach = {};
     for (const r of rows) if (r.k === "posted" && r.deposit) depEach[r.name] = r.deposit / Math.max(1, r.stacks);
     const sel = rows.filter((r) => r.t >= since && (!ch || r.c === ch) && (!find || r.name.toLowerCase().includes(find)));
-    const items = {}, T = { net: 0, units: 0, unk: 0, sold: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, spent: 0, boughtUnits: 0, cut: 0 };
-    const it = (r) => items[r.name] || (items[r.name] = { name: r.name, id: r.id, units: 0, unk: 0, sold: 0, net: 0, gross: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, bought: 0, spent: 0, last: 0 });
+    const items = {}, T = { net: 0, cost: 0, profit: 0, units: 0, unk: 0, made: 0, makeCost: 0, sold: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, spent: 0, boughtUnits: 0, cut: 0 };
+    const it = (r) => items[r.name] || (items[r.name] = { name: r.name, id: r.id, cost: 0, profit: 0, how: null, made: 0, units: 0, unk: 0, sold: 0, net: 0, gross: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, bought: 0, spent: 0, last: 0 });
     for (const r of sel) {
       const x = it(r); x.last = Math.max(x.last, r.t);
       if (r.k === "sold") {
         // Count 0: posted before AskBot recorded postings, so how many sold is unknown (left out of the average).
-        if (r.q > 0) { x.units += r.q; x.gross += r.price; T.units += r.q; } else { x.unk++; T.unk++; }
+        // Unknown counts: the income counts, the cost can't be known, so they stay out of profit.
+        if (r.q > 0) {
+          const c = costEach(r), cost = c.each * r.q;
+          x.units += r.q; x.gross += r.price; T.units += r.q;
+          x.cost += cost; x.profit += r.net - cost; T.cost += cost; T.profit += r.net - cost;
+          x.how = c.how; x.partial = x.partial || c.partial;
+        } else { x.unk++; T.unk++; }
         x.sold++; x.net += r.net; T.sold++; T.net += r.net; T.cut += r.cut;
       }
       else if (r.k === "expired" || r.k === "cancelled") {
         x[r.k]++; T[r.k]++;
-        const d = depEach[r.name] || 0; x.lostDep += d; T.lostDep += d;
+        const d = depEach[r.name] || 0; x.lostDep += d; T.lostDep += d; x.profit -= d; T.profit -= d;
       } else if (r.k === "posted") { x.posted += r.stacks; T.posted += r.stacks; }
+      else if (r.k === "crafted") { x.made += r.q; T.made += r.q; T.makeCost += r.price; }
       else if (r.k === "bought") { x.bought += r.q; x.spent += r.price; T.boughtUnits += r.q; T.spent += r.price; }
     }
+    const costCell = (x) => {
+      if (!x.how) return "";
+      const [tag, tip] = HOW[x.how];
+      return (x.units && x.how !== "none" ? money(x.cost / x.units) + " " : "") + "<span class=\"muted small\" title=\"" + tip + (x.partial ? " (some mats had no price)" : "") + "\">" + tag + "</span>";
+    };
     const unkText = (n) => n ? " <span class=\"muted small\" title=\"sold before AskBot recorded your postings, so the stack size is unknown\">+" + n + " stack" + (n > 1 ? "s" : "") + " ?</span>" : "";
     const through = (sold, exp) => sold + exp ? Math.round(100 * sold / (sold + exp)) + "%" : "—";
     const h = [];
     h.push("<div class=\"cards\">",
       card("Income after AH cut", money(T.net)),
+      card("Profit", "<span class=\"" + (T.profit < 0 ? "bad" : "good") + "\">" + money(T.profit) + "</span>" +
+        (T.unk ? " <span class=\"muted small\" title=\"sales of unknown stack size are left out\">excl. " + T.unk + " ?</span>" : "")),
+      card("Cost of what sold", money(T.cost)),
       card("Units sold", T.units + unkText(T.unk) + " <span class=\"muted small\">in " + T.sold + " auctions</span>"),
       card("Sold vs expired", through(T.sold, T.expired) + " <span class=\"muted small\">" + T.expired + " expired</span>"),
       card("Deposits lost (est.)", money(T.lostDep)),
       card("AH cut paid", money(T.cut)),
+      card("Crafted", T.made + " <span class=\"muted small\">mats worth " + money(T.makeCost) + "</span>"),
       card("Bought on the AH", money(T.spent) + " <span class=\"muted small\">" + T.boughtUnits + " units</span>"),
       "</div>");
 
@@ -133,26 +203,30 @@
     // Per item.
     const list = Object.values(items);
     const keyOf = { name: (x) => x.name.toLowerCase(), units: (x) => x.units, avg: (x) => x.units ? x.gross / x.units : 0, net: (x) => x.net,
+      cost: (x) => x.units ? x.cost / x.units : 0, profit: (x) => x.profit, made: (x) => x.made,
       through: (x) => x.sold + x.expired ? x.sold / (x.sold + x.expired) : -1, expired: (x) => x.expired, lostDep: (x) => x.lostDep,
       posted: (x) => x.posted, spent: (x) => x.spent, last: (x) => x.last };
     list.sort((a, b) => { const p = keyOf[sortKey](a), q = keyOf[sortKey](b); return (p < q ? -1 : p > q ? 1 : 0) * sortDir; });
     const th = (k, t, n) => "<th" + (n ? " class=\"n\"" : "") + " data-sort=\"" + k + "\">" + t + (sortKey === k ? (sortDir < 0 ? " ▾" : " ▴") : "") + "</th>";
     h.push("<div class=\"panel\"><h2>By item</h2><div class=\"tw\"><table><tr>", th("name", "Item"), th("units", "Sold", 1), th("avg", "Avg price each", 1),
-      th("net", "Income", 1), th("through", "Sold vs expired", 1), th("expired", "Expired", 1), th("lostDep", "Deposits lost", 1),
-      th("posted", "Posted", 1), th("spent", "Bought", 1), th("last", "Last", 1), "</tr>");
+      th("net", "Income", 1), th("cost", "Cost each", 1), th("profit", "Profit", 1),
+      th("through", "Sold vs expired", 1), th("expired", "Expired", 1), th("lostDep", "Deposits lost", 1),
+      th("posted", "Posted", 1), th("made", "Crafted", 1), th("spent", "Bought", 1), th("last", "Last", 1), "</tr>");
     for (const x of list) h.push("<tr><td>" + esc(x.name) + "</td><td class=\"n\">" + (x.units || "") + unkText(x.unk) + "</td><td class=\"n\">" + (x.units ? money(x.gross / x.units) : "") +
-      "</td><td class=\"n\">" + (x.net ? money(x.net) : "") + "</td><td class=\"n\">" + through(x.sold, x.expired) + "</td><td class=\"n\">" + (x.expired || "") +
+      "</td><td class=\"n\">" + (x.net ? money(x.net) : "") + "</td><td class=\"n\">" + costCell(x) +
+      "</td><td class=\"n\">" + (x.sold || x.lostDep ? "<span class=\"" + (x.profit < 0 ? "bad" : "good") + "\">" + money(x.profit) + "</span>" : "") +
+      "</td><td class=\"n\">" + through(x.sold, x.expired) + "</td><td class=\"n\">" + (x.expired || "") +
       (x.cancelled ? " <span class=\"muted small\">+" + x.cancelled + " cancelled</span>" : "") + "</td><td class=\"n\">" + (x.lostDep ? money(x.lostDep) : "") +
-      "</td><td class=\"n\">" + (x.posted || "") + "</td><td class=\"n\">" + (x.spent ? money(x.spent) + " <span class=\"muted small\">(" + x.bought + ")</span>" : "") +
+      "</td><td class=\"n\">" + (x.posted || "") + "</td><td class=\"n\">" + (x.made || "") + "</td><td class=\"n\">" + (x.spent ? money(x.spent) + " <span class=\"muted small\">(" + x.bought + ")</span>" : "") +
       "</td><td class=\"n muted\">" + when(x.last) + "</td></tr>");
-    if (!list.length) h.push("<tr><td colspan=\"10\" class=\"muted\">Nothing in this period.</td></tr>");
-    h.push("</table></div><div class=\"small muted\" style=\"margin-top:6px\">Sold vs expired counts auctions, not units. Deposits lost are estimated from each item&rsquo;s latest posting. Sales and expiries are recorded when you take the mail, so mail still in a mailbox isn&rsquo;t here yet.</div></div>");
+    if (!list.length) h.push("<tr><td colspan=\"13\" class=\"muted\">Nothing in this period.</td></tr>");
+    h.push("</table></div><div class=\"small muted\" style=\"margin-top:6px\">Profit = income after the cut − what the units sold cost you (crafted from your crafts&rsquo; mats, AH bought, an estimate from the recipe, or nothing for gathered and looted items) − deposits lost. Sold vs expired counts auctions, not units. Deposits lost are estimated from each item&rsquo;s latest posting. Sales and expiries are recorded when you take the mail, so mail still in a mailbox isn&rsquo;t here yet.</div></div>");
 
     // Recent entries.
-    const LABEL = { sold: "<span class=\"good\">sold</span>", expired: "<span class=\"bad\">expired</span>", cancelled: "cancelled", posted: "posted", bought: "bought" };
+    const LABEL = { sold: "<span class=\"good\">sold</span>", crafted: "crafted", expired: "<span class=\"bad\">expired</span>", cancelled: "cancelled", posted: "posted", bought: "bought" };
     h.push("<div class=\"panel\"><h2>Recent</h2><div class=\"tw\"><table><tr><th>When</th><th>Character</th><th>What</th><th>Item</th><th class=\"n\">Count</th><th class=\"n\">Amount</th></tr>");
     for (const r of sel.slice(-50).reverse()) {
-      const amt = r.k === "sold" ? money(r.net) : r.k === "bought" ? money(-r.price) : r.k === "posted" ? money(r.price) + " <span class=\"muted small\">" + (r.stacks > 1 ? r.stacks + " stacks, " : "") + r.hours + " h</span>" : "";
+      const amt = r.k === "sold" ? money(r.net) : r.k === "bought" ? money(-r.price) : r.k === "crafted" ? "<span class=\"muted small\">mats</span> " + money(r.price) : r.k === "posted" ? money(r.price) + " <span class=\"muted small\">" + (r.stacks > 1 ? r.stacks + " stacks, " : "") + r.hours + " h</span>" : "";
       h.push("<tr><td class=\"muted\">" + when(r.t) + "</td><td>" + esc(r.c) + "</td><td>" + (LABEL[r.k] || esc(r.k)) + "</td><td>" + esc(r.name) +
         "</td><td class=\"n\">" + (r.q || "?") + "</td><td class=\"n\">" + amt + "</td></tr>");
     }
