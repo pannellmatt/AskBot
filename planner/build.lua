@@ -195,6 +195,10 @@ local function js(v)
     return "{" .. table.concat(o, ",") .. "}"
 end
 
+-- Items in your auction history too: My sales estimates a lost deposit from the vendor price.
+for _, e in ipairs(AskBotDB and AskBotDB.sales and AskBotDB.sales.log or {}) do
+    if type(e.id) == "number" then used[e.id] = true end
+end
 local names, sell = {}, {}
 for id in pairs(used) do
     if ns.ItemNames[id] then names[#names + 1] = id .. ":" .. js(ns.ItemNames[id]) end

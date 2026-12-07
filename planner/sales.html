@@ -144,9 +144,21 @@
     const days = +$("days").value, ch = $("char").value, find = $("find").value.trim().toLowerCase();
     const end = Math.max(S.built, rows.length ? rows[rows.length - 1].t : 0);
     const since = days ? end - days * 86400 : 0;
-    // Deposit per auction of each item, from its postings (all time): what an expiry lost.
-    const depEach = {};
-    for (const r of rows) if (r.k === "posted" && r.deposit) depEach[r.name] = r.deposit / Math.max(1, r.stacks);
+    // What an expiry or cancel lost: the deposit per auction from the item's latest posting, else from a sale's
+    // mail (it returns that auction's deposit), else the AH's rule: 2.5% of the vendor price per hour listed,
+    // for the item's usual duration (8 h if never seen).
+    const depEach = {}, depSale = {}, hoursOf = {};
+    for (const r of rows) {
+      if (r.k === "posted" && r.deposit) depEach[r.name] = r.deposit / Math.max(1, r.stacks);
+      if (r.k === "posted" && r.hours) hoursOf[r.name] = r.hours;
+      if (r.k === "sold" && r.deposit) depSale[r.name] = r.deposit;
+    }
+    const lostDeposit = (r) => {
+      if (depEach[r.name]) return depEach[r.name];
+      if (depSale[r.name]) return depSale[r.name];
+      const vend = PD && PD.sell && PD.sell[r.id];
+      return vend ? Math.floor(vend * Math.max(1, r.q || 1) * 0.025 * (hoursOf[r.name] || 8)) : 0;
+    };
     const sel = rows.filter((r) => r.t >= since && (!ch || r.c === ch) && (!find || r.name.toLowerCase().includes(find)));
     const items = {}, T = { net: 0, cost: 0, profit: 0, units: 0, unk: 0, made: 0, makeCost: 0, sold: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, spent: 0, boughtUnits: 0, cut: 0 };
     const it = (r) => items[r.name] || (items[r.name] = { name: r.name, id: r.id, cost: 0, profit: 0, how: null, made: 0, units: 0, unk: 0, sold: 0, net: 0, gross: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, bought: 0, spent: 0, last: 0 });
@@ -165,7 +177,7 @@
       }
       else if (r.k === "expired" || r.k === "cancelled") {
         x[r.k]++; T[r.k]++;
-        const d = depEach[r.name] || 0; x.lostDep += d; T.lostDep += d; x.profit -= d; T.profit -= d;
+        const d = lostDeposit(r); x.lostDep += d; T.lostDep += d; x.profit -= d; T.profit -= d;
       } else if (r.k === "posted") { x.posted += r.stacks; T.posted += r.stacks; }
       else if (r.k === "crafted") { x.made += r.q; T.made += r.q; T.makeCost += r.price; }
       else if (r.k === "bought") { x.bought += r.q; x.spent += r.price; T.boughtUnits += r.q; T.spent += r.price; }
@@ -220,7 +232,7 @@
       "</td><td class=\"n\">" + (x.posted || "") + "</td><td class=\"n\">" + (x.made || "") + "</td><td class=\"n\">" + (x.spent ? money(x.spent) + " <span class=\"muted small\">(" + x.bought + ")</span>" : "") +
       "</td><td class=\"n muted\">" + when(x.last) + "</td></tr>");
     if (!list.length) h.push("<tr><td colspan=\"13\" class=\"muted\">Nothing in this period.</td></tr>");
-    h.push("</table></div><div class=\"small muted\" style=\"margin-top:6px\">Profit = income after the cut − what the units sold cost you (crafted from your crafts&rsquo; mats, AH bought, an estimate from the recipe, or nothing for gathered and looted items) − deposits lost. Sold vs expired counts auctions, not units. Deposits lost are estimated from each item&rsquo;s latest posting. Sales and expiries are recorded when you take the mail, so mail still in a mailbox isn&rsquo;t here yet.</div></div>");
+    h.push("</table></div><div class=\"small muted\" style=\"margin-top:6px\">Profit = income after the cut − what the units sold cost you (crafted from your crafts&rsquo; mats, AH bought, an estimate from the recipe, or nothing for gathered and looted items) − deposits lost. Sold vs expired counts auctions, not units. Deposits lost are estimated from each item&rsquo;s latest posting, else a sale&rsquo;s mail, else 2.5% of the vendor price per hour listed. Sales and expiries are recorded when you take the mail, so mail still in a mailbox isn&rsquo;t here yet.</div></div>");
 
     // What's listed now: each character's Auctions tab, as last opened.
     const L = (S.listed || []).filter((x) => (!ch || x[0] === ch));
