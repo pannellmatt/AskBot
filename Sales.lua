@@ -507,9 +507,12 @@ function Sales.Tips()
         m[#m + 1] = { c = c, by = by }
     end
     for _, e in ipairs(s.log) do
-        if e.id and (e.k == "sold" or e.k == "crafted") then
-            local x = seen[e.id] or { id = e.id, name = e.name, units = 0, gross = 0 }
-            seen[e.id] = x
+        -- Sales from before AskBot knew the item's id (the mail names it) go by name: Frilled
+        -- Lichen's sales had no id, so it was never suggested.
+        local id = (e.k == "sold" or e.k == "crafted") and (e.id or idForName(e.name))
+        if id then
+            local x = seen[id] or { id = id, name = e.name, units = 0, gross = 0 }
+            seen[id] = x
             if e.k == "sold" and e.qs and (e.q or 0) > 0 and e.price then x.units = x.units + e.q; x.gross = x.gross + e.price end
         end
     end
@@ -544,7 +547,7 @@ function Sales.Tips()
     for id, x in pairs(seen) do
         local now = fresh(id)
         if now then
-            local mine = x.units > 0 and x.gross / x.units or nil
+            local mine = x.units > 0 and math.floor(x.gross / x.units + 0.5) or nil
             -- Usual: the higher of the AH's typical price and what yours have sold for (Light
             -- Feather "usually 1s 10c" when yours sold at 6s 83c each).
             local typical = P.Typical and P.Typical(id)

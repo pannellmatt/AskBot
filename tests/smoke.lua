@@ -2412,6 +2412,13 @@ do
         log[#log + 1] = { k = "crafted", t = 1, c = "Me-Forever", id = 2841, name = "Bronze Bar", q = 10, spell = 999001 }
         ask("what should I sell", { "Worth selling today", "Sell ", "2000c|r now, usually 1000c (+100%)",
             "Make ", "sells 300c, mats 100c (", "+185c|r each after the cut" })
+        -- A sale recorded without an id (before AskBot knew it) counts by name once the id is known.
+        AskBotDB.sales.ids = AskBotDB.sales.ids or {}
+        AskBotDB.sales.ids["Umbra Lichen"] = 249399
+        log[#log + 1] = { k = "sold", t = 2, c = "Me-Forever", name = "Umbra Lichen", q = 11, qs = "manual", price = 47450 }
+        now[249399], usual[249399] = 7128, 4300
+        ask("what should I sell", { "7128c|r now, usually 4314c (+65%)" })
+        table.remove(log); now[249399] = nil
         -- Made by an alt: suggested on that alt, by name (Nelf was told to make an alt's Elixir).
         log[#log].c = "Alt-Forever"
         ask("what should I sell", { "Sell ", " on ", "Alt|r: sells 300c" }, { "Alt-Forever" })
