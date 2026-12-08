@@ -2392,6 +2392,32 @@ do
     ask("sales", { "Last 7 days", -- income is the price less the cut: the deposit the mail returns was paid when listing
         "10 + 1 stack sold for 49483c", "1 expired", "2 posted", "13000c spent",
         "Elixir of Lesser Agility: 10 sold 8870c", "Frilled Lichen: 1 stack sold 40613c" })
+    do -- Tips: something you've sold priced well above usual; a craft you've made with a wide margin.
+        local P, Pr = AskBot.Prices, AskBot.Professions
+        local keep = { P.Available, P.Auction, P.AgeDays, P.Typical, Pr.reagentPrice }
+        local eid
+        for _, e in ipairs(log) do if e.name == "Elixir of Lesser Agility" then eid = e.id end end
+        local now, usual = { [eid] = 2000, [2841] = 300 }, { [eid] = 1000 }
+        P.Available, P.AgeDays = function() return true end, function() return 0 end
+        P.Auction, P.Typical = function(id) return now[id] end, function(id) return usual[id] end
+        Pr.reagentPrice = function() return 50 end
+        AskBot.Crafts.bySpell[999001] = { reagents = { { id = 2840, count = 1 }, { id = 3576, count = 1 } }, made = 1 }
+        log[#log + 1] = { k = "crafted", t = 1, c = "Me-Forever", id = 2841, name = "Bronze Bar", q = 10, spell = 999001 }
+        ask("what should I sell", { "Worth selling today", "Sell ", "2000c|r now, usually 1000c (+100%)",
+            "Make ", "sells 300c, mats 100c (", "+185c|r each after the cut" })
+        ask("sales tips off", "off")
+        local before = #output
+        AskBot.Sales.LoginTips()
+        assert(#output == before, "tips off: nothing at login")
+        ask("sales tips on", "on")
+        now[eid], now[2841] = 1100, 120 -- usual price, thin margin: nothing to say
+        before = #output
+        AskBot.Sales.LoginTips()
+        assert(#output == before, "login tips quiet when nothing stands out")
+        ask("worth selling", "Nothing you've sold before")
+        table.remove(log); AskBot.Crafts.bySpell[999001] = nil
+        P.Available, P.Auction, P.AgeDays, P.Typical, Pr.reagentPrice = unpack(keep)
+    end
     -- Crafts: each records its mats' value; a "Create All" run shares one entry.
     fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 2149)
     fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 2149)

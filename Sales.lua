@@ -449,3 +449,95 @@ function Sales.answer()
     end
     say(GREY .. "Full history: planner/update.cmd, then the My sales page.|r")
 end
+
+-- What's worth selling (or making) today, from your own sales history and today's AH prices.
+-- An item you've sold before whose price now is well above its usual one; a craft you've made
+-- whose product sells for well over today's mats (Bronze Bar at 3s from 1s 68c of bars).
+local HOT = 1.25        -- now vs usual: worth listing
+local CRAFT_MARGIN = 0.25 -- profit after the cut vs mats cost: worth making
+local TIP_LINES = 4
+
+function Sales.Tips()
+    local P = AskBot.Prices
+    if not (P and P.Available and P.Available() and P.Auction) then return {} end
+    local seen, crafts = {}, {}
+    for _, e in ipairs(store().log) do
+        if e.id and (e.k == "sold" or e.k == "crafted") then
+            local x = seen[e.id] or { id = e.id, name = e.name, units = 0, gross = 0 }
+            seen[e.id] = x
+            if e.k == "sold" and e.qs and (e.q or 0) > 0 and e.price then x.units = x.units + e.q; x.gross = x.gross + e.price end
+            if e.k == "crafted" and e.spell then crafts[e.id] = e.spell end
+        end
+    end
+    local reagentPrice = AskBot.Professions and AskBot.Professions.reagentPrice
+    local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+    local tips = {}
+    for id, x in pairs(seen) do
+        local now, age = P.Auction(id), P.AgeDays and P.AgeDays(id)
+        if now and (not age or age <= 1) then
+            local mine = x.units > 0 and x.gross / x.units or nil
+            local usual = (P.Typical and P.Typical(id)) or mine
+            local have = count and (count(id, true) or 0) or 0
+            if usual and now >= usual * HOT and (not mine or now >= mine) then
+                tips[#tips + 1] = { id = id, kind = "sell", now = now, usual = usual, have = have,
+                    score = (now / usual) * (have > 0 and 2 or 1) }
+            end
+            local c = crafts[id] and AskBot.Crafts.bySpell[crafts[id]]
+            if c and reagentPrice then
+                local cost, ok = 0, true
+                for _, r in ipairs(c.reagents) do
+                    local p = reagentPrice(r.id)
+                    if p then cost = cost + p * r.count else ok = false end
+                end
+                cost = cost / math.max(1, c.made or 1)
+                local gain = now * 0.95 - cost
+                if ok and cost > 0 and gain >= cost * CRAFT_MARGIN then
+                    tips[#tips + 1] = { id = id, kind = "make", now = now, cost = cost, gain = gain,
+                        score = 1 + gain / cost }
+                end
+            end
+        end
+    end
+    table.sort(tips, function(a, b) return a.score > b.score end)
+    return tips
+end
+
+local function tipLine(t)
+    local P, Q = AskBot.Prices, AskBot.Quests
+    local fmt = P.Format
+    local name = (Q and Q.itemLinkText and Q.itemLinkText(t.id)) or tostring(t.id)
+    local notes = (P.ThinNote and P.ThinNote(t.id) or "") .. (P.UnstableNote and P.UnstableNote(t.id) or "")
+    if t.kind == "make" then
+        return "  Make " .. name .. ": sells " .. fmt(t.now) .. ", mats " .. fmt(t.cost) .. " (" .. GOLD .. "+" .. fmt(t.gain) .. "|r each after the cut)" .. notes
+    end
+    return "  Sell " .. name .. ": " .. GOLD .. fmt(t.now) .. "|r now, usually " .. fmt(t.usual)
+        .. " (+" .. math.floor((t.now / t.usual - 1) * 100 + 0.5) .. "%)" .. (t.have > 0 and (GREY .. ", you have " .. t.have .. "|r") or "") .. notes
+end
+
+--- Prints the tips. `quiet`: at login, nothing when there's nothing to say.
+function Sales.answerTips(quiet)
+    local tips = Sales.Tips()
+    if #tips == 0 then
+        if not quiet then say("Nothing you've sold before is priced well above usual today, and no craft you've made has a wide margin. (Needs AH prices from today's scan.)") end
+        return
+    end
+    say(GOLD .. "Worth selling today|r (from your sales history):")
+    for i = 1, math.min(TIP_LINES, #tips) do say(tipLine(tips[i])) end
+end
+
+function Sales.LoginTips()
+    if store().tipsOff then return end
+    Sales.answerTips(true)
+end
+
+local TIP_PATTERNS = { "what should i sell", "what to sell", "worth selling", "sell today", "^sales tips$", "^tips$" }
+function Sales.tipsQuestion(q)
+    if q:find("^sales tips off$") or q:find("^tips off$") then return "off" end
+    if q:find("^sales tips on$") or q:find("^tips on$") then return "on" end
+    for _, p in ipairs(TIP_PATTERNS) do if q:find(p) then return "ask" end end
+end
+function Sales.answerTipsQuestion(what)
+    if what == "off" then store().tipsOff = true; return say("Sales tips at login: off. (/ab sales tips on to turn them back on.)") end
+    if what == "on" then store().tipsOff = nil; return say("Sales tips at login: on.") end
+    return Sales.answerTips(false)
+end
