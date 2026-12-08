@@ -245,12 +245,17 @@ local function ownedAuctions()
                 local id = info.itemKey and info.itemKey.itemID or (link and tonumber(link:match("item:(%d+)")))
                 local name = linkName(link) or (id and productName({ item = id }))
                 local q = info.quantity or 1
-                -- More than one in an auction: a commodity, priced per unit.
-                local each = info.buyoutAmount
-                local buyout = each and (q > 1 and each * q or each)
+                -- Listed: priced per unit. Sold (gold in the mail): the whole auction's price (Forever,
+                -- 2026-12-07: 16 Chunk of Boar Meat posted at 43c each read 688c).
+                local sold = info.status == 1
+                local amount, each, buyout = info.buyoutAmount, nil, nil
+                if amount then
+                    if sold then buyout, each = amount, math.floor(amount / q + 0.5)
+                    else each, buyout = amount, amount * q end
+                end
                 if name then
                     out[#out + 1] = { id = id, name = name, q = q, bid = info.bidAmount, buyout = buyout, each = each,
-                        timeLeft = type(info.timeLeft) == "number" and info.timeLeft + 1 or nil, sold = info.status == 1 or nil }
+                        timeLeft = type(info.timeLeft) == "number" and info.timeLeft + 1 or nil, sold = sold or nil }
                 end
             end
         end
@@ -261,7 +266,8 @@ local function ownedAuctions()
     for i = 1, GetNumAuctionItems("owner") or 0 do
         local name, _, count, _, _, _, _, minBid, _, buyout, _, _, _, _, _, saleStatus, itemId = GetAuctionItemInfo("owner", i)
         if name then
-            out[#out + 1] = { id = itemId, name = name, q = count or 1, bid = minBid, buyout = buyout, each = buyout,
+            out[#out + 1] = { id = itemId, name = name, q = count or 1, bid = minBid, buyout = buyout,
+                each = buyout and math.floor(buyout / (count or 1) + 0.5),
                 timeLeft = GetAuctionItemTimeLeft and GetAuctionItemTimeLeft("owner", i), sold = saleStatus == 1 or nil }
         end
     end
@@ -271,35 +277,41 @@ end
 function Sales.OnOwnedList(onlyIfAny)
     local items = ownedAuctions()
     if not items or (onlyIfAny and #items == 0) then return end
-    local have = {}
-    for _, a in ipairs(items) do
-        local key = a.name .. "|" .. a.q .. "|" .. tostring(a.each)
-        local h = have[key] or { a = a, n = 0 }
-        h.n = h.n + 1
-        have[key] = h
-    end
     local s, who, t = store(), charName(), now()
     s.listed = s.listed or {}
     s.listed[who] = { t = t, items = items }
-    -- Postings of the last two days by this character, per item, stack and price.
-    local posted = {}
+    -- Units posted in the last two days by this character, per item and price per unit. Matched in
+    -- units, not stacks: what's left of a partly sold stack (28 of 44) is still that posting.
+    local function key(id, name, each) return tostring(id or name) .. "|" .. tostring(each) end
+    local pool = {}
     for i = #s.log, 1, -1 do
         local e = s.log[i]
         if e.t < t - BACKFILL_SECONDS then break end
         if e.k == "posted" and e.c == who then
-            local key = tostring(e.name) .. "|" .. (e.q or 1) .. "|" .. tostring(e.each or e.buyout)
-            posted[key] = (posted[key] or 0) + (e.stacks or 1)
+            local q = e.q or 1
+            local each = e.buyout and math.floor(e.buyout / q + 0.5) or e.each
+            local k = key(e.id, e.name, each)
+            pool[k] = (pool[k] or 0) + q * (e.stacks or 1)
+        end
+    end
+    -- Auctions with no posting left to cover them were posted before recording (or elsewhere).
+    local missing, order = {}, {}
+    for _, a in ipairs(items) do
+        local k = key(a.id, a.name, a.each)
+        if (pool[k] or 0) >= a.q then pool[k] = pool[k] - a.q
+        else
+            pool[k] = 0
+            local mk = k .. "|" .. a.q
+            if not missing[mk] then missing[mk] = { a = a, n = 0 }; order[#order + 1] = mk end
+            missing[mk].n = missing[mk].n + 1
         end
     end
     local added = 0
-    for key, h in pairs(have) do
-        local missing = h.n - (posted[key] or 0)
-        if missing > 0 then
-            local a = h.a
-            add({ k = "posted", id = a.id, name = a.name, q = a.q, stacks = missing, bid = a.bid, buyout = a.buyout,
-                each = a.each, via = "auctions list" })
-            added = added + missing
-        end
+    for _, mk in ipairs(order) do
+        local a, n = missing[mk].a, missing[mk].n
+        add({ k = "posted", id = a.id, name = a.name, q = a.q, stacks = n, bid = a.bid,
+            buyout = a.each and a.each * a.q, each = a.each, via = "auctions list" })
+        added = added + n
     end
     return #items, added
 end

@@ -2367,6 +2367,25 @@ do
     fire("OWNED_AUCTIONS_UPDATED"); advance(1)
     assert(AskBotDB.sales.listed["Me-Forever"].items[1].name ~= "", "unloaded link name")
     for _ = before + 1, #log do table.remove(log) end
+    -- 100 bars posted at 3s; 16 sold (the sold auction reads the whole price, 48s), 84 still listed
+    -- (priced per unit): the stack's posting covers both, nothing is backfilled.
+    C_AuctionHouse.PostCommodity(2, 2, 100, 300)
+    before = #log
+    local bars = { itemID = 2841 }
+    modernOwned = {
+        { itemKey = bars, itemLink = bag[2][1], quantity = 16, buyoutAmount = 4800, status = 1 },
+        { itemKey = bars, itemLink = bag[2][1], quantity = 84, buyoutAmount = 300, timeLeft = 2, status = 0 },
+    }
+    fire("OWNED_AUCTIONS_UPDATED"); advance(1)
+    local sold16 = AskBotDB.sales.listed["Me-Forever"].items[1]
+    assert(sold16.each == 300 and sold16.buyout == 4800, "sold auction priced as a total: " .. tostring(sold16.each))
+    assert(AskBotDB.sales.listed["Me-Forever"].items[2].buyout == 25200, "listed auction priced per unit")
+    assert(#log == before, "partly sold stack not backfilled: " .. (#log - before))
+    -- 4 more listed than posted: one backfilled auction of 4.
+    modernOwned[3] = { itemKey = bars, itemLink = bag[2][1], quantity = 4, buyoutAmount = 300, timeLeft = 2, status = 0 }
+    fire("OWNED_AUCTIONS_UPDATED"); advance(1)
+    assert(#log == before + 1 and log[#log].q == 4 and log[#log].buyout == 1200, "extra auction backfilled")
+    for _ = before, #log do table.remove(log) end
     C_AuctionHouse, C_Item.GetItemLink, C_Item.GetItemID = nil, nil, nil
     GetNumAuctionItems, GetAuctionItemInfo, GetAuctionItemTimeLeft, GetOwnerAuctionItems = nil, nil, nil, nil
     GetMoneyString = function(c) return c .. "c" end
