@@ -2480,6 +2480,17 @@ do
         assert(math.abs((c.cost - before) - per) < 0.01, "then the usual price again")
         assert(c.q == 4 and #log == 7, "still one merged entry")
     end
+    do -- A crafted mat costs the next craft what it cost to make (bars smelted from bought bars, into poniards).
+        local B = AskBot.Crafts.bySpell
+        B[999010] = { spell = 999010, item = 50001, made = 2, name = "Test Bar", reagents = { { id = 50003, count = 2 } } }
+        B[999011] = { spell = 999011, item = 50002, made = 1, name = "Test Blade", reagents = { { id = 50001, count = 1 } } }
+        AskBot.Sales.AddLot({ id = 50003, q = 2, price = 400, t = time() })
+        fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-6", 999010)
+        assert(log[#log].name == "Test Bar" and log[#log].cost == 400 and log[#log].q == 2, "bar from bought mats")
+        fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-7", 999011)
+        assert(log[#log].name == "Test Blade" and log[#log].cost == 200 and not log[#log].missing, "blade at the bar's cost: " .. tostring(log[#log].cost))
+        table.remove(log); table.remove(log); B[999010], B[999011] = nil, nil
+    end
     clock = clock + 8 * 86400
     ask("my sales", { "0 sold", "0 posted" }, { "Elixir of Lesser Agility:" })
     GetMoneyString, time = nil, nil

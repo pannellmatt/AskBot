@@ -154,9 +154,10 @@ local function productName(c)
     if not n and ItemDB and ItemDB.name then n = ItemDB.name(c.item) end
     return n or c.name
 end
--- Mats bought on the AH, oldest first, per item: { q, each, t }. A craft uses them up first, at
--- what you paid (Swiftthistle bought at 10s 73c during a spike, not its usual 6s); mats with no
--- purchase left (gathered, or bought long ago) are valued at their usual price.
+-- Mats bought on the AH or crafted, oldest first, per item: { q, each, t }. A craft uses them up
+-- first, at what they cost you (Swiftthistle bought at 10s 73c during a spike, not its usual 6s;
+-- Bronze Bars smelted from bought bars, into poniards); mats with none left (gathered, or bought
+-- long ago) are valued at their usual price.
 local LOT_SECONDS = 30 * 86400
 local seedLots
 local function lotsFor(id)
@@ -176,6 +177,14 @@ function Sales.AddLot(e)
     if not (id and e.price and (e.q or 0) > 0) then return end
     local l = lotsFor(id)
     l[#l + 1] = { q = e.q, each = e.price / e.q, t = e.t or now() }
+end
+--- Adds `n` crafted items at `each` (what their mats cost) to the list.
+local function addMade(id, n, each)
+    if not (id and n and n > 0 and each) then return end
+    local l = lotsFor(id)
+    local last = l[#l]
+    if last and last.made and math.abs(last.each - each) < 0.5 then last.q = last.q + n; last.t = now(); return end
+    l[#l + 1] = { q = n, each = each, t = now(), made = true }
 end
 --- Uses up to `n` of item `id` from the purchases: what they cost, and how many there were.
 local function takeLots(id, n)
@@ -201,6 +210,10 @@ function seedLots()
             local c = bySpell[e.spell]
             local casts = math.floor((e.q or 0) / math.max(1, c.made or 1) + 0.5)
             for _, r in ipairs(c.reagents) do takeLots(r.id, r.count * casts) end
+            if e.cost and (e.q or 0) > 0 and not e.missing then
+                local l = lotsFor(e.id)
+                l[#l + 1] = { q = e.q, each = e.cost / e.q, t = e.t, made = true }
+            end
         end
     end
 end
@@ -219,6 +232,7 @@ function Sales.OnCraft(spell)
             if p then cost = cost + p * (r.count - got) else missing = true end
         end
     end
+    if not missing then addMade(c.item, c.made, cost / math.max(1, c.made)) end
     local s, t, who = store(), now(), charName()
     local last = s.log[#s.log]
     if last and last.k == "crafted" and last.id == c.item and last.c == who and t - last.t <= MERGE_SECONDS then
