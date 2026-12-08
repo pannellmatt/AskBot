@@ -5,6 +5,7 @@
 ## Version: 1.8.0
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_03
 ## X-License: GPL-3.0-or-later
+## X-Curse-Project-ID: 1862021
 ## Dependencies: QuestieDB, HereBeDragons
 ## OptionalDeps: Questie, TomTom, AtlasLootClassic, Auctionator
 ## SavedVariables: AskBotDB
