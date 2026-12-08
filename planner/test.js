@@ -66,6 +66,7 @@ console.log("skipped:", r2.skipped.slice(0, 6).map((x) => `${x.r[13]} ${g(x.cost
   win.SALES_DATA.listed[0][1] = now - 3 * 86400;
   for (const a of win.SALES_DATA.listed[0][2]) a[5] = null;
   new Function("window", "document", src)(win, doc);
-  assert(els.out.innerHTML.includes("0 auctions worth"), "timed-out listings dropped");
+  // The poniards time out; the 2 elixir auctions posted since (one sold) add the one left.
+  assert(els.out.innerHTML.includes("1 auctions worth") && els.out.innerHTML.includes(">posted "), "timed-out listings dropped, later posting added");
   console.log("SALES PAGE OK");
 }
