@@ -37,7 +37,7 @@ Icy Veins blocked the fetch. Check anything marked "?" in game.
 - Thrill of Adventure (5): each killing blow on a non-trivial enemy restores 1% max HP and mana per rank over 10 sec. Doesn't work in dungeons, raids or battlegrounds.
 - Field Medicine (2): Recently Bandaged is 5 sec shorter.
 - Field Guide (3): -8% cooldown on camp features.
-- Talented (5): talent points start earlier (level 9 at rank 1, level 5 at rank 5; full set by 55). Prerequisite: Well Rested 5/5, so its first rank costs 10 points in total. At 5/5 you stay about 5 talent points ahead all the way to 55.
+- Talented (5): talent points start earlier (level 9 at rank 1, level 5 at rank 5; full set by 55). Prerequisite: Well Rested 5/5, so its first rank costs 6 points in total (5/5 costs 10). At 5/5 you stay about 5 talent points ahead all the way to 55. Check the tooltip for any extra points-in-tree requirement.
 - High Alert (2): stealth detection as if 1 level higher.
 - Frequent Flier (1?): 50% off flight paths, and the flight mount is 20% faster.
 - Plus 2 hidden perks.
@@ -56,7 +56,8 @@ Icy Veins blocked the fetch. Check anything marked "?" in game.
 
 - **Levelling:**
   - 5 points: Thrill of Adventure 5 (the first pick in every source).
-  - 7 points: + Well Rested 2, on the way to Talented.
+  - 7 points: Well Rested 5 + Talented 2 (talent points from level 8, about 2 ahead to 55); or Thrill 5 + Well Rested 2 for less downtime.
+  - 10 points: Well Rested 5 + Talented 5, then Thrill on top.
   - Full: Thrill 5, Well Rested 5, Talented 5, Field Medicine 1.
   - Levelling while gathering everything, at 7 points: Thrill 5 + Bountiful Harvest 2 instead of Well Rested 2.
 - **Gatherer:**
