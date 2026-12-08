@@ -487,12 +487,15 @@ function Sales.Tips()
     local P = AskBot.Prices
     if not (P and P.Available and P.Available() and P.Auction) then return {} end
     local seen, crafts = {}, {}
+    local who, known = charName(), knownCrafts()
     for _, e in ipairs(store().log) do
         if e.id and (e.k == "sold" or e.k == "crafted") then
             local x = seen[e.id] or { id = e.id, name = e.name, units = 0, gross = 0 }
             seen[e.id] = x
             if e.k == "sold" and e.qs and (e.q or 0) > 0 and e.price then x.units = x.units + e.q; x.gross = x.gross + e.price end
-            if e.k == "crafted" and e.spell then crafts[e.id] = e.spell end
+            -- Only this character's crafts: the ledger is account-wide (Nelf got an Elixir tip
+            -- from an alchemist alt's crafts).
+            if e.k == "crafted" and e.spell and e.c == who then crafts[e.id] = e.spell end
         end
     end
     local reagentPrice = AskBot.Professions and AskBot.Professions.reagentPrice
@@ -517,18 +520,24 @@ function Sales.Tips()
         local now, age = P.Auction(id), P.AgeDays and P.AgeDays(id)
         if now and (not age or age <= 1) then
             local mine = x.units > 0 and x.gross / x.units or nil
-            local usual = (P.Typical and P.Typical(id)) or mine
+            -- Usual: the higher of the AH's typical price and what yours have sold for (Light
+            -- Feather "usually 1s 10c" when yours sold at 6s 83c each).
+            local typical = P.Typical and P.Typical(id)
+            local usual = (typical and mine) and math.max(typical, mine) or typical or mine
             local have = count and (count(id, true) or 0) or 0
             if usual and now >= usual * HOT and (not mine or now >= mine) then
                 tips[#tips + 1] = { id = id, kind = "sell", now = now, usual = usual, have = have,
                     score = (now / usual) * (have > 0 and 2 or 1) }
             end
             local c = crafts[id] and AskBot.Crafts.bySpell[crafts[id]]
+            if not c then
+                for _, k in ipairs(known) do if k.item == id then c = k; break end end
+            end
             if c then makeTip(id, c, now) end
         end
     end
     -- Mats -> mats crafts this character knows (bars, bolts, leather), sold before or not.
-    for _, c in ipairs(knownCrafts()) do
+    for _, c in ipairs(known) do
         local id = c.item
         if id and isReagent(id) and not making[id] then
             local now, age = P.Auction(id), P.AgeDays and P.AgeDays(id)

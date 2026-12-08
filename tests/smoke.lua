@@ -2405,6 +2405,10 @@ do
         log[#log + 1] = { k = "crafted", t = 1, c = "Me-Forever", id = 2841, name = "Bronze Bar", q = 10, spell = 999001 }
         ask("what should I sell", { "Worth selling today", "Sell ", "2000c|r now, usually 1000c (+100%)",
             "Make ", "sells 300c, mats 100c (", "+185c|r each after the cut" })
+        -- Made by an alt: this character can't make it (Nelf was told to make an alt's Elixir).
+        log[#log].c = "Alt-Forever"
+        ask("what should I sell", "Sell ", { "Make " })
+        log[#log].c = "Me-Forever"
         ask("sales tips off", "off")
         local before = #output
         AskBot.Sales.LoginTips()
