@@ -55,5 +55,17 @@ console.log("skipped:", r2.skipped.slice(0, 6).map((x) => `${x.r[13]} ${g(x.cost
     assert(out.includes(s), "sales page shows " + s);
   assert(!out.includes("Giant Growth"), "sales page: 7 days leaves out a sale 40 days ago");
   assert(els.char.innerHTML.includes("Alt-Forever"), "sales page lists characters");
+  // A mail taken after the snapshot for 2 poniards: the sold one and a listed one that sold since.
+  win.SALES_DATA.rows.push([now - 60, "sold", "Me-Forever", 3490, "Deadly Bronze Poniard", 2, 13400, 0, 670, 12730, 0, 1]);
+  els.out.innerHTML = "";
+  new Function("window", "document", src)(win, doc);
+  const out2 = els.out.innerHTML;
+  assert(out2.includes("1 auctions worth") && !out2.includes("gold in the mail"), "collected mail crossed off Listed now");
+  // Listed with an unknown time left, 3 days ago: past even the longest duration.
+  win.SALES_DATA.rows.pop();
+  win.SALES_DATA.listed[0][1] = now - 3 * 86400;
+  for (const a of win.SALES_DATA.listed[0][2]) a[5] = null;
+  new Function("window", "document", src)(win, doc);
+  assert(els.out.innerHTML.includes("0 auctions worth"), "timed-out listings dropped");
   console.log("SALES PAGE OK");
 }

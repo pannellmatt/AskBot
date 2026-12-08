@@ -240,9 +240,33 @@
       const LEFT = ["", "under 30 min", "30 min – 2 h", "2 – 8 h", "over 8 h"];
       let worth = 0, inMail = 0, n = 0;
       const lines = [];
+      // Longest an auction can have left for each Time left band, in hours.
+      const MAXH = [0, 0.5, 2, 8, 48];
       for (const [who, t, items] of L) {
+        // The snapshot is from when the Auctions tab was last opened: take off what the ledger shows
+        // collected since (a sale's gold, an expired or cancelled item), and listings past their time.
+        // One mail can cover several auctions (a stack sold in parts): cross off auctions until its count is
+        // reached, ones already sold first, then still-listed ones (they sold after the snapshot).
+        const left = items.slice(), hoursOf = {};
+        for (const r of rows) {
+          if (r.c !== who) continue;
+          if (r.k === "posted" && r.hours) hoursOf[r.name] = r.hours;
+          if (r.t < t || !(r.k === "sold" || r.k === "expired" || r.k === "cancelled")) continue;
+          const sold = r.k === "sold";
+          let units = 0;
+          for (const pass of sold ? [true, false] : [false]) {
+            for (let i = 0; i < left.length && units < Math.max(1, r.q || 0); ) {
+              const a = left[i];
+              if (a[1] === r.name && !!a[6] === pass) { units += a[2] || 1; left.splice(i, 1); } else i++;
+            }
+          }
+        }
+        const now = S.built || t;
         const groups = {};
-        for (const a of items) {
+        for (const a of left) {
+          // Past its time left (unknown: the posting's duration, else the longest) and not sold: gone.
+          const maxH = a[5] ? MAXH[a[5]] : (hoursOf[a[1]] || 48);
+          if (!a[6] && now - t > maxH * 3600) continue;
           if (find && !a[1].toLowerCase().includes(find)) continue;
           const key = a[1] + "|" + a[2] + "|" + a[4] + "|" + a[5] + "|" + a[6];
           (groups[key] = groups[key] || { a, n: 0 }).n++;
@@ -258,9 +282,9 @@
       }
       h.push("<div class=\"panel\"><h2>Listed now <span class=\"muted small\">" + n + " auctions worth " + money(worth) + " after the cut" +
         (inMail ? ", " + money(inMail) + " sold and waiting in the mail" : "") + "</span></h2><div class=\"tw\"><table><tr><th>Item</th><th>Character</th>" +
-        "<th class=\"n\">Auctions</th><th class=\"n\">Buyout each</th><th>Time left</th><th>Seen</th></tr>",
+        "<th class=\"n\">Auctions</th><th class=\"n\">Buyout</th><th>Time left</th><th>Seen</th></tr>",
         lines.join("") || "<tr><td colspan=\"6\" class=\"muted\">Nothing listed.</td></tr>",
-        "</table></div><div class=\"small muted\" style=\"margin-top:6px\">From each character&rsquo;s Auctions tab when it was last opened at the AH.</div></div>");
+        "</table></div><div class=\"small muted\" style=\"margin-top:6px\">From each character&rsquo;s Auctions tab when it was last opened at the AH, less what you&rsquo;ve collected from the mail since and anything past its time left. Buyout is per auction (the whole stack).</div></div>");
     }
 
     // Recent entries.
