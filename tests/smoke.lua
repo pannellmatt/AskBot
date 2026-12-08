@@ -2415,6 +2415,18 @@ do
         AskBot.Sales.LoginTips()
         assert(#output == before, "login tips quiet when nothing stands out")
         ask("worth selling", "Nothing you've sold before")
+        -- A mats -> mats craft this character knows (never sold): its product is some recipe's reagent.
+        local rid = AskBot.Crafts.list[1].reagents[1].id
+        now[rid] = 400
+        AskBot.Crafts.byProf.Testcraft = { { spell = 999002, item = rid, made = 1, reagents = { { id = 2840, count = 1 } } } }
+        AskBotCharDB.professions = AskBotCharDB.professions or {}
+        AskBotCharDB.professions.Testcraft = { recipes = {} }
+        local isp = IsPlayerSpell
+        IsPlayerSpell = function(sp) return sp == 999002 end
+        ask("what should I sell", { "Make ", "sells 400c, mats 50c (" })
+        IsPlayerSpell = function() return false end
+        ask("what should I sell", "Nothing you've sold before")
+        IsPlayerSpell, AskBot.Crafts.byProf.Testcraft, AskBotCharDB.professions.Testcraft, now[rid] = isp, nil, nil, nil
         table.remove(log); AskBot.Crafts.bySpell[999001] = nil
         P.Available, P.Auction, P.AgeDays, P.Typical, Pr.reagentPrice = unpack(keep)
     end

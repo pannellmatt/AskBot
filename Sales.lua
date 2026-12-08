@@ -457,6 +457,32 @@ local HOT = 1.25        -- now vs usual: worth listing
 local CRAFT_MARGIN = 0.25 -- profit after the cut vs mats cost: worth making
 local TIP_LINES = 4
 
+-- Items some recipe uses as a reagent (bars, bolts, leather): a craft that makes one is mats -> mats.
+local reagentIds
+local function isReagent(id)
+    if not reagentIds then
+        reagentIds = {}
+        for _, c in ipairs(AskBot.Crafts.list or {}) do
+            for _, r in ipairs(c.reagents) do reagentIds[r.id] = true end
+        end
+    end
+    return reagentIds[id]
+end
+
+-- Crafts this character knows: recorded from its profession windows, or a spell it knows.
+local function knownCrafts()
+    local C, D, out = AskBot.Crafts, AskBot.Data, {}
+    for prof, p in pairs(AskBotCharDB and AskBotCharDB.professions or {}) do
+        for _, c in ipairs(C.byProf and C.byProf[prof] or {}) do
+            local name = C.Name and C.Name(c)
+            local known = (name and D and D.NameKey and p.recipes and p.recipes[D.NameKey(name)])
+                or (IsPlayerSpell and IsPlayerSpell(c.spell))
+            if known then out[#out + 1] = c end
+        end
+    end
+    return out
+end
+
 function Sales.Tips()
     local P = AskBot.Prices
     if not (P and P.Available and P.Available() and P.Auction) then return {} end
@@ -471,7 +497,22 @@ function Sales.Tips()
     end
     local reagentPrice = AskBot.Professions and AskBot.Professions.reagentPrice
     local count = (C_Item and C_Item.GetItemCount) or GetItemCount
-    local tips = {}
+    local tips, making = {}, {}
+    local function makeTip(id, c, now, known)
+        if making[id] or not reagentPrice then return end
+        local cost = 0
+        for _, r in ipairs(c.reagents) do
+            local p = reagentPrice(r.id)
+            if not p then return end
+            cost = cost + p * r.count
+        end
+        cost = cost / math.max(1, c.made or 1)
+        local gain = now * 0.95 - cost
+        if cost > 0 and gain >= cost * CRAFT_MARGIN then
+            making[id] = true
+            tips[#tips + 1] = { id = id, kind = "make", now = now, cost = cost, gain = gain, known = known, score = 1 + gain / cost }
+        end
+    end
     for id, x in pairs(seen) do
         local now, age = P.Auction(id), P.AgeDays and P.AgeDays(id)
         if now and (not age or age <= 1) then
@@ -483,19 +524,15 @@ function Sales.Tips()
                     score = (now / usual) * (have > 0 and 2 or 1) }
             end
             local c = crafts[id] and AskBot.Crafts.bySpell[crafts[id]]
-            if c and reagentPrice then
-                local cost, ok = 0, true
-                for _, r in ipairs(c.reagents) do
-                    local p = reagentPrice(r.id)
-                    if p then cost = cost + p * r.count else ok = false end
-                end
-                cost = cost / math.max(1, c.made or 1)
-                local gain = now * 0.95 - cost
-                if ok and cost > 0 and gain >= cost * CRAFT_MARGIN then
-                    tips[#tips + 1] = { id = id, kind = "make", now = now, cost = cost, gain = gain,
-                        score = 1 + gain / cost }
-                end
-            end
+            if c then makeTip(id, c, now) end
+        end
+    end
+    -- Mats -> mats crafts this character knows (bars, bolts, leather), sold before or not.
+    for _, c in ipairs(knownCrafts()) do
+        local id = c.item
+        if id and isReagent(id) and not making[id] then
+            local now, age = P.Auction(id), P.AgeDays and P.AgeDays(id)
+            if now and (not age or age <= 1) then makeTip(id, c, now, true) end
         end
     end
     table.sort(tips, function(a, b) return a.score > b.score end)
@@ -518,10 +555,10 @@ end
 function Sales.answerTips(quiet)
     local tips = Sales.Tips()
     if #tips == 0 then
-        if not quiet then say("Nothing you've sold before is priced well above usual today, and no craft you've made has a wide margin. (Needs AH prices from today's scan.)") end
+        if not quiet then say("Nothing you've sold before is priced well above usual today, and no craft you've made or mats craft you know has a wide margin. (Needs AH prices from today's scan.)") end
         return
     end
-    say(GOLD .. "Worth selling today|r (from your sales history):")
+    say(GOLD .. "Worth selling today|r (from your sales and recipes):")
     for i = 1, math.min(TIP_LINES, #tips) do say(tipLine(tips[i])) end
 end
 
