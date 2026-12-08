@@ -473,7 +473,10 @@ end
 local function knownCrafts()
     local C, D, out = AskBot.Crafts, AskBot.Data, {}
     for prof, p in pairs(AskBotCharDB and AskBotCharDB.professions or {}) do
-        for _, c in ipairs(C.byProf and C.byProf[prof] or {}) do
+        -- A profession the character doesn't have was another player's window, recorded before
+        -- AskBot told them apart (Protect "knew" Enchanted Thorium Bar).
+        local has = prof ~= "" and (not AskBot.ProfessionSkill or AskBot.ProfessionSkill(prof) ~= false)
+        for _, c in ipairs(has and C.byProf and C.byProf[prof] or {}) do
             local name = C.Name and C.Name(c)
             local known = (name and D and D.NameKey and p.recipes and p.recipes[D.NameKey(name)])
                 or (IsPlayerSpell and IsPlayerSpell(c.spell))

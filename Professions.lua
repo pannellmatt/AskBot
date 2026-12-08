@@ -322,7 +322,22 @@ local function readModernRecipes()
     return prof, info and info.skillLevel, info and info.maxSkillLevel, recipes
 end
 
+--- Is the open profession window someone else's: a player's linked profession, a guild list or
+--- an NPC crafting order? Those aren't your recipes (Protect got another player's Enchanting 300).
+local function notYours()
+    local T = C_TradeSkillUI
+    if IsTradeSkillLinked and IsTradeSkillLinked() then return true end
+    if IsTradeSkillGuild and IsTradeSkillGuild() then return true end
+    if T then
+        if T.IsTradeSkillLinked and T.IsTradeSkillLinked() then return true end
+        if T.IsTradeSkillGuild and T.IsTradeSkillGuild() then return true end
+        if T.IsNPCCrafting and T.IsNPCCrafting() then return true end
+    end
+    return false
+end
+
 local function recordRecipes(kind)
+    if notYours() then return end
     local api
     if kind == "craft" then
         api = { line = GetCraftDisplaySkillLine, num = GetNumCrafts, info = GetCraftInfo, link = GetCraftItemLink,
@@ -340,7 +355,7 @@ local function recordRecipes(kind)
         prof, rank, max, recipes = readModernRecipes()
         recipes = recipes or {}
     end
-    if not prof or prof == "UNKNOWN" then return end
+    if not prof or prof == "UNKNOWN" or prof == "" then return end
     for i = 1, (api.line and api.num and api.info and api.num()) or 0 do
         local name, kindOrSub, diffOrNil = api.info(i)
         -- Trade skills: name, type. Crafts (enchanting): name, subSpellName, type.

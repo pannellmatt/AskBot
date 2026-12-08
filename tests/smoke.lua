@@ -1215,8 +1215,15 @@ ahPrices[2996], ahAges[2996] = 400, 0
 ahPrices[4238], ahAges[4238] = 5000, 0
 bags[2996] = 1
 ask("mats for linen bag", "Open your profession window once")
+-- Another player's profession from a chat link isn't yours (Protect got someone's Enchanting 300).
+function IsTradeSkillLinked() return true, "Someone" end
 fire("TRADE_SKILL_SHOW")
 advance(1)
+assert(not (AskBotCharDB.professions and AskBotCharDB.professions.Tailoring), "linked profession not recorded")
+IsTradeSkillLinked = nil
+fire("TRADE_SKILL_SHOW")
+advance(1)
+assert(AskBotCharDB.professions.Tailoring, "own profession recorded")
 -- What vendors charge: Auctionator's "vendor price" is what a vendor pays you, so AskBot records
 -- merchants' prices itself. Before a visit: ~4x what a vendor pays (2c) for an item Questie lists
 -- a vendor for; afterwards the merchant's price for one (5 for 50c), token items left out.
@@ -2425,8 +2432,12 @@ do
         AskBot.Crafts.byProf.Testcraft = { { spell = 999002, item = rid, made = 1, reagents = { { id = 2840, count = 1 } } } }
         AskBotCharDB.professions = AskBotCharDB.professions or {}
         AskBotCharDB.professions.Testcraft = { recipes = {} }
-        local isp = IsPlayerSpell
+        local isp, skill = IsPlayerSpell, AskBot.ProfessionSkill
         IsPlayerSpell = function(sp) return sp == 999002 end
+        -- Recorded, but the character doesn't have the profession: another player's window.
+        AskBot.ProfessionSkill = function() return false end
+        ask("what should I sell", "Nothing you've sold before", { "sells 400c" })
+        AskBot.ProfessionSkill = function(prof) return prof == "Testcraft" and 100 or false end
         ask("what should I sell", { "Make ", "sells 400c, mats 50c (" })
         assert(AskBotDB.sales.recipes["Me-Forever"][1] == 999002, "known recipes kept account-wide")
         -- Another character's saved recipes: its mats craft is suggested on it.
@@ -2437,6 +2448,7 @@ do
         AskBotDB.sales.recipes["Smith-Forever"], AskBot.Crafts.bySpell[999002] = nil, nil
         ask("what should I sell", "Nothing you've sold before")
         IsPlayerSpell, AskBot.Crafts.byProf.Testcraft, AskBotCharDB.professions.Testcraft, now[rid] = isp, nil, nil, nil
+        AskBot.ProfessionSkill = skill
         table.remove(log); AskBot.Crafts.bySpell[999001] = nil
         P.Available, P.Auction, P.AgeDays, P.Typical, Pr.reagentPrice = unpack(keep)
     end
