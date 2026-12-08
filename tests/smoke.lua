@@ -2405,9 +2405,9 @@ do
         log[#log + 1] = { k = "crafted", t = 1, c = "Me-Forever", id = 2841, name = "Bronze Bar", q = 10, spell = 999001 }
         ask("what should I sell", { "Worth selling today", "Sell ", "2000c|r now, usually 1000c (+100%)",
             "Make ", "sells 300c, mats 100c (", "+185c|r each after the cut" })
-        -- Made by an alt: this character can't make it (Nelf was told to make an alt's Elixir).
+        -- Made by an alt: suggested on that alt, by name (Nelf was told to make an alt's Elixir).
         log[#log].c = "Alt-Forever"
-        ask("what should I sell", "Sell ", { "Make " })
+        ask("what should I sell", { "Sell ", " on ", "Alt|r: sells 300c" }, { "Alt-Forever" })
         log[#log].c = "Me-Forever"
         ask("sales tips off", "off")
         local before = #output
@@ -2428,7 +2428,13 @@ do
         local isp = IsPlayerSpell
         IsPlayerSpell = function(sp) return sp == 999002 end
         ask("what should I sell", { "Make ", "sells 400c, mats 50c (" })
+        assert(AskBotDB.sales.recipes["Me-Forever"][1] == 999002, "known recipes kept account-wide")
+        -- Another character's saved recipes: its mats craft is suggested on it.
         IsPlayerSpell = function() return false end
+        AskBot.Crafts.bySpell[999002] = AskBot.Crafts.byProf.Testcraft[1]
+        AskBotDB.sales.recipes["Smith-Forever"] = { 999002 }
+        ask("what should I sell", { "Make ", " on ", "Smith|r: sells 400c" })
+        AskBotDB.sales.recipes["Smith-Forever"], AskBot.Crafts.bySpell[999002] = nil, nil
         ask("what should I sell", "Nothing you've sold before")
         IsPlayerSpell, AskBot.Crafts.byProf.Testcraft, AskBotCharDB.professions.Testcraft, now[rid] = isp, nil, nil, nil
         table.remove(log); AskBot.Crafts.bySpell[999001] = nil

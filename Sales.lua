@@ -486,39 +486,61 @@ end
 function Sales.Tips()
     local P = AskBot.Prices
     if not (P and P.Available and P.Available() and P.Auction) then return {} end
-    local seen, crafts = {}, {}
-    local who, known = charName(), knownCrafts()
-    for _, e in ipairs(store().log) do
+    local s, who, known = store(), charName(), knownCrafts()
+    -- Each character's known recipes, kept account-wide so the others can suggest its crafts
+    -- (mail it the mats). Updated whenever that character logs in.
+    s.recipes = s.recipes or {}
+    local spells = {}
+    for _, c in ipairs(known) do spells[#spells + 1] = c.spell end
+    s.recipes[who] = spells
+    local seen = {}
+    -- Who can make each item: this character first, then the others.
+    local makers = {}
+    local function maker(id, c, by)
+        if not (id and c) then return end
+        local m = makers[id] or {}
+        makers[id] = m
+        for _, x in ipairs(m) do if x.by == by then return end end
+        m[#m + 1] = { c = c, by = by }
+    end
+    for _, e in ipairs(s.log) do
         if e.id and (e.k == "sold" or e.k == "crafted") then
             local x = seen[e.id] or { id = e.id, name = e.name, units = 0, gross = 0 }
             seen[e.id] = x
             if e.k == "sold" and e.qs and (e.q or 0) > 0 and e.price then x.units = x.units + e.q; x.gross = x.gross + e.price end
-            -- Only this character's crafts: the ledger is account-wide (Nelf got an Elixir tip
-            -- from an alchemist alt's crafts).
-            if e.k == "crafted" and e.spell and e.c == who then crafts[e.id] = e.spell end
         end
     end
+    local bySpell = AskBot.Crafts.bySpell or {}
+    -- A craft is worth a tip when its product is a mat (bars, bolts, leather) or you've sold it before.
+    local function worth(c) return c and c.item and (isReagent(c.item) or seen[c.item]) end
+    for _, c in ipairs(known) do if worth(c) then maker(c.item, c, who) end end
+    for e = 1, #s.log do
+        local x = s.log[e]
+        if x.k == "crafted" and x.spell and x.c == who then maker(x.id, bySpell[x.spell], who) end
+    end
+    local others = {}
+    for name in pairs(s.recipes) do if name ~= who then others[#others + 1] = name end end
+    table.sort(others)
+    for _, name in ipairs(others) do
+        for _, spell in ipairs(s.recipes[name]) do
+            local c = bySpell[spell]
+            if worth(c) then maker(c.item, c, name) end
+        end
+    end
+    for _, x in ipairs(s.log) do
+        if x.k == "crafted" and x.spell and x.c and x.c ~= who then maker(x.id, bySpell[x.spell], x.c) end
+    end
+
     local reagentPrice = AskBot.Professions and AskBot.Professions.reagentPrice
     local count = (C_Item and C_Item.GetItemCount) or GetItemCount
-    local tips, making = {}, {}
-    local function makeTip(id, c, now, known)
-        if making[id] or not reagentPrice then return end
-        local cost = 0
-        for _, r in ipairs(c.reagents) do
-            local p = reagentPrice(r.id)
-            if not p then return end
-            cost = cost + p * r.count
-        end
-        cost = cost / math.max(1, c.made or 1)
-        local gain = now * 0.95 - cost
-        if cost > 0 and gain >= cost * CRAFT_MARGIN then
-            making[id] = true
-            tips[#tips + 1] = { id = id, kind = "make", now = now, cost = cost, gain = gain, known = known, score = 1 + gain / cost }
-        end
+    local tips = {}
+    local function fresh(id)
+        local now, age = P.Auction(id), P.AgeDays and P.AgeDays(id)
+        if now and (not age or age <= 1) then return now end
     end
     for id, x in pairs(seen) do
-        local now, age = P.Auction(id), P.AgeDays and P.AgeDays(id)
-        if now and (not age or age <= 1) then
+        local now = fresh(id)
+        if now then
             local mine = x.units > 0 and x.gross / x.units or nil
             -- Usual: the higher of the AH's typical price and what yours have sold for (Light
             -- Feather "usually 1s 10c" when yours sold at 6s 83c each).
@@ -529,19 +551,25 @@ function Sales.Tips()
                 tips[#tips + 1] = { id = id, kind = "sell", now = now, usual = usual, have = have,
                     score = (now / usual) * (have > 0 and 2 or 1) }
             end
-            local c = crafts[id] and AskBot.Crafts.bySpell[crafts[id]]
-            if not c then
-                for _, k in ipairs(known) do if k.item == id then c = k; break end end
-            end
-            if c then makeTip(id, c, now) end
         end
     end
-    -- Mats -> mats crafts this character knows (bars, bolts, leather), sold before or not.
-    for _, c in ipairs(known) do
-        local id = c.item
-        if id and isReagent(id) and not making[id] then
-            local now, age = P.Auction(id), P.AgeDays and P.AgeDays(id)
-            if now and (not age or age <= 1) then makeTip(id, c, now, true) end
+    for id, m in pairs(makers) do
+        local now = reagentPrice and fresh(id)
+        local c = m[1].c
+        local cost = now and 0
+        for _, r in ipairs(now and c.reagents or {}) do
+            local p = reagentPrice(r.id)
+            if not p then cost = nil; break end
+            cost = cost + p * r.count
+        end
+        if cost and cost > 0 then
+            cost = cost / math.max(1, c.made or 1)
+            local gain = now * 0.95 - cost
+            if gain >= cost * CRAFT_MARGIN then
+                local by = m[1].by ~= who and m[1].by or nil
+                tips[#tips + 1] = { id = id, kind = "make", now = now, cost = cost, gain = gain, by = by,
+                    score = (1 + gain / cost) * (by and 0.8 or 1) }
+            end
         end
     end
     table.sort(tips, function(a, b) return a.score > b.score end)
@@ -554,7 +582,7 @@ local function tipLine(t)
     local name = (Q and Q.itemLinkText and Q.itemLinkText(t.id)) or tostring(t.id)
     local notes = (P.ThinNote and P.ThinNote(t.id) or "") .. (P.UnstableNote and P.UnstableNote(t.id) or "")
     if t.kind == "make" then
-        return "  Make " .. name .. ": sells " .. fmt(t.now) .. ", mats " .. fmt(t.cost) .. " (" .. GOLD .. "+" .. fmt(t.gain) .. "|r each after the cut)" .. notes
+        return "  Make " .. name .. (t.by and (" on " .. GOLD .. (t.by:match("^[^-]+") or t.by) .. "|r") or "") .. ": sells " .. fmt(t.now) .. ", mats " .. fmt(t.cost) .. " (" .. GOLD .. "+" .. fmt(t.gain) .. "|r each after the cut)" .. notes
     end
     return "  Sell " .. name .. ": " .. GOLD .. fmt(t.now) .. "|r now, usually " .. fmt(t.usual)
         .. " (+" .. math.floor((t.now / t.usual - 1) * 100 + 0.5) .. "%)" .. (t.have > 0 and (GREY .. ", you have " .. t.have .. "|r") or "") .. notes
