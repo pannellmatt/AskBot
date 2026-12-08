@@ -129,7 +129,9 @@ function Sales.OnTake(index, what)
         if taken[key] then return end
         taken[key] = true
         local name, itemID, n = attached(index)
-        return add({ k = "bought", id = itemID, name = name or itemName, q = n or count or 1, price = bid, seller = buyer })
+        local e = add({ k = "bought", id = itemID, name = name or itemName, q = n or count or 1, price = bid, seller = buyer })
+        Sales.AddLot(e)
+        return e
     elseif what == "item" and hasItem then
         local kind, subjName = returnedKind(subject)
         if not kind then return end
@@ -152,23 +154,81 @@ local function productName(c)
     if not n and ItemDB and ItemDB.name then n = ItemDB.name(c.item) end
     return n or c.name
 end
+-- Mats bought on the AH, oldest first, per item: { q, each, t }. A craft uses them up first, at
+-- what you paid (Swiftthistle bought at 10s 73c during a spike, not its usual 6s); mats with no
+-- purchase left (gathered, or bought long ago) are valued at their usual price.
+local LOT_SECONDS = 30 * 86400
+local seedLots
+local function lotsFor(id)
+    local s = store()
+    s.lots = s.lots or {}
+    local l = s.lots[id]
+    if not l then l = {}; s.lots[id] = l end
+    local cutoff = now() - LOT_SECONDS
+    while l[1] and (l[1].t or 0) < cutoff do table.remove(l, 1) end
+    return l
+end
+--- Adds a purchase ("bought" entry) to the mats bought on the AH.
+function Sales.AddLot(e)
+    -- The first purchase seen builds the list from the history, which already holds this one.
+    if not store().lots then return seedLots() end
+    local id = e and (e.id or idForName(e.name))
+    if not (id and e.price and (e.q or 0) > 0) then return end
+    local l = lotsFor(id)
+    l[#l + 1] = { q = e.q, each = e.price / e.q, t = e.t or now() }
+end
+--- Uses up to `n` of item `id` from the purchases: what they cost, and how many there were.
+local function takeLots(id, n)
+    local l, paid, got = lotsFor(id), 0, 0
+    while n > got and l[1] do
+        local lot = l[1]
+        local use = math.min(lot.q, n - got)
+        paid, got, lot.q = paid + use * lot.each, got + use, lot.q - use
+        if lot.q <= 0 then table.remove(l, 1) end
+    end
+    if not next(l) then store().lots[id] = nil end
+    return paid, got
+end
+--- Builds the purchases from the history once: what was bought, less what crafts have used since.
+function seedLots()
+    local s = store()
+    if s.lots then return end
+    s.lots = {}
+    local bySpell = AskBot.Crafts.bySpell or {}
+    for _, e in ipairs(s.log) do
+        if e.k == "bought" then Sales.AddLot(e)
+        elseif e.k == "crafted" and e.spell and bySpell[e.spell] then
+            local c = bySpell[e.spell]
+            local casts = math.floor((e.q or 0) / math.max(1, c.made or 1) + 0.5)
+            for _, r in ipairs(c.reagents) do takeLots(r.id, r.count * casts) end
+        end
+    end
+end
+Sales.SeedLots = seedLots
+
 function Sales.OnCraft(spell)
     local c = AskBot.Crafts.bySpell[spell]
     if not (c and c.item) then return end
-    local cost, missing = 0, nil
+    seedLots()
+    local cost, missing, paidAny = 0, nil, nil
     for _, r in ipairs(c.reagents) do
-        local p = AskBot.Professions.reagentPrice(r.id, true)
-        if p then cost = cost + p * r.count else missing = true end
+        local paid, got = takeLots(r.id, r.count)
+        if got > 0 then cost, paidAny = cost + paid, true end
+        if got < r.count then
+            local p = AskBot.Professions.reagentPrice(r.id, true)
+            if p then cost = cost + p * (r.count - got) else missing = true end
+        end
     end
     local s, t, who = store(), now(), charName()
     local last = s.log[#s.log]
     if last and last.k == "crafted" and last.id == c.item and last.c == who and t - last.t <= MERGE_SECONDS then
         last.q, last.cost, last.t = last.q + c.made, last.cost + cost, t
         if missing then last.missing = true end
+        if paidAny then last.paid = true end
         return last
     end
     return add({ k = "crafted", id = c.item, name = productName(c), q = c.made, cost = cost,
-        missing = missing, spell = spell })
+        missing = missing, spell = spell, paid = paidAny })
 end
 
 -- The item in the AH's sell slot, read as it changes (the slot may be empty once PostAuction returns).

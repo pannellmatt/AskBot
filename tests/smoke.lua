@@ -2466,6 +2466,20 @@ do
     local c = log[#log]
     assert(#log == 7 and c.k == "crafted" and c.id == 2302 and c.q == 2 and type(c.cost) == "number" and c.c == "Me-Forever",
         "crafts recorded: " .. #log .. " " .. tostring(c.k) .. " " .. tostring(c.q))
+    do -- Mats bought on the AH are costed at what you paid, oldest first; the rest at the usual price.
+        local per = c.cost / 2
+        local r1 = AskBot.Crafts.bySpell[2149].reagents[1]
+        local usual = AskBot.Professions.reagentPrice(r1.id, true) or 0
+        AskBot.Sales.AddLot({ id = r1.id, q = r1.count, price = 1000 * r1.count, t = time() })
+        local before = c.cost
+        fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-4", 2149)
+        local want = per - usual * r1.count + 1000 * r1.count
+        assert(math.abs((c.cost - before) - want) < 0.01 and c.paid, "craft at what was paid: " .. (c.cost - before) .. " vs " .. want)
+        before = c.cost
+        fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-5", 2149) -- the purchase is used up
+        assert(math.abs((c.cost - before) - per) < 0.01, "then the usual price again")
+        assert(c.q == 4 and #log == 7, "still one merged entry")
+    end
     clock = clock + 8 * 86400
     ask("my sales", { "0 sold", "0 posted" }, { "Elixir of Lesser Agility:" })
     GetMoneyString, time = nil, nil
