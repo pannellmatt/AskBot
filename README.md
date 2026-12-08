@@ -1,5 +1,7 @@
 # AskBot
 
+[![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell)
+
 **Ask where anything is, right from chat.**
 
 AskBot answers the questions you'd normally alt-tab to a database site for, without leaving the game. Type a question, get the nearest answer for *your* character, and click once to put a waypoint on it.
@@ -239,3 +241,7 @@ Hunter pet data (`PetData.lua`) is baked from [**TrueshotLodge**](https://github
 AskBot is free software under the **GNU General Public License v3** (or later); see `LICENSE.md`.
 
 *AskBot is a fan-made addon and is not affiliated with or endorsed by Blizzard Entertainment.*
+
+## Support
+
+AskBot is free. If it saves you some alt-tabbing and you'd like to say thanks, you can [buy me a coffee on Ko-fi](https://ko-fi.com/mpannell). Bug reports and ideas are just as welcome: [open an issue](https://github.com/pannellmatt/AskBot/issues).

@@ -1,0 +1,52 @@
+[![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell)
+
+# AskBot
+
+**Ask where anything is, right from chat.** Built for **World of Warcraft: Forever**.
+
+AskBot answers the questions you'd normally alt-tab to a database site for. Type a question and get the nearest answer for *your* character, with a pin you can click for a waypoint.
+
+```
+/ab where is my nearest skinning trainer
+AskBot: Nearest Skinning trainer:
+  Helene Peltskinner <Skinning Trainer> - Stormwind City 71.6, 62.8 (~2 min, fly Westfall > Stormwind City) [pin]
+```
+
+## What you can ask
+
+- **Levelling:**
+  - `/ab where should I level`: the zones with the most quest XP for you right now. Group quests aren't counted.
+  - `/ab levelling plan to 35`: a stop-by-stop route, including dungeon quest chains.
+  - `/ab what should I do?`: your next hand-in, objective, new quests and dungeon.
+- **Nearest anything:** trainers, flight masters, inns, vendors, rares. "Nearest" means quickest to reach, counting flight paths, boats and your hearthstone.
+- **Quests:**
+  - who gives a quest, where the objectives are, and hand-in routes;
+  - which quests to abandon;
+  - dungeon prep: the quests to pick up before you go;
+  - the cost to finish reagent quests from the AH.
+- **Items and gear:**
+  - where an item drops;
+  - upgrades for your slots;
+  - auto-selling junk, while keeping anything worth more on the AH.
+- **Professions:**
+  - the cheapest route to level a profession (vendor or AH mats);
+  - where to mine, herb and fish;
+  - what's profitable to craft.
+- **Auction house** *(with Auctionator / AuctionDB)*:
+  - prices with their usual levels;
+  - your sales history across all characters (`/ab sales`);
+  - **tips at login on what's worth selling or making today.**
+- **Hunter pets:** `/ab pet upgrades`, with which beast to tame for each ability rank.
+- **Let friends ask too:** `!ask where's the nearest flight master` in the chats you allow (`/ab share`), and AskBot answers from where *they* are.
+
+`/ab help` gives example questions.
+
+## Requirements
+
+- **QuestieDB** and **HereBeDragons** (required).
+- Optional: **Questie**, **TomTom** (waypoints), **AtlasLootClassic** (loot and drop rates), **Auctionator** and **AuctionDB** (prices).
+
+## Support
+
+AskBot is free. If it saves you some alt-tabbing and you'd like to say thanks, you can [buy me a coffee on Ko-fi](https://ko-fi.com/mpannell).
+Bugs and ideas: [GitHub issues](https://github.com/pannellmatt/AskBot/issues). Source: [github.com/pannellmatt/AskBot](https://github.com/pannellmatt/AskBot).

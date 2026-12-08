@@ -1,8 +1,11 @@
-# For the CurseForge/WowUp packager, when AskBot is published from a git repository.
+# For the BigWigs packager (CurseForge / WowUp uploads): the zip is the addon only.
 package-as: AskBot
-
 ignore:
+  - planner
   - tests
-  - media
   - tools
+  - docs
+  - media
   - dist
+  - .github
+  - HANDOFF.md
