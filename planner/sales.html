@@ -7,12 +7,12 @@
 <style>
   :root {
     --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc; --accent: #2f6fdb;
-    --good: #2e8b3e; --bad: #c0392b; --bar: #2f6fdb;
+    --good: #2e8b3e; --bad: #c0392b; --bar: #2f6fdb; --bar2: #d97a1c; --bar3: #8a5cd6;
     --gold: #a97c00; --silver: #6f7a85; --copper: #a0522d;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #141416; --panel: #1d1d20; --ink: #ececec; --muted: #9a9aa0; --line: #2e2e33; --accent: #6ea0ff;
-      --good: #5bd06a; --bad: #ff6b5b; --bar: #6ea0ff; --gold: #f2c94c; --silver: #c0c8d0; --copper: #e08a5a; }
+      --good: #5bd06a; --bad: #ff6b5b; --bar: #6ea0ff; --bar2: #f0a04b; --bar3: #b48cff; --gold: #f2c94c; --silver: #c0c8d0; --copper: #e08a5a; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -36,8 +36,20 @@
   td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
   .muted { color: var(--muted); } .small { font-size: 12px; } .good { color: var(--good); } .bad { color: var(--bad); }
   .g { color: var(--gold); } .s { color: var(--silver); } .c { color: var(--copper); }
-  .days { display: flex; align-items: end; gap: 2px; height: 120px; border-bottom: 1px solid var(--line); }
-  .days div { flex: 1; background: var(--bar); border-radius: 2px 2px 0 0; min-width: 3px; }
+  .days { display: flex; gap: 2px; height: 140px; }
+  .days .day { flex: 1; position: relative; cursor: pointer; border-radius: 4px; min-width: 6px; }
+  .days .day:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  .days .day.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .days.picked .day:not(.on) .b { opacity: .45; }
+  .days .zero { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+  .days .b { position: absolute; width: calc(33.3% - 2px); min-height: 1px; }
+  .days .b.inc { left: 1px; background: var(--bar); }
+  .days .b.pro { left: 33.3%; background: var(--bar2); }
+  .days .b.cash { right: 1px; background: var(--bar3); }
+  .days .b.up { border-radius: 3px 3px 0 0; } .days .b.down { border-radius: 0 0 3px 3px; }
+  .legend { display: inline-flex; gap: 12px; font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 10px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .pick { font-size: 12.5px; margin: -4px 0 10px; } .pick a { color: var(--accent); cursor: pointer; }
   .axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 3px; }
   .warn { border-left: 3px solid var(--bad); padding: 8px 12px; background: var(--panel); border-radius: 6px; margin-bottom: 12px; }
 </style>
@@ -100,6 +112,41 @@
     if (r.k === "crafted") { b.made += r.q; b.makeCost += r.price; if (r.partial) b.partial = true; }
     else { b.bought += r.q; b.buyCost += r.price; }
   }
+  // Cash cost: the gold you actually paid. Replays the history the way AskBot costs crafts: a craft
+  // uses AH-bought mats first (oldest first, at what you paid, bought within 30 days), vendor mats at
+  // the vendor price, and anything else (gathered, looted) is free. What a craft made carries its cash
+  // cost on, so bars smelted from bought ore cost what the ore did.
+  const side = house && house.side === "A" ? 0 : 1;
+  const recipeFor = {};
+  if (PD) for (const rc of PD.recipes) if (rc[6] && !recipeFor[rc[6]]) recipeFor[rc[6]] = rc;
+  const lots = {}, cashBasis = {};
+  const LOT_SECS = 30 * 86400;
+  for (const r of rows) {
+    const id = r.id || nameToId[r.name];
+    if (r.k === "bought" && id && r.q > 0) (lots[id] = lots[id] || []).push({ q: r.q, each: r.price / r.q, t: r.t });
+    if (r.k !== "crafted" || !id) continue;
+    const rc = recipeFor[id];
+    let cash = 0;
+    if (rc) {
+      const casts = Math.max(1, Math.round(r.q / Math.max(1, rc[7])));
+      for (let i = 0; i < rc[14].length; i += 2) {
+        const rid = rc[14][i];
+        let need = rc[14][i + 1] * casts;
+        const l = lots[rid] || [];
+        while (need > 0 && l.length) {
+          if (l[0].t < r.t - LOT_SECS) { l.shift(); continue; }
+          const use = Math.min(need, l[0].q);
+          cash += use * l[0].each; need -= use; l[0].q -= use;
+          if (l[0].q <= 0) l.shift();
+        }
+        const v = PD.vendor[rid] && PD.vendor[rid][side];
+        if (need > 0 && v) cash += v[0] * need;
+      }
+      (lots[id] = lots[id] || []).push({ q: r.q, each: cash / r.q, t: r.t });
+    } else cash = r.price;
+    const b = cashBasis[r.name] || (cashBasis[r.name] = { made: 0, cash: 0 });
+    b.made += r.q; b.cash += cash;
+  }
   const estCache = {};
   function recipeEstimate(name, id, t) {
     id = id || nameToId[name];
@@ -131,6 +178,10 @@
     if (e != null) return { each: e, how: "recipe" };
     return { each: 0, how: "none" };
   }
+  function cashEach(r) {
+    const c = costEach(r), b = cashBasis[r.name];
+    return c.how === "crafted" && b && b.made ? b.cash / b.made : c.each;
+  }
   const HOW = { crafted: ["your crafts", "Average cost of the mats when you crafted it (typical AH or vendor price)"],
     bought: ["AH bought", "What you paid for it on the AH"], recipe: ["est.", "Estimate: the cheapest recipe's mats at the AH prices of the time you sold it"],
     none: ["none", "Not crafted or bought: gathered or looted, so all of it is profit"] };
@@ -138,7 +189,7 @@
     ". Built " + when(S.built) + ": run update.cmd for newer ones.";
   const chars = [...new Set(rows.map((r) => r.c))].sort();
   $("char").innerHTML = "<option value=\"\">All characters</option>" + chars.map((c) => "<option>" + esc(c) + "</option>").join("");
-  let sortKey = "profit", sortDir = -1;
+  let sortKey = "profit", sortDir = -1, pickDay = null;
 
   function render() {
     const days = +$("days").value, ch = $("char").value, find = $("find").value.trim().toLowerCase();
@@ -159,10 +210,22 @@
       const vend = PD && PD.sell && PD.sell[r.id];
       return vend ? Math.floor(vend * Math.max(1, r.q || 1) * 0.025 * (hoursOf[r.name] || 8)) : 0;
     };
-    const sel = rows.filter((r) => r.t >= since && (!ch || r.c === ch) && (!find || r.name.toLowerCase().includes(find)));
-    const items = {}, T = { net: 0, cost: 0, profit: 0, units: 0, unk: 0, made: 0, makeCost: 0, sold: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, spent: 0, boughtUnits: 0, cut: 0 };
-    const it = (r) => items[r.name] || (items[r.name] = { name: r.name, id: r.id, cost: 0, profit: 0, how: null, made: 0, units: 0, unk: 0, sold: 0, net: 0, gross: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, bought: 0, spent: 0, last: 0 });
+    const period = rows.filter((r) => r.t >= since && (!ch || r.c === ch) && (!find || r.name.toLowerCase().includes(find)));
+    const dayStart = (ts) => Math.floor(ts / 86400), last = dayStart(end);
+    const nDays = days && days <= 90 ? Math.max(days, 1) : 60;
+    if (pickDay != null && (pickDay > last || pickDay <= last - nDays)) pickDay = null;
+    const sel = pickDay == null ? period : period.filter((r) => dayStart(r.t) === pickDay);
+    // What one entry adds to income and to profit (sales of unknown count: income only).
+    const effect = (r) => {
+      if (r.k === "sold") return { inc: r.net, pro: r.q > 0 ? r.net - costEach(r).each * r.q : 0, cash: r.q > 0 ? r.net - cashEach(r) * r.q : 0 };
+      if (r.k === "expired" || r.k === "cancelled") return { inc: 0, pro: -lostDeposit(r), cash: -lostDeposit(r) };
+      return { inc: 0, pro: 0, cash: 0 };
+    };
+    const dayName = (d) => new Date(d * 86400000).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    const items = {}, T = { cash: 0, net: 0, cost: 0, profit: 0, units: 0, unk: 0, made: 0, makeCost: 0, sold: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, spent: 0, boughtUnits: 0, cut: 0 };
+    const it = (r) => items[r.name] || (items[r.name] = { name: r.name, id: r.id, cost: 0, profit: 0, how: null, made: 0, units: 0, unk: 0, sold: 0, net: 0, gross: 0, expired: 0, cancelled: 0, posted: 0, postedUnits: 0, lostDep: 0, bought: 0, spent: 0, last: 0 });
     for (const r of sel) {
+      T.cash += effect(r).cash;
       const x = it(r); x.last = Math.max(x.last, r.t);
       if (r.k === "sold") {
         // Count 0: posted before AskBot recorded postings, so how many sold is unknown (left out of the average).
@@ -178,7 +241,7 @@
       else if (r.k === "expired" || r.k === "cancelled") {
         x[r.k]++; T[r.k]++;
         const d = lostDeposit(r); x.lostDep += d; T.lostDep += d; x.profit -= d; T.profit -= d;
-      } else if (r.k === "posted") { x.posted += r.stacks; T.posted += r.stacks; }
+      } else if (r.k === "posted") { x.posted += r.stacks; x.postedUnits += (r.q || 0) * r.stacks; T.posted += r.stacks; }
       else if (r.k === "crafted") { x.made += r.q; T.made += r.q; T.makeCost += r.price; }
       else if (r.k === "bought") { x.bought += r.q; x.spent += r.price; T.boughtUnits += r.q; T.spent += r.price; }
     }
@@ -190,49 +253,68 @@
     const unkText = (n) => n ? " <span class=\"muted small\" title=\"sold before AskBot recorded your postings, so the stack size is unknown\">+" + n + " stack" + (n > 1 ? "s" : "") + " ?</span>" : "";
     const through = (sold, exp) => sold + exp ? Math.round(100 * sold / (sold + exp)) + "%" : "—";
     const h = [];
+    if (pickDay != null) h.push("<div class=\"pick\">Showing <b>" + dayName(pickDay) + "</b> only. <a data-day=\"" + pickDay + "\">Show the whole period</a></div>");
     h.push("<div class=\"cards\">",
       card("Income after AH cut", money(T.net)),
       card("Profit", "<span class=\"" + (T.profit < 0 ? "bad" : "good") + "\">" + money(T.profit) + "</span>" +
         (T.unk ? " <span class=\"muted small\" title=\"sales of unknown stack size are left out\">excl. " + T.unk + " ?</span>" : "")),
+      card("Cash profit <span title=\"Income less the gold you actually paid for what sold: AH-bought mats and items at what you paid, vendor mats at the vendor price, your own gathered or looted mats free; less deposits lost.\">(gold you kept)</span>",
+        "<span class=\"" + (T.cash < 0 ? "bad" : "good") + "\">" + money(T.cash) + "</span>"),
       card("Cost of what sold", money(T.cost)),
       card("Units sold", T.units + unkText(T.unk) + " <span class=\"muted small\">in " + T.sold + " auctions</span>"),
       card("Sold vs expired", through(T.sold, T.expired) + " <span class=\"muted small\">" + T.expired + " expired</span>"),
       card("Deposits lost (est.)", money(T.lostDep)),
       card("AH cut paid", money(T.cut)),
       card("Crafted", T.made + " <span class=\"muted small\">mats worth " + money(T.makeCost) + "</span>"),
-      card("Bought on the AH", money(T.spent) + " <span class=\"muted small\">" + T.boughtUnits + " units</span>"),
+      card("Bought on the AH <span title=\"Gear for alts, mats and so on. Only what you sell counts against profit: as its cost, or as the cost of the crafts it went into.\">(not in profit)</span>", money(T.spent) + " <span class=\"muted small\">" + T.boughtUnits + " units</span>"),
       "</div>");
 
-    // Income per day (the period, or the last 60 days for all time).
-    const nDays = days && days <= 90 ? Math.max(days, 1) : 60, dayStart = (ts) => Math.floor(ts / 86400);
-    const last = dayStart(end), perDay = new Array(nDays).fill(0);
-    for (const r of sel) if (r.k === "sold") { const i = nDays - 1 - (last - dayStart(r.t)); if (i >= 0) perDay[i] += r.net; }
-    const max = Math.max(1, ...perDay);
-    if (nDays > 1) h.push("<div class=\"panel\"><h2>Income per day</h2><div class=\"days\">",
-      perDay.map((v, i) => "<div title=\"" + new Date((last - nDays + 1 + i) * 86400000).toLocaleDateString() + ": " + (v / 10000).toFixed(2) + "g\" style=\"height:" + (100 * v / max) + "%\"></div>").join(""),
-      "</div><div class=\"axis\"><span>" + nDays + " days ago</span><span>today</span></div></div>");
+    // Income and profit per day over the whole period (the last 60 days for all time); click a day to see only it.
+    const inc = new Array(nDays).fill(0), pro = new Array(nDays).fill(0), cash = new Array(nDays).fill(0);
+    for (const r of period) {
+      const i = nDays - 1 - (last - dayStart(r.t));
+      if (i < 0) continue;
+      const e = effect(r); inc[i] += e.inc; pro[i] += e.pro; cash[i] += e.cash;
+    }
+    const top = Math.max(1, ...inc, ...pro, ...cash), bottom = Math.min(0, ...pro, ...cash), span = top - bottom;
+    const zero = 100 * top / span; // % from the top
+    const plain = (c) => (c < 0 ? "-" : "") + (Math.abs(c) / 10000).toFixed(2) + "g";
+    const barOf = (cls, v) => {
+      if (!v) return "";
+      const hgt = 100 * Math.abs(v) / span;
+      return "<div class=\"b " + cls + (v < 0 ? " down" : " up") + "\" style=\"" + (v < 0 ? "top:" + zero : "bottom:" + (100 - zero)) + "%;height:" + hgt + "%\"></div>";
+    };
+    if (nDays > 1) h.push("<div class=\"panel\"><h2>Income, profit and cash profit per day<span class=\"legend\"><span><i style=\"background:var(--bar)\"></i>Income after the cut</span>" +
+      "<span><i style=\"background:var(--bar2)\"></i>Profit</span><span><i style=\"background:var(--bar3)\"></i>Cash profit</span></span></h2><div class=\"days" + (pickDay != null ? " picked" : "") + "\">",
+      inc.map((v, i) => {
+        const d = last - nDays + 1 + i;
+        return "<div class=\"day" + (d === pickDay ? " on" : "") + "\" data-day=\"" + d + "\" title=\"" + dayName(d) + "\nIncome " + plain(v) + "\nProfit " + plain(pro[i]) + "\nCash profit " + plain(cash[i]) +
+          "\nClick to see only this day\"><div class=\"zero\" style=\"top:" + zero + "%\"></div>" + barOf("inc", v) + barOf("pro", pro[i]) + barOf("cash", cash[i]) + "</div>";
+      }).join(""),
+      "</div><div class=\"axis\"><span>" + dayName(last - nDays + 1) + "</span><span>today</span></div></div>");
 
     // Per item.
     const list = Object.values(items);
     const keyOf = { name: (x) => x.name.toLowerCase(), units: (x) => x.units, avg: (x) => x.units ? x.gross / x.units : 0, net: (x) => x.net,
-      cost: (x) => x.units ? x.cost / x.units : 0, profit: (x) => x.profit, made: (x) => x.made,
+      cost: (x) => x.units ? x.cost / x.units : 0, profit: (x) => x.profit, each: (x) => x.units ? x.profit / x.units : -Infinity, made: (x) => x.made,
       through: (x) => x.sold + x.expired ? x.sold / (x.sold + x.expired) : -1, expired: (x) => x.expired, lostDep: (x) => x.lostDep,
-      posted: (x) => x.posted, spent: (x) => x.spent, last: (x) => x.last };
+      posted: (x) => x.postedUnits, spent: (x) => x.spent, last: (x) => x.last };
     list.sort((a, b) => { const p = keyOf[sortKey](a), q = keyOf[sortKey](b); return (p < q ? -1 : p > q ? 1 : 0) * sortDir; });
     const th = (k, t, n) => "<th" + (n ? " class=\"n\"" : "") + " data-sort=\"" + k + "\">" + t + (sortKey === k ? (sortDir < 0 ? " ▾" : " ▴") : "") + "</th>";
     h.push("<div class=\"panel\"><h2>By item</h2><div class=\"tw\"><table><tr>", th("name", "Item"), th("units", "Sold", 1), th("avg", "Avg price each", 1),
-      th("net", "Income", 1), th("cost", "Cost each", 1), th("profit", "Profit", 1),
+      th("net", "Income", 1), th("cost", "Cost each", 1), th("profit", "Profit", 1), th("each", "Profit each", 1),
       th("through", "Sold vs expired", 1), th("expired", "Expired", 1), th("lostDep", "Deposits lost", 1),
       th("posted", "Posted", 1), th("made", "Crafted", 1), th("spent", "Bought", 1), th("last", "Last", 1), "</tr>");
     for (const x of list) h.push("<tr><td>" + esc(x.name) + "</td><td class=\"n\">" + (x.units || "") + unkText(x.unk) + "</td><td class=\"n\">" + (x.units ? money(x.gross / x.units) : "") +
       "</td><td class=\"n\">" + (x.net ? money(x.net) : "") + "</td><td class=\"n\">" + costCell(x) +
       "</td><td class=\"n\">" + (x.sold || x.lostDep ? "<span class=\"" + (x.profit < 0 ? "bad" : "good") + "\">" + money(x.profit) + "</span>" : "") +
+      "</td><td class=\"n\">" + (x.units ? "<span class=\"" + (x.profit < 0 ? "bad" : "good") + "\">" + money(x.profit / x.units) + "</span>" : "") +
       "</td><td class=\"n\">" + through(x.sold, x.expired) + "</td><td class=\"n\">" + (x.expired || "") +
       (x.cancelled ? " <span class=\"muted small\">+" + x.cancelled + " cancelled</span>" : "") + "</td><td class=\"n\">" + (x.lostDep ? money(x.lostDep) : "") +
-      "</td><td class=\"n\">" + (x.posted || "") + "</td><td class=\"n\">" + (x.made || "") + "</td><td class=\"n\">" + (x.spent ? money(x.spent) + " <span class=\"muted small\">(" + x.bought + ")</span>" : "") +
+      "</td><td class=\"n\">" + (x.posted ? x.postedUnits + " <span class=\"muted small\">in " + x.posted + "</span>" : "") + "</td><td class=\"n\">" + (x.made || "") + "</td><td class=\"n\">" + (x.spent ? money(x.spent) + " <span class=\"muted small\">(" + x.bought + ")</span>" : "") +
       "</td><td class=\"n muted\">" + when(x.last) + "</td></tr>");
-    if (!list.length) h.push("<tr><td colspan=\"13\" class=\"muted\">Nothing in this period.</td></tr>");
-    h.push("</table></div><div class=\"small muted\" style=\"margin-top:6px\">Profit = income after the cut − what the units sold cost you (crafted from your crafts&rsquo; mats, AH bought, an estimate from the recipe, or nothing for gathered and looted items) − deposits lost. Sold vs expired counts auctions, not units. Deposits lost are estimated from each item&rsquo;s latest posting, else a sale&rsquo;s mail, else 2.5% of the vendor price per hour listed. Sales and expiries are recorded when you take the mail, so mail still in a mailbox isn&rsquo;t here yet.</div></div>");
+    if (!list.length) h.push("<tr><td colspan=\"14\" class=\"muted\">Nothing in this period.</td></tr>");
+    h.push("</table></div><div class=\"small muted\" style=\"margin-top:6px\">Profit = income after the cut − what the units sold cost you (crafted from your crafts&rsquo; mats, AH bought, an estimate from the recipe, or nothing for gathered and looted items) − deposits lost. Sold vs expired counts auctions, not units; Posted is units, then how many auctions. Deposits lost are estimated from each item&rsquo;s latest posting, else a sale&rsquo;s mail, else 2.5% of the vendor price per hour listed. Sales and expiries are recorded when you take the mail, so mail still in a mailbox isn&rsquo;t here yet.</div></div>");
 
     // What's listed now: each character's Auctions tab as last opened, then the ledger since: postings
     // add auctions, mail taken (a sale's gold, an expired or cancelled item) takes them off, and
@@ -311,9 +393,12 @@
     $("out").innerHTML = h.join("");
   }
   function card(k, v) { return "<div class=\"card\"><div class=\"k\">" + k + "</div><div class=\"v\">" + v + "</div></div>"; }
-  for (const id of ["days", "char"]) $(id).addEventListener("change", render);
+  $("days").addEventListener("change", () => { pickDay = null; render(); });
+  $("char").addEventListener("change", render);
   $("find").addEventListener("input", render);
   document.addEventListener("click", (e) => {
+    const dayEl = e.target.closest && e.target.closest("[data-day]");
+    if (dayEl) { const d = +dayEl.dataset.day; pickDay = pickDay === d ? null : d; render(); return; }
     const k = e.target.dataset && e.target.dataset.sort;
     if (!k) return;
     if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = k === "name" ? 1 : -1; }

@@ -2215,6 +2215,7 @@ do
         return nil, nil, m.sender, m.subject, m.money or 0, 0, m.days, m.item and 1 or nil
     end
     function GetInboxInvoiceInfo(i) local m = mail[i]; if m and m.invoice then return unpack(m.invoice) end end
+    function GetInboxNumItems() return #mail end
     function GetInboxItem(i, a)
         local m = mail[i]
         local it = m and (m.items and m.items[a or 1] or (a or 1) == 1 and m.item)
@@ -2290,6 +2291,17 @@ do
     assert(log[2].k == "sold" and log[2].id == 3390 and log[2].q == 5 and log[2].net == 4750 and log[2].cut == 250, "sale recorded")
     assert(log[3].k == "expired" and log[3].id == 3390 and log[3].q == 5, "expiry recorded")
     assert(log[4].k == "bought" and log[4].id == 2452 and log[4].q == 20 and log[4].price == 13000, "purchase recorded")
+    -- Two auctions of the same item won together: their mails are alike, but both are purchases.
+    local realMail = mail
+    local function won() return { sender = "Stormwind Auction House", subject = "Auction won: Kingsblood", days = 29.9,
+        item = { "Kingsblood", 3356, 10 }, invoice = { "buyer", "Kingsblood", "Seller", 7440, 7440, 0, 0 } } end
+    mail = { won(), won() }
+    TakeInboxItem(1); TakeInboxItem(1) -- a retry while it is still there counts once
+    table.remove(mail, 1)
+    TakeInboxItem(1)
+    assert(#log == 8 and log[7].k == "bought" and log[8].k == "bought" and log[8].q == 10, "both alike purchases recorded, got " .. #log)
+    table.remove(log); table.remove(log)
+    mail = realMail
     -- The Auctions tab: a snapshot of what's listed; auctions no posting accounts for get one.
     -- 2 of the 3 poniards at 67s were posted before postings were recorded; the agility elixirs were.
     local owned = {
@@ -2423,6 +2435,16 @@ do
         log[#log].c = "Alt-Forever"
         ask("what should I sell", { "Sell ", " on ", "Alt|r: sells 300c" }, { "Alt-Forever" })
         log[#log].c = "Me-Forever"
+        -- A spiked product is judged at its usual price, mats at the higher of now and usual (spike bait,
+        -- 2026-12-10): Bronze Bar usually 120c (spiked to 300c) isn't worth making from 100c of mats.
+        usual[2841] = 120
+        ask("what should I sell", "Worth selling today", { "Make " })
+        usual[2841] = 250 -- still worth it at its usual price: shown at that, with the spike noted
+        ask("what should I sell", { "sells 250c", "(usually; 300c now)|r, mats 100c" })
+        Pr.reagentPrice = function() return 50, "AH" end
+        usual[2840] = 90 -- a mat's cheap listing (50c) priced at its usual 90c: mats 140c
+        ask("what should I sell", { "mats 140c (" })
+        Pr.reagentPrice, usual[2841], usual[2840] = function() return 50 end, nil, nil
         ask("sales tips off", "off")
         local before = #output
         AskBot.Sales.LoginTips()

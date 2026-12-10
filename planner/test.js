@@ -38,7 +38,8 @@ console.log("skipped:", r2.skipped.slice(0, 6).map((x) => `${x.r[13]} ${g(x.cost
   const src = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n");
   const els = {};
   const el = (id) => els[id] || (els[id] = { id, value: id === "days" ? "7" : "", innerHTML: "", textContent: "", addEventListener() {} });
-  const doc = { getElementById: el, addEventListener() {} };
+  let onClick;
+  const doc = { getElementById: el, addEventListener(ev, fn) { if (ev === "click") onClick = fn; } };
   const now = 1800000000;
   const win = { PLANNER_DATA: D, Planner: P, SALES_DATA: { built: now, listed: [["Me-Forever", now - 300, [[3490, "Deadly Bronze Poniard", 1, 6000, 6700, 4, 0], [3490, "Deadly Bronze Poniard", 1, 6000, 6700, 4, 0], [3490, "Deadly Bronze Poniard", 1, 6000, 6700, 1, 1]]]], rows: [
     [now - 9000, "crafted", "Me-Forever", 3390, "Elixir of Lesser Agility", 10, 80000, 0, 0, 0, 0, 1, 0],
@@ -55,6 +56,15 @@ console.log("skipped:", r2.skipped.slice(0, 6).map((x) => `${x.r[13]} ${g(x.cost
     assert(out.includes(s), "sales page shows " + s);
   assert(!out.includes("Giant Growth"), "sales page: 7 days leaves out a sale 40 days ago");
   assert(els.char.innerHTML.includes("Alt-Forever"), "sales page lists characters");
+  assert(out.includes("Income, profit and cash profit per day") && out.includes("b pro") && out.includes("b cash"), "sales page: income, profit and cash bars");
+  assert(out.includes("Cash profit"), "sales page: cash profit card");
+  // Click a day: only that day's entries (yesterday has none), click again for the whole period.
+  const day = Math.floor(now / 86400) - 1;
+  const click = (d) => onClick({ target: { closest: () => ({ dataset: { day: String(d) } }) } });
+  click(day);
+  assert(els.out.innerHTML.includes("only. <a") && els.out.innerHTML.includes("Nothing in this period"), "sales page: a picked day with no sales");
+  click(day);
+  assert(!els.out.innerHTML.includes("only. <a") && els.out.innerHTML.includes("Swiftthistle"), "sales page: click again for the whole period");
   // A mail taken after the snapshot for 2 poniards: the sold one and a listed one that sold since.
   win.SALES_DATA.rows.push([now - 60, "sold", "Me-Forever", 3490, "Deadly Bronze Poniard", 2, 13400, 0, 670, 12730, 0, 1]);
   els.out.innerHTML = "";

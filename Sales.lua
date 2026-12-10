@@ -67,6 +67,23 @@ local function mailKey(index, part)
     local _, _, sender, subject, _, _, daysLeft = GetInboxHeaderInfo(index)
     return table.concat({ tostring(sender), tostring(subject), string.format("%.4f", daysLeft or 0), part }, "|")
 end
+-- Is this the first take of mail `index`'s `part`? Two auctions of the same item won together send
+-- mails alike in sender, subject and days left (10 + 10 Kingsblood, 2026-12-10: the second was
+-- skipped), so the key alone can't tell them apart. The inbox can: once one is taken and gone, fewer
+-- such mails are left, while a retry or a second stack of the same mail finds as many as before.
+local function firstTake(index, part)
+    local key = mailKey(index, part)
+    local n = 0
+    local total = GetInboxNumItems and GetInboxNumItems() or 0
+    for i = 1, total do
+        if mailKey(i, part) == key then n = n + 1 end
+    end
+    n = math.max(n, 1)
+    local before = taken[key]
+    if before and n >= before then return false end
+    taken[key] = n
+    return true
+end
 
 -- What mail `index` holds: the first attachment's name and id, and the count across all its
 -- attachments. A purchase of more than a stack comes as one mail with several stacks attached
@@ -97,9 +114,7 @@ function Sales.OnTake(index, what)
         if r[10] and type(r[11]) == "number" and r[11] > 0 then count = r[11] end
     end
     if invoiceType == "seller" and what == "money" then
-        local key = mailKey(index, "money")
-        if taken[key] then return end
-        taken[key] = true
+        if not firstTake(index, "money") then return end
         local s = store()
         local id = idForName(itemName)
         -- How many sold: "(20)" in the subject if the game adds it; else your posting of that item whose
@@ -125,9 +140,7 @@ function Sales.OnTake(index, what)
         return add({ k = "sold", id = id, name = itemName, q = count, qs = how, price = bid, deposit = deposit or 0, cut = cut or 0,
             net = (money or 0) > 0 and money or ((bid or 0) - (cut or 0) + (deposit or 0)), buyer = buyer })
     elseif invoiceType == "buyer" and what == "item" and hasItem then
-        local key = mailKey(index, "item")
-        if taken[key] then return end
-        taken[key] = true
+        if not firstTake(index, "item") then return end
         local name, itemID, n = attached(index)
         local e = add({ k = "bought", id = itemID, name = name or itemName, q = n or count or 1, price = bid, seller = buyer })
         Sales.AddLot(e)
@@ -135,9 +148,7 @@ function Sales.OnTake(index, what)
     elseif what == "item" and hasItem then
         local kind, subjName = returnedKind(subject)
         if not kind then return end
-        local key = mailKey(index, "item")
-        if taken[key] then return end
-        taken[key] = true
+        if not firstTake(index, "item") then return end
         local name, itemID, n = attached(index)
         return add({ k = kind, id = itemID, name = name or subjName, q = n or 1 })
     end
@@ -633,21 +644,29 @@ function Sales.Tips()
             end
         end
     end
+    -- A craft is judged on prices that will still be there once it's made and listed: the product at
+    -- the lower of now and usual, the AH mats at the higher. A spike baited Sulfuric Acid (87s now,
+    -- usually 6s 66c; sold at 25s) and Heavy Grinding Stone (11s 50c now, Heavy Stone's cheapest
+    -- listing 1s 59c against a usual 3s 12c; made at a loss), 2026-12-10.
     for id, m in pairs(makers) do
         local now = reagentPrice and fresh(id)
+        local typical = now and P.Typical and P.Typical(id)
+        local sale = typical and math.min(now, typical) or now
         local c = m[1].c
         local cost = now and 0
         for _, r in ipairs(now and c.reagents or {}) do
-            local p = reagentPrice(r.id)
+            local p, where = reagentPrice(r.id)
             if not p then cost = nil; break end
+            local usual = where == "AH" and P.Typical and P.Typical(r.id)
+            if usual then p = math.max(p, usual) end
             cost = cost + p * r.count
         end
         if cost and cost > 0 then
             cost = cost / math.max(1, c.made or 1)
-            local gain = now * 0.95 - cost
+            local gain = sale * 0.95 - cost
             if gain >= cost * CRAFT_MARGIN then
                 local by = m[1].by ~= who and m[1].by or nil
-                tips[#tips + 1] = { id = id, kind = "make", now = now, cost = cost, gain = gain, by = by,
+                tips[#tips + 1] = { id = id, kind = "make", now = sale, spiked = now > sale and now or nil, cost = cost, gain = gain, by = by,
                     score = (1 + gain / cost) * (by and 0.8 or 1) }
             end
         end
@@ -662,7 +681,7 @@ local function tipLine(t)
     local name = (Q and Q.itemLinkText and Q.itemLinkText(t.id)) or tostring(t.id)
     local notes = (P.ThinNote and P.ThinNote(t.id) or "") .. (P.UnstableNote and P.UnstableNote(t.id) or "")
     if t.kind == "make" then
-        return "  Make " .. name .. (t.by and (" on " .. GOLD .. (t.by:match("^[^-]+") or t.by) .. "|r") or "") .. ": sells " .. fmt(t.now) .. ", mats " .. fmt(t.cost) .. " (" .. GOLD .. "+" .. fmt(t.gain) .. "|r each after the cut)" .. notes
+        return "  Make " .. name .. (t.by and (" on " .. GOLD .. (t.by:match("^[^-]+") or t.by) .. "|r") or "") .. ": sells " .. fmt(t.now) .. (t.spiked and (GREY .. " (usually; " .. fmt(t.spiked) .. " now)|r") or "") .. ", mats " .. fmt(t.cost) .. " (" .. GOLD .. "+" .. fmt(t.gain) .. "|r each after the cut)" .. notes
     end
     return "  Sell " .. name .. ": " .. GOLD .. fmt(t.now) .. "|r now, usually " .. fmt(t.usual)
         .. " (+" .. math.floor((t.now / t.usual - 1) * 100 + 0.5) .. "%)" .. (t.have > 0 and (GREY .. ", you have " .. t.have .. "|r") or "") .. notes
