@@ -51,6 +51,10 @@
   th { color: var(--muted); font-weight: 500; font-size: 12px; }
   td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
   td.wrap { white-space: normal; }
+  tr.grp td { padding-top: 12px; color: var(--text); font-weight: 500; border-bottom: none; }
+  .seg { display: inline-flex; gap: 4px; margin-left: 10px; font-size: 12px; font-weight: 400; }
+  .seg span { cursor: pointer; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line, #333); color: var(--muted); }
+  .seg span.on { color: var(--text); border-color: var(--muted); }
   .o { color: var(--orange); } .y { color: var(--yellow); } .gr { color: var(--green); } .gy { color: var(--grey); }
   .bad { color: var(--bad); } .muted { color: var(--muted); } .small { font-size: 12px; }
   .alt { color: var(--muted); font-size: 12px; white-space: normal; }
@@ -215,6 +219,13 @@
       if (!state[k].includes(id)) state[k] = state[k].concat(id);
       fillControls(); schedule();
     }
+    if (t.dataset.auc != null && lastRes) {
+      const s = lastRes.steps[+t.dataset.auc], ah = s.shop.filter((x) => x.source === "ah");
+      const text = ["AskBot " + state.prof + " " + s.from + "-" + s.to].concat(ah.map((x) => '"' + x.name + '";;;;;;;;;;;;;' + x.n)).join("^");
+      try { navigator.clipboard.writeText(text); t.textContent = "copied"; } catch (x) { prompt("Auctionator import", text); }
+      return;
+    }
+    if (t.dataset.shopby) { shopBy = t.dataset.shopby; try { localStorage.setItem("plannerShopBy", shopBy); } catch (x) {} if (lastRes) render(lastRes); return; }
     if (t.id === "copyAuc") { const ta = $("auc"); ta.select(); try { navigator.clipboard.writeText(ta.value); } catch (x) { document.execCommand("copy"); } t.textContent = "Copied"; }
   });
   $("reset").addEventListener("click", () => {
@@ -222,6 +233,11 @@
     const house = state.house; state = Object.assign({}, P.DEFAULTS, { house }); fillControls(); schedule(); });
 
   // ---------------------------------------------------------------- render
+  // The shopping list all at once, or step by step (buy for a step, make it, buy for the next).
+  let lastRes = null, shopBy = "step";
+  try { shopBy = localStorage.getItem("plannerShopBy") || "step"; } catch (e) {}
+  const SOURCE = { ah: "AH", vendor: "vendor", bags: "your bags", stock: "made earlier" };
+  const stepName = (s) => s.batch.map((u) => esc(u.r[R.name])).join(" + ");
   function colourAt(r, s) { return s < r[R.yellow] ? "o" : s < r[R.green] ? "y" : s < r[R.grey] ? "gr" : "gy"; }
   const thresholds = (r) => '<span class="o">' + r[R.orange] + '</span> <span class="y">' + r[R.yellow] + '</span> <span class="gr">' + r[R.green] + '</span> <span class="gy">' + r[R.grey] + "</span>";
   const acts = (r) => '<span class="act" data-act="know" data-id="' + r[R.id] + '" title="I already know this recipe">know it</span><span class="act" data-act="excl" data-id="' + r[R.id] + '" title="Don\'t use this recipe">exclude</span>';
@@ -250,10 +266,14 @@
       (profit ? "Net" : "Cost") + "</th><th>Next best</th></tr>");
     for (const s of res.steps) {
       if (s.gap) { h.push('<tr><td>' + s.from + "–" + s.to + '</td><td colspan="5" class="bad">no recipe</td></tr>'); continue; }
-      const r = s.r;
-      const alts = s.alts.map((a, i) => "#" + (i + 2) + " " + esc(a.r[R.name]) + " (" + money(profit ? -a.perPoint : a.perPoint) + "/pt)").join("<br>");
-      h.push("<tr><td>" + s.from + "–" + s.to + '</td><td class="wrap"><span class="' + colourAt(r, s.from) + '">' + esc(r[R.name]) + "</span>" + acts(r) +
-        "<div class=\"alt\">" + reagentText(r) + "</div></td><td>" + thresholds(r) + '</td><td class="n">' + fmtCrafts(s.crafts) + '</td><td class="n">' +
+      const r = s.r, many = s.batch.length > 1;
+      const alts = s.alts.filter((a) => !s.batch.some((u) => u.r === a.r))
+        .map((a, i) => "#" + (i + 2) + " " + esc(a.r[R.name]) + " (" + money(profit ? -a.perPoint : a.perPoint) + "/pt)").join("<br>");
+      const recipes = s.batch.map((u) => '<span class="' + colourAt(u.r, s.from) + '">' + esc(u.r[R.name]) + "</span>" +
+        (many ? ' <span class="muted small">×' + fmtCrafts(u.crafts) + "</span>" : "") + acts(u.r) + "<div class=\"alt\">" + reagentText(u.r) + "</div>").join("");
+      h.push("<tr><td>" + s.from + "–" + s.to + '</td><td class="wrap">' + recipes +
+        (many ? '<div class="alt">Make these in any order: they come out about even, and taking turns spreads your buying (and selling) across them.</div>' : "") +
+        "</td><td>" + s.batch.map((u) => thresholds(u.r)).join("<br>") + '</td><td class="n">' + fmtCrafts(s.crafts) + '</td><td class="n">' +
         money(profit ? -s.score : s.score) + '</td><td class="alt">' + (alts || "—") + "</td></tr>");
     }
     h.push("</table></div></section>");
@@ -277,14 +297,33 @@
     h.push("</section>");
 
     // Shopping
-    h.push('<section class="panel"><h2>Shopping list</h2><div class="tw"><table><tr><th class="n">Qty</th><th>Item</th><th>Source</th><th class="n">Each</th><th class="n">Total</th></tr>');
-    for (const x of res.shop) {
-      const pp = P.pricePoint(res.house, x.id, res.scan);
-      const src = x.source === "ah" ? "AH" + (pp && !pp.current ? ' <span class="muted small">(seen ' + ago(pp.ts) + ")</span>" : "") + (pp && x.n > pp.qty ? ' <span class="bad small">only ' + pp.qty + " listed</span>" : "") + (() => { const t = P.typicalPrice(res.house, x.id, res.scan); return pp && t && pp.min > t * 1.2 ? ' <span class="y small">spike: usually ' + money(t, true) + "</span>" : ""; })() : x.source;
-      h.push('<tr><td class="n">' + Math.ceil(x.n) + "</td><td>" + esc(x.name) + "</td><td>" + src + '</td><td class="n">' + money(x.cost / x.n) + '</td><td class="n">' + money(x.cost) + "</td></tr>");
-    }
+    const seg = '<span class="seg"><span data-shopby="step" class="' + (shopBy === "step" ? "on" : "") + '">By step</span><span data-shopby="all" class="' +
+      (shopBy === "all" ? "on" : "") + '">All at once</span></span>';
+    h.push('<section class="panel"><h2>Shopping list' + seg + '</h2><div class="tw"><table><tr><th class="n">Qty</th><th>Item</th><th>Source</th><th class="n">Each</th><th class="n">Total</th></tr>');
+    const totalQty = {};
+    for (const x of res.shop) totalQty[x.source + ":" + x.id] = Math.ceil(x.n - 1e-6);
+    const srcCell = (x) => {
+      if (x.source !== "ah") return SOURCE[x.source] || x.source;
+      const pp = P.pricePoint(res.house, x.id, res.scan), t = P.typicalPrice(res.house, x.id, res.scan);
+      return "AH" + (pp && !pp.current ? ' <span class="muted small">(seen ' + ago(pp.ts) + ")</span>" : "") +
+        (pp && totalQty["ah:" + x.id] > pp.qty ? ' <span class="bad small">only ' + pp.qty + " listed</span>" : "") +
+        (pp && t && pp.min > t * 1.2 ? ' <span class="y small">spike: usually ' + money(t, true) + "</span>" : "");
+    };
+    const row = (x, qty) => '<tr><td class="n">' + qty + "</td><td>" + esc(x.name) + "</td><td>" + srcCell(x) + '</td><td class="n">' +
+      (x.cost ? money(x.cost / qty) : "—") + '</td><td class="n">' + (x.cost ? money(x.cost) : "—") + "</td></tr>";
+    if (shopBy === "step") {
+      res.steps.forEach((s, i) => {
+        if (s.gap || !s.shop.length) return;
+        const spend = s.shop.reduce((t, x) => t + x.cost, 0);
+        h.push('<tr class="grp"><td colspan="5">' + s.from + "–" + s.to + " · " + stepName(s) + ' <span class="muted small">' +
+          s.batch.map((u) => Math.max(1, Math.round(u.crafts))).join(" + ") + " crafts, " + money(spend) + "</span>" +
+          (s.shop.some((x) => x.source === "ah") ? ' <span class="act" data-auc="' + i + '" title="Copy an Auctionator shopping list for this step (Auctionator → Shopping → Import)">copy Auctionator list</span>' : "") + "</td></tr>");
+        for (const x of s.shop) h.push(row(x, x.n));
+      });
+    } else for (const x of res.shop) h.push(row(x, Math.ceil(x.n - 1e-6)));
     h.push("</table></div>");
-    if (res.shop.some((x) => x.source === "ah")) h.push('<details><summary>Auctionator shopping list import</summary><textarea id="auc" readonly>' + esc(res.auctionator) +
+    if (shopBy === "step") h.push('<div class="small muted" style="margin-top:6px">What to have for each step of the route; AH prices carry on from what earlier steps bought. &ldquo;Made earlier&rdquo; is a product from an earlier step, so keep it.</div>');
+    if (res.shop.some((x) => x.source === "ah")) h.push('<details><summary>Auctionator shopping list import (the whole route)</summary><textarea id="auc" readonly>' + esc(res.auctionator) +
       '</textarea><button class="btn" id="copyAuc">Copy</button> <span class="muted small">Auctionator → Shopping → Import</span></details>');
     h.push("</section>");
 
@@ -336,7 +375,7 @@
     const scan = state.scan || house.scans[house.scans.length - 1];
     $("dataline").textContent = state.house + " · AH scan " + when(scan) + " (" + ago(scan) + ") · " + D.recipes.length +
       " recipes from ForeverRecipes " + D.frVersion + " · data built " + ago(D.built);
-    try { render(P.plan(D, state)); }
+    try { lastRes = P.plan(D, state); render(lastRes); }
     catch (e) { $("out").innerHTML = '<div class="warn">Planner error: ' + esc(e && e.stack || e) + "</div>"; }
     $("busy").textContent = "";
   }

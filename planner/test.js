@@ -45,6 +45,35 @@ for (const [prof, mode] of [["Tailoring", "skillup"], ["Engineering", "skillup"]
   assert(r.value < stepsValue - 1, prof + ": less is left than was made (" + g(r.value) + " of " + g(stepsValue) + ")");
   console.log(`${prof} ${mode}: net ${g(r.net)}, value left ${g(r.value)}, used up ${g(r.reused)}`);
 }
+// Recipes taking turns (A B A B A) are one step; a recipe before or after that doesn't come back
+// (X, Y) stays its own step. Points, crafts and purchases add up.
+{
+  const mk = (r, from, to) => ({ from, to, r, crafts: to - from, cost: 1, value: 0, score: 1, alts: [],
+    uses: { [r[0]]: { r, crafts: to - from, points: to - from } }, buys: { ah: { 7: to - from }, vendor: {}, bags: {}, stock: {} } });
+  const A = [1, "A"], B = [2, "B"], X = [3, "X"], Y = [4, "Y"];
+  const out = P.batchSteps([mk(X, 1, 15), mk(A, 15, 20), mk(B, 20, 21), mk(A, 21, 23), mk(B, 23, 24), mk(A, 24, 25), mk(Y, 25, 40)]);
+  assert.deepStrictEqual(out.map((s) => s.from + "-" + s.to), ["1-15", "15-25", "25-40"], "batched: " + out.map((s) => s.from + "-" + s.to));
+  const b = out[1];
+  assert.deepStrictEqual(b.batch.map((u) => u.r[1] + u.points), ["A8", "B2"], "batch recipes and points");
+  assert(b.r === A && b.buys.ah[7] === 10, "batch: main recipe and purchases summed");
+  // Two recipes one after the other, not taking turns: left alone.
+  assert.strictEqual(P.batchSteps([mk(X, 1, 15), mk(A, 15, 20), mk(Y, 20, 30)]).length, 3, "sequential recipes stay apart");
+}
+// Each step's shopping adds up to the shopping list (quantities and cost), and points served add up.
+for (const prof of ["Alchemy", "Tailoring", "Engineering"]) {
+  const r = P.plan(D, { prof, from: 1, to: 300, mode: "skillup" });
+  const qty = {}, cost = {};
+  for (const s of r.steps) if (!s.gap) for (const x of s.shop) {
+    const k = x.source + ":" + x.id; qty[k] = (qty[k] || 0) + x.n; cost[k] = (cost[k] || 0) + x.cost;
+  }
+  for (const x of r.shop) {
+    const k = x.source + ":" + x.id;
+    assert.strictEqual(qty[k], Math.ceil(x.n - 1e-6), prof + ": steps buy " + qty[k] + " " + x.name + ", list says " + Math.ceil(x.n));
+    assert(Math.abs(cost[k] - x.cost) < 1, prof + ": step costs of " + x.name + " add up");
+  }
+  const pts = r.learn.reduce((t, l) => t + l.points, 0), covered = r.steps.reduce((t, s) => t + (s.gap ? 0 : s.to - s.from), 0);
+  assert.strictEqual(pts, covered, prof + ": points served add up");
+}
 // the page's own script must parse (an unescaped ' in a '...' string once stopped it loading)
 const html = require("fs").readFileSync(__dirname + "/index.html", "utf8");
 for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(m[1]);

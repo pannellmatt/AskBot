@@ -53,6 +53,11 @@ Routes stop at the skill cap your level can train (Journeyman 150 at 10, Expert 
 mode, products are valued at the lower of today's lowest price and the typical price (the lower of the 3-day and 2-week
 medians), and the shopping list flags reagents whose price is spiking.
 
+Where two or three recipes come out about even, the point-by-point plan has them take turns (each one's
+cheap reagents run out, so the other is cheaper for the next point); the Route shows such a stretch as one
+step, "make these in any order", with each recipe's crafts. The shopping list is **by step** (what to buy
+for each step, with its own Auctionator list to copy) or **all at once**.
+
 **My sales** (`sales.html`, linked from the planner's header): your own auction history across all your
 characters, recorded by AskBot (`Sales.lua`) into its account-wide saved variables: what you post, and
 sales, expiries, cancellations and AH purchases as you take their mail. `update.cmd` writes it to

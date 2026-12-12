@@ -452,9 +452,59 @@
     return res;
   }
 
+  // What a point's plan gets from each source, sub-plans (crafted or converted reagents) included:
+  // { ah: { id: n }, vendor, bags, stock (products made earlier) }.
+  function flatten(plan, out) {
+    for (const x of plan) {
+      if (x.kind === "ah" || x.kind === "vendor" || x.kind === "bags" || x.kind === "stock") out[x.kind][x.id] = (out[x.kind][x.id] || 0) + x.n;
+      if (x.sub) flatten(x.sub, out);
+    }
+    return out;
+  }
+  const addBuys = (a, b) => { for (const k of Object.keys(b)) for (const [id, n] of Object.entries(b[k])) a[k][id] = (a[k][id] || 0) + n; };
+  function mergeStep(a, b) {
+    a.to = b.to; a.crafts += b.crafts; a.cost += b.cost; a.value += b.value; a.score += b.score;
+    for (const [id, x] of Object.entries(b.uses)) {
+      const u = a.uses[id] || (a.uses[id] = { r: x.r, crafts: 0, points: 0 });
+      u.crafts += x.crafts; u.points += x.points;
+    }
+    addBuys(a.buys, b.buys);
+  }
+
+  // Point by point, two recipes that cost about the same take turns: each buys up the cheap
+  // listings of its own reagent, so the other is cheaper for the next point (Elixir of Minor Agility
+  // with Silverleaf, Swiftness Potion with Briarthorn: 80-81, 81-82, 82-85, ...). A stretch where
+  // up to 3 recipes keep coming back is one step to make in any order. Steps on either end of a
+  // stretch whose recipe doesn't come back stay their own steps.
+  function batchSteps(steps) {
+    const out = [];
+    let i = 0;
+    while (i < steps.length) {
+      if (steps[i].gap) { out.push(steps[i++]); continue; }
+      const set = new Set([steps[i].r]);
+      let j = i + 1;
+      while (j < steps.length && !steps[j].gap && (set.has(steps[j].r) || set.size < 3)) set.add(steps[j++].r);
+      // [i, j): trim ends whose recipe appears only once in it; a batch needs a recipe to come back.
+      const count = (a, b, r) => { let n = 0; for (let k = a; k < b; k++) if (steps[k].r === r) n++; return n; };
+      let a = i, b = j;
+      while (a < b && count(a, b, steps[a].r) === 1) a++;
+      while (b > a && count(a, b, steps[b - 1].r) === 1) b--;
+      if (b - a < 3 || a > i) { out.push(steps[i++]); continue; }
+      const s = steps[a];
+      for (let k = a + 1; k < b; k++) mergeStep(s, steps[k]);
+      out.push(s);
+      i = b;
+    }
+    for (const s of out) if (!s.gap) {
+      s.batch = Object.values(s.uses).sort((x, y) => y.crafts - x.crafts);
+      s.r = s.batch[0].r; // the recipe doing most of it
+    }
+    return out;
+  }
+
   function summarize(ctx, run, bought) {
     const D = ctx.D, o = ctx.o, st = run.st;
-    const steps = [];
+    let steps = [];
     for (const pt of run.points) {
       const last = steps[steps.length - 1];
       if (pt.gap) {
@@ -462,23 +512,41 @@
         continue;
       }
       const b = pt.best;
-      if (last && !last.gap && last.r === b.r) {
-        last.to = pt.s + 1; last.crafts += b.crafts; last.cost += b.cost; last.value += b.value; last.score += b.score;
-      } else {
-        steps.push({ from: pt.s, to: pt.s + 1, r: b.r, crafts: b.crafts, cost: b.cost, value: b.value, score: b.score,
-          alts: pt.alts.map((a) => ({ r: a.r, perPoint: a.score })) });
+      const s = { from: pt.s, to: pt.s + 1, r: b.r, crafts: b.crafts, cost: b.cost, value: b.value, score: b.score,
+        alts: pt.alts.map((a) => ({ r: a.r, perPoint: a.score })),
+        uses: { [b.r[R.id]]: { r: b.r, crafts: b.crafts, points: 1 } },
+        buys: flatten(b.plan, { ah: {}, vendor: {}, bags: {}, stock: {} }) };
+      if (last && !last.gap && last.r === b.r) mergeStep(last, s); else steps.push(s);
+    }
+    steps = batchSteps(steps);
+    // Each step's shopping: what to buy for it, priced where the route's buying has got to by then
+    // (the AH ladder carries on from earlier steps). Quantities round so the steps add up to the list.
+    const cum = { ah: {}, vendor: {}, bags: {}, stock: {} };
+    for (const s of steps) {
+      if (s.gap) continue;
+      s.shop = [];
+      for (const kind of ["ah", "vendor", "bags", "stock"]) {
+        for (const [id, n] of Object.entries(s.buys[kind])) {
+          const before = cum[kind][id] || 0, after = before + n;
+          cum[kind][id] = after;
+          const qty = Math.ceil(after - 1e-6) - Math.ceil(before - 1e-6);
+          if (qty <= 0) continue;
+          const cost = kind === "ah" ? ladderCost(ctx.point(+id), before, n) : kind === "vendor" ? ctx.vendorUnit(+id) * n : 0;
+          s.shop.push({ id: +id, name: D.names[id] || "Item " + id, n: qty, source: kind, cost });
+        }
       }
+      s.shop.sort((x, y) => y.cost - x.cost || y.n - x.n);
     }
     // Used recipes and how they are learned.
     const used = new Map();
-    for (const s of steps) if (!s.gap) used.set(s.r[R.id], s.r);
+    for (const s of steps) if (!s.gap) for (const u of s.batch) used.set(u.r[R.id], u.r);
     let training = 0;
     const learnList = [];
     for (const [id, r] of used) {
       const l = ctx.learn[id];
       if (l.how === "trainer") training += l.cost;
       learnList.push({ r, how: l.how, cost: l.cost, source: l.source, at: l.at, ri: l.ri,
-        points: steps.filter((s) => !s.gap && s.r === r).reduce((n, s) => n + s.to - s.from, 0) });
+        points: steps.reduce((n, s) => n + (s.gap || !s.uses[id] ? 0 : s.uses[id].points), 0) });
     }
     // Shopping list: AH, vendor, from bags.
     const shop = [];
@@ -530,5 +598,5 @@
     return [name].concat(items.map((x) => '"' + x.name + '";;;;;;;;;;;;;' + Math.ceil(x.n))).join("^");
   }
 
-  root.Planner = { plan, skillCap, typicalPrice, professions, specsFor, DEFAULTS, R, SPECS, pricePoint, ladderCost, chance, parseBags, bestListing };
+  root.Planner = { plan, batchSteps, skillCap, typicalPrice, professions, specsFor, DEFAULTS, R, SPECS, pricePoint, ladderCost, chance, parseBags, bestListing };
 })(typeof window !== "undefined" ? window : globalThis);
