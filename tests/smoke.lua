@@ -659,6 +659,12 @@ if not table.concat(output, "\n", from):find("Defias Pillager|r lvl 14-15", 1, t
     failures = failures + 1; print("   !! FAIL: suggestion click did not ask again")
 end
 ask("where can i get gryans medal", "Gryan's Medal|r is a reward from quest")
+-- Typed with the apostrophe: "'s" is only "is" after a question word ("what's next"), never in a name.
+ask("where can i get gryan's medal", "Gryan's Medal|r is a reward from quest", { "Sorry", "couldn't find" })
+ask("where does corsair's overshirt drop", "Edwin VanCleef", { "Sorry", "couldn't find" })
+ask("price of corsair's overshirt", "Corsair's Overshirt", { "Sorry", "couldn't find", "Did you mean" })
+ask("what's next", nil, { "Sorry", "couldn't find" })
+ask("where's my class trainer", "Ander Germaine")
 ask("where is gryan stoutmantle", "Gryan Stoutmantle")
 ask("where is martie jainrose", { "Martie Jainrose", "fly Westfall > Redridge Mountains" })
 ask("defias brotherhood", "Gryan Stoutmantle")
@@ -1909,6 +1915,28 @@ expectChat("guild: gear questions need their own AskBot too", function()
     fire("CHAT_MSG_GUILD", "!ask what gear should i get", "Guildie-Realm")
 end, { "[AskBot] That one needs your own quest log or gear" })
 advance(10)
+-- Your auction income and tips are yours: never answered for someone else, and they can't switch your tips off.
+local savedSales = AskBotDB.sales
+AskBotDB.sales = { v = 1, log = { { k = "sold", t = os.time(), c = "Me-Forever", name = "Secret Elixir", q = 5, qs = "subject",
+    net = 123456, id = 3390 } } }
+local SALES_LEAKS = { "Secret Elixir", "123456", "Last 7 days", "Worth selling", "Sales tips at login" }
+for _, q in ipairs({ "my sales", "what should i sell", "sales tips off" }) do
+    advance(10)
+    expectChat("guild: !ask " .. q .. " is refused", function()
+        fire("CHAT_MSG_GUILD", "!ask " .. q, "Guildie-Realm")
+    end, { "[AskBot] That one needs your own quest log or gear" }, SALES_LEAKS)
+end
+if AskBotDB.sales.tipsOff ~= nil then failures = failures + 1; print("   !! FAIL: a guild member turned your sales tips off") end
+-- Second line of defence: the answers themselves refuse while answering someone else.
+for _, q in ipairs({ "my sales", "what should i sell", "sales tips off", "sales tips on" }) do
+    local text = table.concat(AskBot.AnswerFor(q, { name = "Guildie", class = "MAGE", level = 20 }), "\n")
+    print("\n> AnswerFor " .. q .. ": " .. text)
+    for _, leak in ipairs(SALES_LEAKS) do
+        if text:find(leak, 1, true) then failures = failures + 1; print("   !! FAIL: answered for someone else: " .. leak) end
+    end
+end
+if AskBotDB.sales.tipsOff ~= nil then failures = failures + 1; print("   !! FAIL: AnswerFor turned your sales tips off") end
+advance(10)
 expectChat("guild: real item links survive", function()
     fire("CHAT_MSG_GUILD", "!ask price of linen cloth", "Guildie-Realm")
 end, { "|cffffffff|Hitem:2589::|h[Linen Cloth]|h|r: AH" })
@@ -1996,6 +2024,17 @@ ask("where is guildie", { "Guildie|r (level 20 Mage) is in Stormwind City", "gui
 expectChat("whisper while whisper sharing is off", function()
     fire("CHAT_MSG_WHISPER", "!ask closest inn", "Stranger")
 end)
+AskBot.SetOption("shareWhisper", true)
+for _, q in ipairs({ "my sales", "what should i sell", "sales tips off" }) do
+    advance(10)
+    expectChat("whisper: !ask " .. q .. " is refused", function()
+        fire("CHAT_MSG_WHISPER", "!ask " .. q, "Stranger")
+    end, { "[AskBot] That one needs your own quest log or gear" }, SALES_LEAKS)
+end
+if AskBotDB.sales.tipsOff ~= nil then failures = failures + 1; print("   !! FAIL: a stranger turned your sales tips off") end
+AskBot.SetOption("shareWhisper", false)
+AskBotDB.sales = savedSales
+advance(10)
 
 -- Settings: fewer results, no automatic pin
 AskBot.SetOption("maxResults", 1)
@@ -2017,6 +2056,12 @@ doable[2281] = true
 ask("rogue lockpicking quests", { "Rogue lockpicking quests|cffaaaaaa (rogues only)|r:", "Alther's Mill",
     "first ", "Redridge Rendezvous", "pick up from |cffffd100Gryan Stoutmantle" }, { "Plundering" })
 completed[2281], completed[2282] = true, true
+-- Typed with the apostrophe (the name index is built at load, so add it the way the loader does).
+local questNames = AskBot.Data.questNames
+questNames[#questNames + 1] = { AskBot.Data.NameKey("Alther's Mill"), 2282, "Alther's Mill" }
+ask("who gives alther's mill", { "Alther's Mill", "Martie Jainrose" }, { "Sorry", "couldn't find" })
+ask("turn in alther's mill", "Alther's Mill", { "Sorry", "couldn't find" })
+table.remove(questNames)
 ask("pick lock quests", { "Alther's Mill", "done" }, { "Redridge Rendezvous" })
 ask("lockpicking", nil, { "Rogue lockpicking quests" })
 quests[2281], quests[2282], quests[2381], chain[2282], doable[2281] = nil, nil, nil, nil, nil

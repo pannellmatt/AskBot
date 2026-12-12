@@ -520,7 +520,12 @@ local function soldText(x)
     return (x.sold > 0 and (x.sold .. " + ") or "") .. x.unk .. (x.unk == 1 and " stack" or " stacks") .. " sold"
 end
 
+-- Your auction history is yours: never told to someone asking with "!ask" (IsPersonalQuestion
+-- refuses these first; this is the second line of defence).
+local NOT_YOURS = "That's the owner's own auction history, so it needs your own AskBot."
+
 function Sales.answer()
+    if AskBot.asker then return say(NOT_YOURS) end
     local fmt = AskBot.Prices.Format
     local total, list = Sales.Summary(7)
     if #store().log == 0 then
@@ -689,6 +694,7 @@ end
 
 --- Prints the tips. `quiet`: at login, nothing when there's nothing to say.
 function Sales.answerTips(quiet)
+    if AskBot.asker then return say(NOT_YOURS) end
     local tips = Sales.Tips()
     if #tips == 0 then
         if not quiet then say("Nothing you've sold before is priced well above usual today, and no craft you've made or mats craft you know has a wide margin. (Needs AH prices from today's scan.)") end
@@ -710,6 +716,7 @@ function Sales.tipsQuestion(q)
     for _, p in ipairs(TIP_PATTERNS) do if q:find(p) then return "ask" end end
 end
 function Sales.answerTipsQuestion(what)
+    if AskBot.asker then return say(NOT_YOURS) end
     if what == "off" then store().tipsOff = true; return say("Sales tips at login: off. (/ab sales tips on to turn them back on.)") end
     if what == "on" then store().tipsOff = nil; return say("Sales tips at login: on.") end
     return Sales.answerTips(false)

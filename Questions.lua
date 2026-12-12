@@ -184,9 +184,15 @@ local function cleanSubject(s)
     return s
 end
 
+-- "'s" means "is" only after these ("what's next", "where's my trainer"); anywhere else it's a
+-- possessive in a name ("Hilary's Necklace"), which just loses its apostrophe like D.NameKey does.
+local IS_CONTRACTIONS = { what = true, where = true, who = true, how = true, when = true, why = true,
+    that = true, it = true, there = true, here = true }
+
 local function normalize(s)
     s = " " .. s:lower() .. " "
-    s = s:gsub("(%a)'s ", "%1 is "):gsub("'", ""):gsub("[^%w%s]", " "):gsub("%s+", " ")
+    s = s:gsub("(%a+)'s ", function(w) if IS_CONTRACTIONS[w] then return w .. " is " end end)
+    s = s:gsub("'", ""):gsub("[^%w%s]", " "):gsub("%s+", " ")
     s = s:match("^%s*(.-)%s*$")
     s = s:gsub("^please ", ""):gsub("^askbot ", "")
     return s
@@ -504,6 +510,7 @@ function AskBot.IsPersonalQuestion(question)
         or AskBot.Levelling.costSubject(q) or AskBot.Levelling.lockpickQuestsQuestion(q) then return true end
     if question:find("|Hquest") and AskBot.Levelling.costWords(wordsOutsideLinks(question)) then return true end
     if personalProfession(q) then return true end
+    if AskBot.Sales.question(q) or AskBot.Sales.tipsQuestion(q) then return true end -- the owner's auction income
     if HEARTH_QUESTIONS[q] then return true end
     if STARTER_QUESTIONS[q] then return true end
     if question:find("|Hitem:") and asksUpgrade(wordsOutsideLinks(question)) then return true end

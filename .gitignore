@@ -8,3 +8,6 @@ HANDOFF.md
 planner/data.js
 planner/sales.js
 .playwright-mcp/
+
+# Local handoff notes for specific pieces of work
+HANDOFF-*.md
