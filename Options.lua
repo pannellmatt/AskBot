@@ -10,8 +10,13 @@ local DEFAULTS = {
     shareParty = false,   -- ... in party and raid chat
     shareWhisper = false, -- ... in whispers
     rareAlerts = true,    -- say when a zone you enter has a rare that drops an upgrade
-    autoVendor = true,    -- sell junk at merchants (unless the AH pays clearly more)
+    salesTips = false,    -- "Worth selling today" at login (off for new installs; see LoadOptions)
+    autoVendor = false,   -- sell junk at merchants (unless the AH pays clearly more); off for new installs
+    junkGrey = true,      -- ...grey items
+    junkFood = true,      -- ...food and drink 10+ levels below you
+    junkGear = false,     -- ...gear you can't use or have outgrown (on for those who had auto-sell before)
     junkOffSpec = true,   -- ...but keep gear that's an upgrade for any of your class's specs
+    salesLog = true,      -- record your auction house history (Sales.lua)
 }
 AskBot.DEFAULTS = DEFAULTS
 
@@ -26,18 +31,27 @@ function AskBot.SetOption(key, value)
     AskBotDB[key] = value
 end
 
-local category
+local category, layout
 
 local function registerPanel()
     if not (Settings and Settings.RegisterVerticalLayoutCategory and Settings.RegisterAddOnSetting) then return end
-    category = Settings.RegisterVerticalLayoutCategory("AskBot")
+    category, layout = Settings.RegisterVerticalLayoutCategory("AskBot")
 
     local function checkbox(key, name, tooltip)
         local setting = Settings.RegisterAddOnSetting(category, "ASKBOT_" .. key, key, AskBotDB,
             Settings.VarType.Boolean, name, DEFAULTS[key])
         Settings.CreateCheckbox(category, setting, tooltip)
     end
+    -- Section headers, where this client has them.
+    local function header(text)
+        pcall(function()
+            if layout and CreateSettingsListSectionHeaderInitializer then
+                layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(text))
+            end
+        end)
+    end
 
+    header("Answers")
     checkbox("autoPin", "Pin the best answer",
         "Put a waypoint on the best answer automatically. You can always click [pin] on any answer.")
 
@@ -50,17 +64,28 @@ local function registerPanel()
     Settings.CreateSlider(category, results, sliderOptions,
         "How many places to list for questions like 'nearest skinning trainer'.")
 
+    header("Alerts")
     checkbox("rareAlerts", "Rare alerts",
         "When you enter a zone, say if a rare mob near your level there can drop an upgrade for you.")
+    checkbox("salesTips", "Sales tips at login",
+        "Shortly after login, list items you've sold before that are priced well above usual today, and crafts with a wide margin.")
 
+    header("Junk selling")
     checkbox("autoVendor", "Sell junk at merchants",
-        "When you open a merchant, sell grey items and weapons and armour you can't use or have outgrown, and food and drink 10+ levels below yours, unless the "
-        .. "auction house pays at least 1.5x the vendor price and 1s more (Auctionator). Sells 12 at a time, the "
-        .. "buyback size; click [sell] in chat for more.")
+        "When you open a merchant, sell the kinds of junk ticked below, 12 at a time (the buyback size), unless the "
+        .. "auction house pays at least 1.5x the vendor price and 1s more; click [sell] in chat for more.")
+    checkbox("junkGrey", "Grey items", "Sell grey (poor quality) items.")
+    checkbox("junkFood", "Food and drink 10+ levels below you", "Sell food and drink whose level is 10 or more below yours.")
+    checkbox("junkGear", "Gear you can't use or have outgrown",
+        "Sell weapons and armour your class can't use, or 5+ levels below you and no upgrade. Gear with a Use: effect or no stats is always kept.")
     checkbox("junkOffSpec", "Keep gear for other specs",
-        "When selling junk, keep gear that's an upgrade for any of your class's specs (a two-hander while you tank). "
-        .. "Off: only your current spec counts.")
+        "When selling gear, keep anything that's an upgrade for any of your class's specs (a two-hander while you tank).")
 
+    header("Auction history")
+    checkbox("salesLog", "Record auction history",
+        "Record what you post, sell, buy and craft (all characters), for /ab sales and the sales tips. Off: nothing new is recorded.")
+
+    header("Sharing")
     checkbox("shareGuild", "Answer !ask in guild chat",
         "When a guild member types '!ask <question>' in guild chat, AskBot answers there for them.")
     checkbox("shareParty", "Answer !ask in party and raid chat",
@@ -80,13 +105,35 @@ function AskBot.OpenOptions()
     return false
 end
 
+--- Settings at login: carry older saves forward, then fill in missing defaults. Existing users keep
+--- what they had: the defaults loop writes every key, so anyone who has run AskBot before has
+--- autoVendor saved.
+function AskBot.LoadOptions()
+    AskBotDB = AskBotDB or {}
+    local db = AskBotDB
+    local existing = next(db) ~= nil
+    -- Gear selling became its own setting (off for new installs): on for those who had auto-sell.
+    if db.autoVendor ~= nil and db.junkGear == nil then db.junkGear = true end
+    -- Login sales tips: was AskBotDB.sales.tipsOff, now an option (off for new installs).
+    if db.salesTips == nil and type(db.sales) == "table" then
+        db.salesTips = not db.sales.tipsOff
+        db.sales.tipsOff = nil
+    end
+    -- The welcome and first-sale lines are for new installs only.
+    if existing then
+        if db.welcomed == nil then db.welcomed = true end
+        if db.autoVendor ~= nil and db.soldOnce == nil then db.soldOnce = true end
+    end
+    for k, v in pairs(DEFAULTS) do
+        if db[k] == nil then db[k] = v end
+    end
+end
+
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")
-loader:SetScript("OnEvent", function()
-    AskBotDB = AskBotDB or {}
-    for k, v in pairs(DEFAULTS) do
-        if AskBotDB[k] == nil then AskBotDB[k] = v end
-    end
+loader:SetScript("OnEvent", function(_, event)
+    if event ~= "PLAYER_LOGIN" then return end
+    AskBot.LoadOptions()
     local ok, err = pcall(registerPanel)
     if not ok then
         category = nil

@@ -88,7 +88,7 @@ AskBot compares what you're wearing with gear you can get soon: rewards from que
 - **Not usable yet?** Items you'll be able to use within two levels are still listed, marked e.g. *(at 26)*, *(Plate Mail at 40)* or *(train Two-Handed Axes)* with a link to the nearest weapon master.
 - `/ab is [item] an upgrade?` (or `is Militia Leggings better`, `should I use [item]`, `[item] upgrade as tank`): one item against what you're wearing, e.g. *+35% over [Worn Leggings]*, or why your class can't use it.
 - `/ab anything in my bags an upgrade?` (or `any upgrades in my bags`, `bag upgrades as tank`): every piece of gear in your bags that beats what you're wearing, biggest gain first.
-- **Junk selling:** when you open a merchant, AskBot sells grey items, weapons and armour your class can't use or has outgrown (5+ levels below you and not an upgrade for any of your specs), and food and drink 10+ levels below you, bound or not. It keeps anything the AH pays clearly more for (1.5x the vendor price and 1s more, after the 5% cut) and lists it, keeps greens and blues with no AH price yet, and never sells profession tools, fishing poles, potions, quest items or epics. Hunters keep their meat (pet food), whatever its level or quality. The first 12 sell straight away (all buyable back); a [sell] link in chat sells the next 12.
+- **Junk selling** *(off until you switch it on in `/ab options`)*: when you open a merchant, AskBot sells the kinds of junk you tick: grey items and food and drink 10+ levels below you (both ticked when you switch it on), and weapons and armour your class can't use or has outgrown (5+ levels below you and not an upgrade for any of your specs; tick it separately), bound or not. Gear with a "Use:" effect or no stats at all (Carrot on a Stick, fishing hats, gadgets) is never sold. It keeps anything the AH pays clearly more for (1.5x the vendor price and 1s more, after the 5% cut) and lists it, keeps greens and blues with no AH price yet, and never sells profession tools, fishing poles, potions, quest items or epics. Hunters keep their meat (pet food), whatever its level or quality. The first 12 sell straight away (all buyable back), named in one chat line; a [sell] link sells the next 12.
 - **Rare alerts:** when you enter a zone, AskBot says if a rare mob near your level there can drop an upgrade for you, with a pin. Turn it off in `/ab options`.
 - Items are scored with simple stat weights per spec, so treat the list as a guide. Bonuses that only appear as "Equip:" lines (spell damage, attack power, hit, crit, mana regen) are read from the item's tooltip. `/ab debug item [item]` shows an item's stats and score.
 
@@ -101,7 +101,7 @@ The nearest node, the zones with the most nodes, and whether your skill is high 
 - `/ab where should I level lockpicking` (or `/ab lockpicking`, `footlockers`; `/ab lockpicking 45` tells AskBot your skill): for rogues, the nearest footlockers that give you skill-ups (coloured like skill-ups), the zones with the most of them and what opens up next, then the mob level to pick pockets at for the best lockbox for your skill and where those mobs are. Lock skills start as vanilla's numbers (shown with "~"); mouse over a footlocker or a lockbox and AskBot saves the real number from its tooltip. Forever doesn't list Lockpicking with your skills, so AskBot reads your skill from the "Your skill in Lockpicking has increased to N" message.
 - `/ab pet upgrades` (or `what can my pet learn`, `what should I tame`): for hunters, what your pet can learn next. Ranks you already know say "teach it in Beast Training". Others name the best beast to tame for the highest rank your pet's level allows, within your level: verified tames first, then not elite, then nearest, with a pin. Each line shows the training points (red if your pet hasn't enough free) and the next rank's pet level, plus the pet trainer's skills (Growl, Great Stamina, Natural Armor, resistances). With your pet stabled, it uses the last pet it saw. `/ab pet upgrades for cat` (or `what can a cat learn`) plans for a new pet of any family at your level.
 - `/ab sales` (or `my sales`): your auction house results for the last 7 days across all your characters: units sold, income after the cut, expiries, what you posted and bought, and your top items. AskBot records what you post, and sales, expiries and purchases as you take their mail. The full history is on the planner's My sales page (`planner/sales.html`).
-- `/ab what should I sell` (also shown at login when something stands out): items you've sold before that are priced well above usual on the AH today (25%+), and crafts whose product sells for well over today's mats (25%+ after the cut): crafts any of your characters has made before, and recipes they know that turn mats into mats (bars, bolts, leather). Another character's craft says which one ("Make [Bronze Bar] on Protect"); each character's recipes are remembered from its last login. `/ab sales tips off` stops the login message.
+- `/ab what should I sell` (also at login when something stands out, if you tick "Sales tips at login" in `/ab options` or type `/ab sales tips on`): items you've sold before that are priced well above usual on the AH today (25%+), and crafts whose product sells for well over today's mats (25%+ after the cut): crafts any of your characters has made before, and recipes they know that turn mats into mats (bars, bolts, leather). Another character's craft says which one ("Make [Bronze Bar] on Protect"); each character's recipes are remembered from its last login. `/ab sales tips off` stops the login message. Recording can be switched off in `/ab options` ("Record auction history").
 
 ### Professions
 AskBot knows every Forever recipe, including Forever's new ones: what it makes, its reagents, the skill it's orange, yellow, green and grey at on Forever, what trainers charge for it, the pattern, plan or formula that teaches it, and any specialisation it needs. This data comes built in, taken from **ForeverRecipes** 2.12.0 (you don't need it installed; if you have a newer ForeverRecipes, `/ab status` says so). Open each profession window once so AskBot knows your skill and which recipes you've already learned.
@@ -179,11 +179,13 @@ Thor <Gryphon Master> - Westfall 56.6, 52.6 (71 yds, <1 min)
 ## Settings
 
 `/ab options` opens AskBot's page in the game's Settings, under AddOns:
-- whether to pin the best answer automatically
-- how many results to list (1-5)
-- rare alerts when you enter a zone
-- selling junk at merchants, and whether gear for your other specs counts as junk
+- whether to pin the best answer automatically, and how many results to list (1-5)
+- rare alerts when you enter a zone, and sales tips at login (off at first)
+- selling junk at merchants (off at first) and what counts: greys, low food and drink, gear you can't use or have outgrown (off at first), and whether gear for your other specs is kept
+- recording your auction history (on)
 - which chats friends can `!ask` in
+
+Without the Settings panel, `/ab options` lists them all in chat.
 
 ---
 

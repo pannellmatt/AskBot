@@ -398,6 +398,16 @@ function Gear.Stats(link)
     return stats, fromTooltip
 end
 
+--- Does the item's tooltip have a "Use:" line (Carrot on a Stick, engineering gadgets)?
+function Gear.HasUse(item)
+    local link = type(item) == "string" and item or select(2, getInfo(item))
+    if not link then return false end
+    for _, text in ipairs(tooltipLines(link)) do
+        if text:find("^Use:") then return true end
+    end
+    return false
+end
+
 --- Score an item (link or ID) with spec weights; `ranged` uses the ranged-DPS weight.
 function Gear.Score(item, weights, ranged)
     local link = type(item) == "string" and item or select(2, getInfo(item))

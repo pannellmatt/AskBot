@@ -90,24 +90,42 @@ local function slotInfo(getInfo, bag, slot)
     return b or 1, c, slotBound(bag, slot)
 end
 
---- Why item `id` is junk ("grey", "unusable", "outgrown") or nil. Load the item first (Gear.Load).
-local function junkReason(id, quality, ctx)
+--- Utility gear is never sold, whatever the settings: a "Use:" line (Carrot on a Stick, engineering
+--- gadgets), or no stat any spec in the game scores (fishing hats, charms whose effects are text).
+--- Every class's weights, not just yours: a mage's specs give weapon DPS no weight.
+local function isUtility(id, link)
+    local G = AskBot.Gear
+    if G.HasUse(link or id) then return true end
+    for _, specs in pairs(G.SPECS) do
+        for _, spec in ipairs(specs) do
+            local score = G.Score(link or id, spec.weights)
+            if score == nil or score > 0 then return false end
+        end
+    end
+    return true
+end
+
+--- Why item `id` is junk ("grey", "unusable", "outgrown") or nil, and "utility" as a second
+--- value for gear kept because of what it does. Load the item first (Gear.Load).
+local function junkReason(id, quality, ctx, link)
     if Junk.TOOLS[id] then return nil end
     local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
     local _, _, _, _, _, classID, subClassID = f and f(id)
     classID = classID or select(12, itemInfo(id))
     if classID == WEAPON_CLASS and subClassID == FISHING_POLE then return nil end
     if ctx.classFile == "HUNTER" and classID ~= WEAPON_CLASS and not isGear(id) and isMeat(id) then return nil end
-    if quality == POOR then return "grey" end
+    if quality == POOR then return AskBot.Option("junkGrey") and "grey" or nil end
     if classID == CONSUMABLE_CLASS then
         -- Food and drink only (potions, stones, scrolls and bandages stay), and only with a level
         -- requirement: without one there's no telling if it's outgrown.
         subClassID = subClassID or select(13, itemInfo(id))
         if subClassID ~= FOOD_AND_DRINK then return nil end
         local req = select(5, itemInfo(id)) or 0
-        return (quality and quality < RARE and req > 0 and req + Junk.LOW_CONSUMABLE <= ctx.level) and "low consumable" or nil
+        return (AskBot.Option("junkFood") and quality and quality < RARE and req > 0
+            and req + Junk.LOW_CONSUMABLE <= ctx.level) and "low consumable" or nil
     end
-    if not quality or quality >= EPIC or not isGear(id) then return nil end
+    if not quality or quality >= EPIC or not isGear(id) or not AskBot.Option("junkGear") then return nil end
+    if isUtility(id, link) then return nil, "utility" end
     local G = AskBot.Gear
     local req
     -- Kept if it beats what you wear for any of your class's specs (off-spec gear counts).
@@ -139,7 +157,7 @@ function Junk.Scan(ids)
         for _, s in ipairs(G.SPECS[classFile] or {}) do ctx.specs[#ctx.specs + 1] = s end
     end
     if #ctx.specs == 0 then ctx.specs[1] = ctx.spec end
-    local out, seenAh, seenUnpriced = { sell = {}, ah = {}, unpriced = {} }, {}, {}
+    local out, seenAh, seenUnpriced = { sell = {}, ah = {}, unpriced = {}, utility = {} }, {}, {}
     local P = AskBot.Prices
     for bag = 0, (NUM_BAG_SLOTS or 4) do
         for slot = 1, (numSlots(bag) or 0) do
@@ -147,13 +165,18 @@ function Junk.Scan(ids)
             if id then
                 local _, _, quality, _, _, _, _, _, _, _, vendor, classID = itemInfo(id)
                 local count, locked, bound = slotInfo(getInfo, bag, slot)
-                local reason = vendor and vendor > 0 and classID ~= QUEST_CLASS and not locked
-                    and (not AskBot.Data.startItems or not AskBot.Data.startItems[id])
-                    and ctx.spec and junkReason(id, quality, ctx)
+                local link = slotLink(bag, slot)
+                local reason, kept
+                if vendor and vendor > 0 and classID ~= QUEST_CLASS and not locked
+                    and (not AskBot.Data.startItems or not AskBot.Data.startItems[id]) and ctx.spec then
+                    reason, kept = junkReason(id, quality, ctx, link)
+                end
+                if kept == "utility" and not seenUnpriced[id] then
+                    seenUnpriced[id] = true; out.utility[#out.utility + 1] = id
+                end
                 if reason then
                     -- Soulbound items can't be auctioned: vendor them whatever the AH says.
                     -- Random suffix gear ("of Strength") at that suffix's price, not every suffix's.
-                    local link = slotLink(bag, slot)
                     local key = P and P.SuffixKey and P.SuffixKey(link) or id
                     -- Its typical price when known, not today's lowest: you can list it once a cheap one
                     -- has gone. Bard's Trousers of the Bear (2026-12-07): one listing at 8s among 9,
@@ -231,6 +254,11 @@ local function sellBatch(list)
             end
             say("Sold " .. sold .. " junk item" .. (sold == 1 and "" or "s") .. " for " .. AskBot.Prices.Format(money)
                 .. ": " .. table.concat(names, ", "))
+            -- The first sale ever: say why, and where to get things back.
+            if AskBotDB and not AskBotDB.soldOnce then
+                AskBotDB.soldOnce = true
+                say(GREY .. "  (\"Sell junk at merchants\" is on in /ab options; the merchant's Buyback tab has them.)|r")
+            end
         end
         if before and C_Timer and C_Timer.After then C_Timer.After(1.5, report) else report() end
     end
@@ -266,8 +294,11 @@ function Junk.OnMerchant()
                 end
                 say("  Better on the AH: " .. table.concat(parts, ", "))
             end
-            if #junk.unpriced > 0 then
-                say("  " .. GREY .. "Kept, no AH price yet:|r " .. itemList(junk.unpriced, 4))
+            if #junk.unpriced > 0 or #junk.utility > 0 then
+                local parts = {}
+                if #junk.unpriced > 0 then parts[#parts + 1] = "no AH price yet:|r " .. itemList(junk.unpriced, 4) end
+                if #junk.utility > 0 then parts[#parts + 1] = "has a use:|r " .. itemList(junk.utility, 4) end
+                say("  " .. GREY .. "Kept, " .. table.concat(parts, GREY .. "; "))
             end
         end)
         if not ok and geterrorhandler then geterrorhandler()(err) end

@@ -27,7 +27,7 @@ AskBot: Nearest Skinning trainer:
 - **Items and gear:**
   - where an item drops;
   - upgrades for your slots;
-  - auto-selling junk, while keeping anything worth more on the AH.
+  - junk selling at merchants, an option you can switch on: greys, outgrown food, and (if you want) gear you've outgrown, while keeping anything worth more on the AH.
 - **Professions:**
   - the cheapest route to level a profession (vendor or AH mats);
   - where to mine, herb and fish;
@@ -35,7 +35,7 @@ AskBot: Nearest Skinning trainer:
 - **Auction house** *(with Auctionator / AuctionDB)*:
   - prices with their usual levels;
   - your sales history across all characters (`/ab sales`);
-  - **tips at login on what's worth selling or making today.**
+  - **what's worth selling or making today** (`/ab what should I sell`, or at login if you switch it on).
 - **Hunter pets:** `/ab pet upgrades`, with which beast to tame for each ability rank.
 - **Let friends ask too:** `!ask where's the nearest flight master` in the chats you allow (`/ab share`), and AskBot answers from where *they* are.
 

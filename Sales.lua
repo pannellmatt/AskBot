@@ -28,6 +28,9 @@ end
 
 local function now() return time and time() or os.time() end
 
+-- "Record auction history" (option salesLog, on by default): off, nothing new is recorded.
+local function recording() return AskBot.Option("salesLog") ~= false end
+
 -- Item ids by name: from postings (the invoice names the item, not its id) and the item cache.
 local function idForName(name)
     if not name then return nil end
@@ -102,7 +105,7 @@ end
 
 -- Called as the money or item is taken from mail `index` (post-hook; see Sales.Hook).
 function Sales.OnTake(index, what)
-    if not (GetInboxHeaderInfo and index) then return end
+    if not (GetInboxHeaderInfo and index) or not recording() then return end
     local _, _, sender, subject, money, _, _, hasItem = GetInboxHeaderInfo(index)
     if not subject then return end
     local invoiceType, itemName, buyer, bid, buyout, deposit, cut, count
@@ -182,6 +185,7 @@ local function lotsFor(id)
 end
 --- Adds a purchase ("bought" entry) to the mats bought on the AH.
 function Sales.AddLot(e)
+    if not recording() then return end
     -- The first purchase seen builds the list from the history, which already holds this one.
     if not store().lots then return seedLots() end
     local id = e and (e.id or idForName(e.name))
@@ -231,6 +235,7 @@ end
 Sales.SeedLots = seedLots
 
 function Sales.OnCraft(spell)
+    if not recording() then return end
     local c = AskBot.Crafts.bySpell[spell]
     if not (c and c.item) then return end
     seedLots()
@@ -270,7 +275,7 @@ local HOURS = { [1] = 2, [2] = 8, [3] = 24, [120] = 2, [480] = 8, [1440] = 24 }
 -- with the item's link: no postings were recorded on Forever from PostAuction alone (2026-12-07).
 local fromAuctionator
 function Sales.OnAuctionatorPost(d)
-    if type(d) ~= "table" then return end
+    if type(d) ~= "table" or not recording() then return end
     local link = d.itemInfo and d.itemInfo.itemLink
     local id = link and tonumber(link:match("item:(%d+)"))
     local name = link and link:match("%[(.-)%]")
@@ -285,6 +290,7 @@ end
 function Sales.OnPost(minBid, buyout, runTime, stackSize, numStacks)
     -- Auctionator's post: already recorded from its event.
     if fromAuctionator then fromAuctionator = false; return end
+    if not recording() then return end
     local name, _, count, _, _, _, _, _, _, itemID
     if GetAuctionSellItemInfo then
         local ok, n, _, c, _, _, _, _, _, _, i = pcall(GetAuctionSellItemInfo)
@@ -360,6 +366,7 @@ local function ownedAuctions()
 end
 
 function Sales.OnOwnedList(onlyIfAny)
+    if not recording() then return end
     local items = ownedAuctions()
     if not items or (onlyIfAny and #items == 0) then return end
     local s, who, t = store(), charName(), now()
@@ -405,6 +412,7 @@ end
 -- Auctionator's): `item` is the bag location. Items: one auction per unit at `buyout`; commodities:
 -- one auction of `quantity` at `unitPrice` each.
 function Sales.OnModernPost(commodity, item, duration, quantity, a, b)
+    if not recording() then return end
     local link = C_Item and C_Item.GetItemLink and C_Item.GetItemLink(item)
     local id = (C_Item and C_Item.GetItemID and C_Item.GetItemID(item)) or (link and tonumber(link:match("item:(%d+)")))
     local name = linkName(link) or (id and productName({ item = id }))
@@ -692,21 +700,27 @@ local function tipLine(t)
         .. " (+" .. math.floor((t.now / t.usual - 1) * 100 + 0.5) .. "%)" .. (t.have > 0 and (GREY .. ", you have " .. t.have .. "|r") or "") .. notes
 end
 
---- Prints the tips. `quiet`: at login, nothing when there's nothing to say.
-function Sales.answerTips(quiet)
+--- Prints the tips. `quiet`: at login, nothing when there's nothing to say. `hint` ends the
+--- last line. Returns true when something was printed.
+function Sales.answerTips(quiet, hint)
     if AskBot.asker then return say(NOT_YOURS) end
     local tips = Sales.Tips()
     if #tips == 0 then
         if not quiet then say("Nothing you've sold before is priced well above usual today, and no craft you've made or mats craft you know has a wide margin. (Needs AH prices from today's scan.)") end
-        return
+        return false
     end
     say(GOLD .. "Worth selling today|r (from your sales and recipes):")
-    for i = 1, math.min(TIP_LINES, #tips) do say(tipLine(tips[i])) end
+    local n = math.min(TIP_LINES, #tips)
+    for i = 1, n do say(tipLine(tips[i]) .. (i == n and hint or "")) end
+    return true
 end
 
+--- At login, when "Sales tips at login" is on (off for new installs) and history is recorded.
+--- The first time, the message ends with how to stop it.
 function Sales.LoginTips()
-    if store().tipsOff then return end
-    Sales.answerTips(true)
+    if not AskBot.Option("salesTips") or not recording() then return end
+    local hint = not AskBotDB.salesTipsHinted and (GREY .. "  (/ab sales tips off to stop this)|r") or nil
+    if Sales.answerTips(true, hint) and hint then AskBotDB.salesTipsHinted = true end
 end
 
 local TIP_PATTERNS = { "what should i sell", "what to sell", "worth selling", "sell today", "^sales tips$", "^tips$" }
@@ -717,7 +731,7 @@ function Sales.tipsQuestion(q)
 end
 function Sales.answerTipsQuestion(what)
     if AskBot.asker then return say(NOT_YOURS) end
-    if what == "off" then store().tipsOff = true; return say("Sales tips at login: off. (/ab sales tips on to turn them back on.)") end
-    if what == "on" then store().tipsOff = nil; return say("Sales tips at login: on.") end
+    if what == "off" then AskBot.SetOption("salesTips", false); return say("Sales tips at login: off. (/ab sales tips on to turn them back on.)") end
+    if what == "on" then AskBot.SetOption("salesTips", true); return say("Sales tips at login: on.") end
     return Sales.answerTips(false)
 end

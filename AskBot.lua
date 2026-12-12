@@ -44,6 +44,14 @@ local function startIndexing()
         end
         D.status = "ready"
         D.progress = 1
+        -- A new install: one line, once per account, a few seconds after the index is ready.
+        if AskBotDB and not AskBotDB.welcomed then
+            AskBotDB.welcomed = true
+            C_Timer.After(4, function()
+                say("AskBot is ready: ask with " .. GOLD .. "/ab <question>|r, examples in " .. GOLD .. "/ab help|r, settings in "
+                    .. GOLD .. "/ab options|r. " .. GREY .. "Junk selling at merchants is available but off.|r")
+            end)
+        end
         if Out.pendingQuestion then
             local q = Out.pendingQuestion
             Out.pendingQuestion = nil
@@ -431,8 +439,11 @@ local function onSlash(msg, editBox)
         say("Forgot the price list.")
     elseif cmd == "options" or cmd == "settings" or cmd == "config" then
         if not AskBot.OpenOptions() then
-            say("Settings: pin best answer " .. (AskBot.Option("autoPin") and "on" or "off")
-                .. ", " .. AskBot.Option("maxResults") .. " results per answer. Sharing: /ab share")
+            local function onOff(key) return AskBot.Option(key) and "on" or "off" end
+            say("Settings: pin best answer " .. onOff("autoPin") .. ", " .. AskBot.Option("maxResults") .. " results per answer, rare alerts "
+                .. onOff("rareAlerts") .. ", sales tips at login " .. onOff("salesTips") .. ", record auction history " .. onOff("salesLog") .. ".")
+            say("Sell junk at merchants " .. onOff("autoVendor") .. ": greys " .. onOff("junkGrey") .. ", low food " .. onOff("junkFood")
+                .. ", gear " .. onOff("junkGear") .. ", keep gear for other specs " .. onOff("junkOffSpec") .. ". Sharing: /ab share")
         end
     elseif cmd:match("^share") then
         shareCommand(cmd)

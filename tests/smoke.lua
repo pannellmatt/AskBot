@@ -572,6 +572,40 @@ local function ask(q, expect, reject)
 end
 
 ask("status", "ready")
+-- A fresh install (no saved AskBotDB at login): junk selling and login sales tips start off;
+-- one welcome line, once.
+do
+    local text = table.concat(output, "\n")
+    if AskBotDB.autoVendor ~= false or AskBotDB.junkGear ~= false or AskBotDB.salesTips ~= false
+        or AskBotDB.junkGrey ~= true or AskBotDB.junkFood ~= true or AskBotDB.salesLog ~= true then
+        failures = failures + 1; print("   !! FAIL: fresh-install defaults")
+    end
+end
+-- Saved settings from before: nobody's behaviour changes under them.
+do
+    local saved = AskBotDB
+    local function load(db) AskBotDB = db; AskBot.LoadOptions(); return AskBotDB end
+    local function check(label, ok) if not ok then failures = failures + 1; print("   !! FAIL: migration: " .. label) end end
+    local db = load({ autoVendor = true, maxResults = 3 })
+    check("saved autoVendor keeps selling gear", db.autoVendor == true and db.junkGear == true and db.junkGrey and db.junkFood)
+    check("existing user isn't welcomed or told about selling", db.welcomed and db.soldOnce)
+    db = load({ autoVendor = false })
+    check("autoVendor off stays off", db.autoVendor == false and db.junkGear == true)
+    db = load({ autoVendor = true, junkGear = false })
+    check("a saved junkGear wins", db.junkGear == false)
+    db = load({})
+    check("fresh: all off", db.autoVendor == false and db.junkGear == false and db.salesTips == false and not db.welcomed and not db.soldOnce)
+    db = load({ autoVendor = true, sales = { v = 1, log = {} } })
+    check("saved history without tipsOff: tips stay on", db.salesTips == true)
+    db = load({ autoVendor = true, sales = { v = 1, log = {}, tipsOff = true } })
+    check("tipsOff: tips stay off, old flag cleared", db.salesTips == false and db.sales.tipsOff == nil)
+    db = load({ autoVendor = true, salesTips = false, sales = { v = 1, log = {} } })
+    check("a saved salesTips wins", db.salesTips == false)
+    AskBotDB = saved
+end
+-- Without the settings panel, /ab options lists every setting.
+ask("options", { "pin best answer", "results", "rare alerts", "sales tips at login", "Sell junk",
+    "greys", "food", "gear", "other specs", "auction history", "/ab share" })
 -- Baked recipe data behind the installed ForeverRecipes: /ab status says so (compared per dotted
 -- part: 2.12.0 is newer than 2.5.1, though a string compare says otherwise). Nothing without it.
 do
@@ -1718,6 +1752,18 @@ do
         GetContainerItemInfo = function(_, slot) return slots[slot] and { stackCount = 1, isLocked = false } end,
         UseContainerItem = function(_, slot) soldIds[#soldIds + 1] = slots[slot]; slots[slot] = false end }
     MerchantFrame = { IsShown = function() return true end }
+    -- The welcome line came once, a few seconds after the index was ready.
+    local all = table.concat(output, "\n")
+    local _, welcomes = all:gsub("Junk selling at merchants is available but off", "")
+    if welcomes ~= 1 or not all:find("/ab help", 1, true) or not all:find("/ab options", 1, true) or not AskBotDB.welcomed then
+        failures = failures + 1; print("   !! FAIL: welcome line (" .. welcomes .. ")")
+    end
+    -- A fresh install sells nothing until junk selling is switched on.
+    fire("MERCHANT_SHOW")
+    advance(1)
+    if #soldIds ~= 0 then failures = failures + 1; print("   !! FAIL: fresh install sold " .. #soldIds .. " items") end
+    -- The tests below are from when junk selling was on, for gear too.
+    AskBotDB.autoVendor, AskBotDB.junkGear = true, true
     local from = #output + 1
     print("\n> MERCHANT_SHOW")
     fire("MERCHANT_SHOW")
@@ -1726,6 +1772,10 @@ do
     for _, e in ipairs({ "Sold 12 junk items for 6s: ", "Broken Fang]|h|r x12", "3 more for 1s 80c", "Better on the AH: ", "Fine Tunic",
         "~47s 50c", "(vendor 40c)", "Kept, no AH price yet:", "Cracked Wand" }) do
         if not text:find(e, 1, true) then failures = failures + 1; print("   !! FAIL: expected " .. e) end
+    end
+    -- The first sale ever names the setting and the buyback; only once.
+    if not text:find("Sell junk at merchants", 1, true) or not text:find("Buyback", 1, true) or not AskBotDB.soldOnce then
+        failures = failures + 1; print("   !! FAIL: first-sale line")
     end
     if #soldIds ~= 12 then failures = failures + 1; print("   !! FAIL: sold " .. #soldIds .. ", expected 12") end
     for _, id in ipairs(soldIds) do
@@ -1740,6 +1790,7 @@ do
     advance(2)
     local clickText = table.concat(output, "\n", clickFrom)
     print(clickText)
+    if clickText:find("Buyback", 1, true) then failures = failures + 1; print("   !! FAIL: first-sale line repeated") end
     for _, e in ipairs({ "Sold 3 junk items for 1s 80c: ", "Broken Fang]", "Frayed Tunic]" }) do
         if not clickText:find(e, 1, true) then failures = failures + 1; print("   !! FAIL: expected " .. e) end
     end
@@ -1819,6 +1870,12 @@ do
         failures = failures + 1; print("   !! FAIL: cheap grey worth 9x on the AH not listed")
     end
     if soldIds[1] ~= 9191 or soldIds[2] then failures = failures + 1; print("   !! FAIL: food: sold " .. table.concat(soldIds, ",")) end
+    AskBotDB.junkFood = false
+    slots, soldIds = { 9191 }, {}
+    fire("MERCHANT_SHOW")
+    advance(1)
+    if soldIds[1] then failures = failures + 1; print("   !! FAIL: junkFood off: sold low food") end
+    AskBotDB.junkFood = true
     -- A hunter keeps meat for the pet (outgrown or not); the grey fang still sells.
     local wasClass = { units.player[2], units.player[3] }
     units.player[2], units.player[3] = "Hunter", "HUNTER"
@@ -1848,6 +1905,48 @@ do
     advance(1)
     if soldIds[1] ~= 9019 then failures = failures + 1; print("   !! FAIL: off-spec leggings kept with the setting off") end
     AskBotDB.junkOffSpec = nil
+    -- What gets sold, by kind: greys, low food, gear (off for new installs).
+    AskBotDB.junkGear = false
+    slots, soldIds = { 9190, 9016 }, {}
+    fire("MERCHANT_SHOW")
+    advance(1)
+    if soldIds[1] ~= 9190 or soldIds[2] then failures = failures + 1; print("   !! FAIL: junkGear off: sold " .. table.concat(soldIds, ",")) end
+    AskBotDB.junkGrey, AskBotDB.junkGear = false, true
+    slots, soldIds = { 9190, 9016 }, {}
+    fire("MERCHANT_SHOW")
+    advance(1)
+    if soldIds[1] ~= 9016 or soldIds[2] then failures = failures + 1; print("   !! FAIL: junkGrey off: sold " .. table.concat(soldIds, ",")) end
+    AskBotDB.junkGrey = true
+    -- Utility gear is never sold, whatever the settings: no stats for any spec (a charm), or a
+    -- "Use:" line (a rocket helm). Both listed as kept.
+    gear[9198] = { "Odd Charm", "INVTYPE_TRINKET", 4, 0, 1, 5, {}, true }
+    gear[9199] = { "Rocket Helm", "INVTYPE_HEAD", 4, 1, 1, 5, { RESISTANCE0_NAME = 20 }, true }
+    itemCache[9198], itemCache[9199] = "Odd Charm", "Rocket Helm"
+    junkInfo[9198], junkInfo[9199] = { 1, 30 }, { 1, 40 }
+    tooltips[9199] = { "Rocket Helm", "Use: Launch yourself a short distance." }
+    C_Container.GetContainerItemInfo = function(_, slot) return slots[slot] and { stackCount = 1, isLocked = false, isBound = true } end
+    slots, soldIds = { 9198, 9199, 9016 }, {}
+    local utilFrom = #output + 1
+    fire("MERCHANT_SHOW")
+    advance(1)
+    local utilText = table.concat(output, "\n", utilFrom)
+    if soldIds[1] ~= 9016 or soldIds[2] then failures = failures + 1; print("   !! FAIL: utility gear: sold " .. table.concat(soldIds, ",")) end
+    if not (utilText:find("Kept", 1, true) and utilText:find("Odd Charm", 1, true) and utilText:find("Rocket Helm", 1, true)) then
+        failures = failures + 1; print("   !! FAIL: utility gear not listed as kept")
+    end
+    C_Container.GetContainerItemInfo = function(_, slot) return slots[slot] and { stackCount = 1, isLocked = false } end
+    gear[9198], gear[9199], tooltips[9199] = nil, nil, nil
+    -- Saved autoVendor = true from an older version, no junkGear yet: gear still sells after login.
+    do
+        local saved = AskBotDB
+        AskBotDB = { autoVendor = true, maxResults = 3, classWeapons = saved.classWeapons, vendorPrices = saved.vendorPrices }
+        AskBot.LoadOptions()
+        slots, soldIds = { 9016 }, {}
+        fire("MERCHANT_SHOW")
+        advance(1)
+        if soldIds[1] ~= 9016 then failures = failures + 1; print("   !! FAIL: migrated autoVendor didn't sell outgrown gear") end
+        AskBotDB = saved
+    end
     -- An outgrown dagger you haven't trained Daggers for: kept (you'll skill up with it). Once
     -- Daggers is trained, it's outgrown junk again.
     gear[9197] = { "Dull Dagger", "INVTYPE_WEAPON", 2, 15, 5, 8, { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 1 }, true }
@@ -1951,13 +2050,14 @@ local savedSales = AskBotDB.sales
 AskBotDB.sales = { v = 1, log = { { k = "sold", t = os.time(), c = "Me-Forever", name = "Secret Elixir", q = 5, qs = "subject",
     net = 123456, id = 3390 } } }
 local SALES_LEAKS = { "Secret Elixir", "123456", "Last 7 days", "Worth selling", "Sales tips at login" }
+AskBot.SetOption("salesTips", true)
 for _, q in ipairs({ "my sales", "what should i sell", "sales tips off" }) do
     advance(10)
     expectChat("guild: !ask " .. q .. " is refused", function()
         fire("CHAT_MSG_GUILD", "!ask " .. q, "Guildie-Realm")
     end, { "[AskBot] That one needs your own quest log or gear" }, SALES_LEAKS)
 end
-if AskBotDB.sales.tipsOff ~= nil then failures = failures + 1; print("   !! FAIL: a guild member turned your sales tips off") end
+if AskBotDB.sales.tipsOff ~= nil or AskBotDB.salesTips ~= true then failures = failures + 1; print("   !! FAIL: a guild member turned your sales tips off") end
 -- Second line of defence: the answers themselves refuse while answering someone else.
 for _, q in ipairs({ "my sales", "what should i sell", "sales tips off", "sales tips on" }) do
     local text = table.concat(AskBot.AnswerFor(q, { name = "Guildie", class = "MAGE", level = 20 }), "\n")
@@ -1966,7 +2066,7 @@ for _, q in ipairs({ "my sales", "what should i sell", "sales tips off", "sales 
         if text:find(leak, 1, true) then failures = failures + 1; print("   !! FAIL: answered for someone else: " .. leak) end
     end
 end
-if AskBotDB.sales.tipsOff ~= nil then failures = failures + 1; print("   !! FAIL: AnswerFor turned your sales tips off") end
+if AskBotDB.sales.tipsOff ~= nil or AskBotDB.salesTips ~= true then failures = failures + 1; print("   !! FAIL: AnswerFor turned your sales tips off") end
 advance(10)
 expectChat("guild: real item links survive", function()
     fire("CHAT_MSG_GUILD", "!ask price of linen cloth", "Guildie-Realm")
@@ -2062,8 +2162,9 @@ for _, q in ipairs({ "my sales", "what should i sell", "sales tips off" }) do
         fire("CHAT_MSG_WHISPER", "!ask " .. q, "Stranger")
     end, { "[AskBot] That one needs your own quest log or gear" }, SALES_LEAKS)
 end
-if AskBotDB.sales.tipsOff ~= nil then failures = failures + 1; print("   !! FAIL: a stranger turned your sales tips off") end
+if AskBotDB.sales.tipsOff ~= nil or AskBotDB.salesTips ~= true then failures = failures + 1; print("   !! FAIL: a stranger turned your sales tips off") end
 AskBot.SetOption("shareWhisper", false)
+AskBot.SetOption("salesTips", false)
 AskBotDB.sales = savedSales
 advance(10)
 
@@ -2521,7 +2622,30 @@ do
         usual[2840] = 90 -- a mat's cheap listing (50c) priced at its usual 90c: mats 140c
         ask("what should I sell", { "mats 140c (" })
         Pr.reagentPrice, usual[2841], usual[2840] = function() return 50 end, nil, nil
+        -- A fresh install: nothing at login, though there is something to say.
+        local before0 = #output
+        AskBot.Sales.LoginTips()
+        assert(#output == before0, "fresh install: no sales tips at login")
+        -- Switched on: printed, with the "how to stop" hint the first time only.
+        ask("sales tips on", "on")
+        assert(AskBotDB.salesTips == true, "sales tips on sets the option")
+        before0 = #output
+        AskBot.Sales.LoginTips()
+        local first = table.concat(output, "\n", before0 + 1)
+        assert(first:find("Worth selling today", 1, true) and first:find("/ab sales tips off to stop this", 1, true), "tips at login with hint")
+        before0 = #output
+        AskBot.Sales.LoginTips()
+        local second = table.concat(output, "\n", before0 + 1)
+        assert(second:find("Worth selling today", 1, true) and not second:find("to stop this", 1, true), "hint only once")
+        -- Auction history off: no login tips either; "what should I sell" still answers.
+        AskBot.SetOption("salesLog", false)
+        before0 = #output
+        AskBot.Sales.LoginTips()
+        assert(#output == before0, "salesLog off: no login tips")
+        ask("what should I sell", "Worth selling today")
+        AskBot.SetOption("salesLog", true)
         ask("sales tips off", "off")
+        assert(AskBotDB.salesTips == false and AskBotDB.sales.tipsOff == nil, "sales tips off sets the option")
         local before = #output
         AskBot.Sales.LoginTips()
         assert(#output == before, "tips off: nothing at login")
@@ -2588,6 +2712,19 @@ do
         fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-7", 999011)
         assert(log[#log].name == "Test Blade" and log[#log].cost == 200 and not log[#log].missing, "blade at the bar's cost: " .. tostring(log[#log].cost))
         table.remove(log); table.remove(log); B[999010], B[999011] = nil, nil
+    end
+    do -- Auction history off: nothing is recorded (posts, crafts, purchases, the Auctions tab).
+        AskBot.SetOption("salesLog", false)
+        local n, lots = #log, AskBotDB.sales.lots and AskBotDB.sales.lots[2840] and #AskBotDB.sales.lots[2840] or 0
+        sellSlot = { "Elixir of Lesser Agility", 3390, 5 }
+        fire("NEW_AUCTION_UPDATE")
+        PostAuction(4500, 5000, 2, 5, 2)
+        fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-off", 2149)
+        AskBot.Sales.AddLot({ id = 2840, q = 1, price = 100, t = time() })
+        AskBot.Sales.OnOwnedList()
+        assert(#log == n, "salesLog off: log grew to " .. #log)
+        assert((AskBotDB.sales.lots and AskBotDB.sales.lots[2840] and #AskBotDB.sales.lots[2840] or 0) == lots, "salesLog off: lot added")
+        AskBot.SetOption("salesLog", true)
     end
     clock = clock + 8 * 86400
     ask("my sales", { "0 sold", "0 posted" }, { "Elixir of Lesser Agility:" })
