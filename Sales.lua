@@ -545,7 +545,7 @@ function Sales.answer()
         local it = list[i]
         say("  " .. it.name .. ": " .. soldText(it) .. " " .. fmt(it.net) .. (it.expired > 0 and (GREY .. ", " .. it.expired .. " expired|r") or ""))
     end
-    say(GREY .. "Full history: planner/update.cmd, then the My sales page.|r")
+    say(GREY .. "Full history: the My sales page of the planner in AskBot's GitHub repository (github.com/pannellmatt/AskBot).|r")
 end
 
 -- What's worth selling (or making) today, from your own sales history and today's AH prices.

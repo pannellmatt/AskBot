@@ -2776,7 +2776,7 @@ do
         AskBot.SetOption("salesLog", true)
     end
     clock = clock + 8 * 86400
-    ask("my sales", { "0 sold", "0 posted" }, { "Elixir of Lesser Agility:" })
+    ask("my sales", { "0 sold", "0 posted", "github.com/pannellmatt/AskBot" }, { "Elixir of Lesser Agility:", "update.cmd" })
     GetMoneyString, time = nil, nil
 end
 

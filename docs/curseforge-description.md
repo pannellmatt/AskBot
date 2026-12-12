@@ -32,7 +32,7 @@ AskBot: Nearest Skinning trainer:
   - the cheapest route to level a profession (vendor or AH mats);
   - where to mine, herb and fish;
   - what's profitable to craft.
-- **Auction house** *(with Auctionator / AuctionDB)*:
+- **Auction house** *(with Auctionator / AHDB)*:
   - prices with their usual levels;
   - your sales history across all characters (`/ab sales`);
   - **what's worth selling or making today** (`/ab what should I sell`, or at login if you switch it on).
@@ -44,7 +44,7 @@ AskBot: Nearest Skinning trainer:
 ## Requirements
 
 - **QuestieDB** and **HereBeDragons** (required).
-- Optional: **Questie**, **TomTom** (waypoints), **AtlasLootClassic** (loot and drop rates), **Auctionator** and **AuctionDB** (prices).
+- Optional: **Questie**, **TomTom** (waypoints), **AtlasLootClassic** (loot and drop rates), **Auctionator** and **AHDB** (Auction House DataBase; prices and price history).
 
 ## Support
 
