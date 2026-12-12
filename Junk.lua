@@ -90,8 +90,9 @@ local function slotInfo(getInfo, bag, slot)
     return b or 1, c, slotBound(bag, slot)
 end
 
---- Utility gear is never sold, whatever the settings: a "Use:" line (Carrot on a Stick, engineering
---- gadgets), or no stat any spec in the game scores (fishing hats, charms whose effects are text).
+--- Utility gear is never sold, whatever the settings: a "Use:" line (engineering gadgets), an
+--- "Equip:" effect that isn't for fighting (fishing hats, Carrot on a Stick, riding gloves), or no
+--- stat any spec in the game scores (charms whose effects are text).
 --- Every class's weights, not just yours: a mage's specs give weapon DPS no weight.
 local function isUtility(id, link)
     local G = AskBot.Gear
@@ -105,8 +106,10 @@ local function isUtility(id, link)
     return true
 end
 
+local gearReason
+
 --- Why item `id` is junk ("grey", "unusable", "outgrown") or nil, and "utility" as a second
---- value for gear kept because of what it does. Load the item first (Gear.Load).
+--- value for gear that would be sold but is kept because of what it does. Load the item first (Gear.Load).
 local function junkReason(id, quality, ctx, link)
     if Junk.TOOLS[id] then return nil end
     local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
@@ -125,7 +128,12 @@ local function junkReason(id, quality, ctx, link)
             and req + Junk.LOW_CONSUMABLE <= ctx.level) and "low consumable" or nil
     end
     if not quality or quality >= EPIC or not isGear(id) or not AskBot.Option("junkGear") then return nil end
-    if isUtility(id, link) then return nil, "utility" end
+    local reason = gearReason(id, ctx)
+    if reason and isUtility(id, link) then return nil, "utility" end
+    return reason
+end
+
+gearReason = function(id, ctx)
     local G = AskBot.Gear
     local req
     -- Kept if it beats what you wear for any of your class's specs (off-spec gear counts).

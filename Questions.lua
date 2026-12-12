@@ -260,6 +260,18 @@ local SPECIAL_ANSWERS = {
     rares = function() return answerRares() end,
 }
 
+--- The question as text: links, colours and Questie's "[[15] Name (id)]" reduced to their names,
+--- and the quest ID such a Questie link carried. Shared by answer() and IsPersonalQuestion, so
+--- "!ask [[1] my quests]" is judged on the same words it would be answered on.
+function AskBot.PlainQuestion(question)
+    local plain = question:gsub("|H.-|h%[?(.-)%]?|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    -- Questie quest links can arrive as plain text, "[[15] Hilary's Necklace (3741)]": the
+    -- level may read "15+", "60D" etc., and the "(id)" only shows if Questie is set to show IDs.
+    local questId = plain:match("%[%[[^%]]*%][^%[%]]-%((%d+)%)%]")
+    plain = plain:gsub("%[%[[^%]]*%]%s*([^%[%]]-)%s*%(%d+%)%]", "%1"):gsub("%[%[[^%]]*%]%s*([^%[%]]-)%]", "%1")
+    return plain, questId
+end
+
 local function answer(question)
     -- A recipe from a profession window, "[Blacksmithing: Bronze Shortsword]": mats and profit.
     local craftQ = AskBot.Professions.craftLinkQuestion(question)
@@ -267,11 +279,8 @@ local function answer(question)
     -- Shift-clicked item or quest links carry their IDs.
     local itemId = question:match("|Hitem:(%d+)")
     local questId = question:match("|Hquest:(%d+)") or question:match("|Hquestie:(%d+)")
-    local plain = question:gsub("|H.-|h%[?(.-)%]?|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-    -- Questie quest links can arrive as plain text, "[[15] Hilary's Necklace (3741)]": the
-    -- level may read "15+", "60D" etc., and the "(id)" only shows if Questie is set to show IDs.
-    questId = questId or plain:match("%[%[[^%]]*%][^%[%]]-%((%d+)%)%]")
-    plain = plain:gsub("%[%[[^%]]*%]%s*([^%[%]]-)%s*%(%d+%)%]", "%1"):gsub("%[%[[^%]]*%]%s*([^%[%]]-)%]", "%1")
+    local plain, linkedQuest = AskBot.PlainQuestion(question)
+    questId = questId or linkedQuest
     local q = normalize(plain)
 
     local intent, subject
@@ -503,7 +512,8 @@ end
 
 --- Questions only the asker's own AskBot can answer (they need their quest log or gear).
 function AskBot.IsPersonalQuestion(question)
-    local q = normalize(question)
+    question = AskBot.Professions.craftLinkQuestion(question) or question
+    local q = normalize((AskBot.PlainQuestion(question)))
     -- Pet upgrades: your own pet is personal; a named family ("for wolf") plans a fresh pet at
     -- the asker's level and reads nothing of yours. Checked first: gearQuestion takes "upgrades".
     local isPet, petFamily = AskBot.PetPlanner.question(q)

@@ -595,6 +595,9 @@ do
     check("a saved junkGear wins", db.junkGear == false)
     db = load({})
     check("fresh: all off", db.autoVendor == false and db.junkGear == false and db.salesTips == false and not db.welcomed and not db.soldOnce)
+    db.welcomed = true
+    db = load(db) -- the same new install's second login: the first sale is still to come
+    check("new install's second login still gets the first-sale line", not db.soldOnce and db.junkGear == false)
     db = load({ autoVendor = true, sales = { v = 1, log = {} } })
     check("saved history without tipsOff: tips stay on", db.salesTips == true)
     db = load({ autoVendor = true, sales = { v = 1, log = {}, tipsOff = true } })
@@ -1955,25 +1958,33 @@ do
     advance(1)
     if soldIds[1] ~= 9016 or soldIds[2] then failures = failures + 1; print("   !! FAIL: junkGrey off: sold " .. table.concat(soldIds, ",")) end
     AskBotDB.junkGrey = true
-    -- Utility gear is never sold, whatever the settings: no stats for any spec (a charm), or a
-    -- "Use:" line (a rocket helm). Both listed as kept.
+    -- Utility gear is never sold, whatever the settings: no stats for any spec (a charm), a "Use:"
+    -- line (an outgrown rocket vest), or an "Equip:" effect that isn't for fighting (an outgrown
+    -- fishing vest: armour scores for every spec, so only its Fishing line keeps it). All three
+    -- listed as kept. A Use: item that's an upgrade anyway (the helm) was never junk: not listed.
     gear[9198] = { "Odd Charm", "INVTYPE_TRINKET", 4, 0, 1, 5, {}, true }
     gear[9199] = { "Rocket Helm", "INVTYPE_HEAD", 4, 1, 1, 5, { RESISTANCE0_NAME = 20 }, true }
-    itemCache[9198], itemCache[9199] = "Odd Charm", "Rocket Helm"
-    junkInfo[9198], junkInfo[9199] = { 1, 30 }, { 1, 40 }
+    gear[9186] = { "Rocket Vest", "INVTYPE_CHEST", 4, 3, 5, 8, { ITEM_MOD_STAMINA_SHORT = 1 }, true }
+    gear[9187] = { "Fishing Vest", "INVTYPE_CHEST", 4, 3, 5, 8, { RESISTANCE0_NAME = 20 }, true }
+    itemCache[9198], itemCache[9199], itemCache[9186], itemCache[9187] = "Odd Charm", "Rocket Helm", "Rocket Vest", "Fishing Vest"
+    junkInfo[9198], junkInfo[9199], junkInfo[9186], junkInfo[9187] = { 1, 30 }, { 1, 40 }, { 1, 40 }, { 1, 40 }
     tooltips[9199] = { "Rocket Helm", "Use: Launch yourself a short distance." }
+    tooltips[9186] = { "Rocket Vest", "Use: Launch yourself a short distance." }
+    tooltips[9187] = { "Fishing Vest", "Equip: Increased Fishing +5." }
     C_Container.GetContainerItemInfo = function(_, slot) return slots[slot] and { stackCount = 1, isLocked = false, isBound = true } end
-    slots, soldIds = { 9198, 9199, 9016 }, {}
+    slots, soldIds = { 9198, 9199, 9186, 9187, 9016 }, {}
     local utilFrom = #output + 1
     fire("MERCHANT_SHOW")
     advance(1)
     local utilText = table.concat(output, "\n", utilFrom)
     if soldIds[1] ~= 9016 or soldIds[2] then failures = failures + 1; print("   !! FAIL: utility gear: sold " .. table.concat(soldIds, ",")) end
-    if not (utilText:find("Kept", 1, true) and utilText:find("Odd Charm", 1, true) and utilText:find("Rocket Helm", 1, true)) then
+    if not (utilText:find("Kept", 1, true) and utilText:find("Odd Charm", 1, true) and utilText:find("Rocket Vest", 1, true)
+        and utilText:find("Fishing Vest", 1, true)) then
         failures = failures + 1; print("   !! FAIL: utility gear not listed as kept")
     end
+    if utilText:find("Rocket Helm", 1, true) then failures = failures + 1; print("   !! FAIL: upgrade listed as kept utility gear") end
     C_Container.GetContainerItemInfo = function(_, slot) return slots[slot] and { stackCount = 1, isLocked = false } end
-    gear[9198], gear[9199], tooltips[9199] = nil, nil, nil
+    gear[9198], gear[9199], gear[9186], gear[9187], tooltips[9199], tooltips[9186], tooltips[9187] = nil, nil, nil, nil, nil, nil, nil
     -- Saved autoVendor = true from an older version, no junkGear yet: gear still sells after login.
     do
         local saved = AskBotDB
@@ -2105,6 +2116,11 @@ for _, q in ipairs({ "my sales", "what should i sell", "sales tips off", "sales 
     end
 end
 if AskBotDB.sales.tipsOff ~= nil or AskBotDB.salesTips ~= true then failures = failures + 1; print("   !! FAIL: AnswerFor turned your sales tips off") end
+-- Questie-style brackets around a personal question don't get past the check (it reads the
+-- question the way the answer does).
+for _, q in ipairs({ "[[1] my quests]", "[[1] what should i do]", "[[1] my sales]", "|cffffd000[[1] hand in route]|r" }) do
+    if not AskBot.IsPersonalQuestion(q) then failures = failures + 1; print("   !! FAIL: personal question got past the check: " .. q) end
+end
 advance(10)
 expectChat("guild: real item links survive", function()
     fire("CHAT_MSG_GUILD", "!ask price of linen cloth", "Guildie-Realm")
@@ -2480,6 +2496,12 @@ do
     assert(#log == 2 and log[2].name == "Deadly Bronze Poniard" and log[2].id == 3490 and log[2].stacks == 3
         and log[2].q == 1 and log[2].buyout == 7999 and log[2].hours == 8 and log[2].deposit == 1227, "Auctionator posting recorded once")
     table.remove(log, 2)
+    AskBot.SetOption("salesLog", false) -- auction history off: an Auctionator post isn't recorded
+    listener:ReceiveEvent("selling_post_attempt", { numStacks = 1, stackSize = 1, duration = 2, startingBid = 7600,
+        buyoutPrice = 7999, deposit = 409, itemInfo = { itemLink = "|cff1eff00|Hitem:3490::::::::20:::::|h[Deadly Bronze Poniard]|h|r" } })
+    PostAuction(7600, 7999, 2, 1, 1)
+    assert(#log == 1, "salesLog off: Auctionator post recorded")
+    AskBot.SetOption("salesLog", true)
     Auctionator.EventBus, Auctionator.Selling = nil, nil
     if not realAuctionator then Auctionator = nil end
 
@@ -2503,6 +2525,10 @@ do
         { sender = "Stormwind Auction House", subject = "Auction successful: Elixir of Lesser Agility", money = 4300, days = 29.4,
           invoice = { "seller", "Elixir of Lesser Agility", "", 4500, 5000, 60, 225 } },
     }
+    AskBot.SetOption("salesLog", false) -- auction history off: a sale's or purchase's mail isn't recorded
+    TakeInboxMoney(1); TakeInboxItem(3)
+    assert(#log == 1, "salesLog off: mail recorded")
+    AskBot.SetOption("salesLog", true)
     TakeInboxMoney(1); mail[1].money = 0; TakeInboxMoney(1) -- a retry (money already gone) counts once
     AutoLootMailItem(2); TakeInboxItem(3)
     TakeInboxMoney(4) -- ordinary mail money: not a sale
@@ -2585,6 +2611,10 @@ do
     AskBot.Sales.Hook = nil -- (already hooked: hook the new table directly, as at login)
     hooksecurefunc(C_AuctionHouse, "PostItem", function(...) AskBot.Sales.OnModernPost(false, ...) end)
     hooksecurefunc(C_AuctionHouse, "PostCommodity", function(...) AskBot.Sales.OnModernPost(true, ...) end)
+    AskBot.SetOption("salesLog", false) -- auction history off: modern posts aren't recorded
+    C_AuctionHouse.PostItem(1, 2, 1, nil, 6700)
+    assert(#log == before, "salesLog off: modern post recorded")
+    AskBot.SetOption("salesLog", true)
     C_AuctionHouse.PostItem(1, 2, 3, nil, 6700)       -- 3 poniards, an auction each
     C_AuctionHouse.PostCommodity(2, 2, 100, 300)      -- 100 bars at 3s each
     assert(#log == before + 2, "modern posts recorded: " .. (#log - before))

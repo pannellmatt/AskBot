@@ -64,7 +64,7 @@
 <body>
 <header>
   <h1>Profession Planner <span id="busy"></span> <a href="sales.html" style="font-size:13px;font-weight:400;margin-left:10px;color:var(--accent)">My sales →</a></h1>
-  <div class="sub">The cheapest (or most profitable) way to level a profession on your realm, worked out on your PC from ForeverRecipes&rsquo; recipes and your own AuctionDB scans (<code>update.cmd</code> rebuilds the data).</div>
+  <div class="sub">The cheapest (or most profitable) way to level a profession on your realm, worked out on your PC from ForeverRecipes&rsquo; recipes and your own AHDB scans (<code>update.cmd</code> rebuilds the data).</div>
   <div class="sub" id="dataline">Loading data…</div>
 </header>
 <main>
@@ -306,7 +306,7 @@
           '</td><td class="n">' + (ss ? Math.round(ss.chance * 100) + "%" : "—") + '</td><td class="n">' + takes +
           '</td><td class="n">' + (x.vend ? money(x.vend) : '<span class="muted">?</span>') + "</td><td>" + listingText(x) + "</td></tr>");
       }
-      h.push('</table></div><div class="small muted" style="margin-top:6px">From your AuctionDB scans. Typical = the lower of the 3-day and 2-week medians of the lowest price per scan. Gone / added = units that left or appeared between scans over the last 7 days (sales and expiries both count as gone). Chance a day = gone × the share you set as sold ÷ added (AuctionDB can&#39;t tell a sale from an expiry). Listing = how many times it pays to list each one (up to what fits in your selling days), the chance it sells by then, and the deposits you&#39;d expect to lose on expired listings (2.5% of the vendor price per hour listed, refunded on a sale) plus your time per relist; "vendor it" when the AH doesn&#39;t beat that. Market takes = your share of a day\'s sales (gone × sold share) × selling days; the price slides to 70% of the quote over that many, and the rest go to the vendor. "?" = vendor price not known offline.</div></section>');
+      h.push('</table></div><div class="small muted" style="margin-top:6px">From your AHDB scans. Typical = the lower of the 3-day and 2-week medians of the lowest price per scan. Gone / added = units that left or appeared between scans over the last 7 days (sales and expiries both count as gone). Chance a day = gone × the share you set as sold ÷ added (AHDB can&#39;t tell a sale from an expiry). Listing = how many times it pays to list each one (up to what fits in your selling days), the chance it sells by then, and the deposits you&#39;d expect to lose on expired listings (2.5% of the vendor price per hour listed, refunded on a sale) plus your time per relist; "vendor it" when the AH doesn&#39;t beat that. Market takes = your share of a day\'s sales (gone × sold share) × selling days; the price slides to 70% of the quote over that many, and the rest go to the vendor. "?" = vendor price not known offline.</div></section>');
     }
     $("out").innerHTML = h.join("");
   }

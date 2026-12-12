@@ -112,8 +112,12 @@ function AskBot.LoadOptions()
     AskBotDB = AskBotDB or {}
     local db = AskBotDB
     local existing = next(db) ~= nil
+    -- Saved before these settings existed (junkGrey came with them): only then do the migrations
+    -- below stand for "this user had the old behaviour". A new install's second login has
+    -- autoVendor saved too, from the defaults, and must still get the first-sale line.
+    local legacy = existing and db.junkGrey == nil
     -- Gear selling became its own setting (off for new installs): on for those who had auto-sell.
-    if db.autoVendor ~= nil and db.junkGear == nil then db.junkGear = true end
+    if legacy and db.autoVendor ~= nil and db.junkGear == nil then db.junkGear = true end
     -- Login sales tips: was AskBotDB.sales.tipsOff, now an option (off for new installs).
     if db.salesTips == nil and type(db.sales) == "table" then
         db.salesTips = not db.sales.tipsOff
@@ -122,7 +126,7 @@ function AskBot.LoadOptions()
     -- The welcome and first-sale lines are for new installs only.
     if existing then
         if db.welcomed == nil then db.welcomed = true end
-        if db.autoVendor ~= nil and db.soldOnce == nil then db.soldOnce = true end
+        if legacy and db.autoVendor ~= nil and db.soldOnce == nil then db.soldOnce = true end
     end
     for k, v in pairs(DEFAULTS) do
         if db[k] == nil then db[k] = v end

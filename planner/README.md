@@ -32,8 +32,9 @@ or at the vendor. Products made earlier are used by later steps. Recipe items an
 are learned only when the points they serve save more than they cost. Transmutes and Mooncloth are
 used only if nothing else gives a point.
 
-Settings are kept in the URL and in the browser. A link opens the same plan only in a browser with no saved
-settings of its own and the same `data.js`.
+Settings are kept in the URL and in the browser. The URL holds only the settings you changed from their defaults
+(and not your bags), and the browser opening it fills in the rest from its own saved settings: a link opens the same
+plan where that browser's other settings are at their defaults, with the same `data.js`.
 
 **Options** (left panel; more under "More options"): realm and faction, which AH scan, profession and skill range, your
 level (caps the route at the rank you can train), specialisation, a second profession that makes reagents when cheaper,

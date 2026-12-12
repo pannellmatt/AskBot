@@ -3,7 +3,8 @@
 -- Compares RecipeData.lua's ForeverRecipes version with the installed ForeverRecipes, and (when a
 -- TrueshotLodge folder is given, or TrueshotLodge is installed in AddOns) PetData.lua's TrueshotLodge
 -- version with that copy's TOC. Prints one line each; exits 1 when a bake is behind (re-bake with
--- tools/frbake.lua or tools/tslbake.lua), 0 otherwise. Only reads; writes nothing.
+-- tools/frbake.lua or tools/tslbake.lua), 2 when ForeverRecipes (or a TrueshotLodge folder you
+-- named) isn't found, so a mistyped path can't pass, 0 otherwise. Only reads; writes nothing.
 local addons, tslFolder = arg[1], arg[2]
 if not addons then
     print("usage: luajit tools/checkdata.lua <AddOns folder> [TrueshotLodge folder]")
@@ -44,11 +45,13 @@ local function newer(a, b)
     return false
 end
 
-local behind = false
-local function check(label, file, source, installed, rebake)
+local behind, missing = false, false
+local function check(label, file, source, installed, rebake, required)
     local baked = firstLineVersion(repo .. "/" .. file, source)
     if not installed then
-        print(string.format("%-14s %s baked from %s %s; %s not found to compare", label, file, source, tostring(baked), source))
+        print(string.format("%-14s %s baked from %s %s; %s not found to compare%s", label, file, source, tostring(baked), source,
+            required and " (check the path)" or ""))
+        if required then missing = true end
     elseif not baked then
         print(string.format("%-14s %s has no version line; re-bake: %s", label, file, rebake)); behind = true
     elseif newer(installed, baked) then
@@ -59,8 +62,8 @@ local function check(label, file, source, installed, rebake)
 end
 
 check("Recipes", "RecipeData.lua", "ForeverRecipes", tocVersion(addons .. "/ForeverRecipes", "ForeverRecipes"),
-    "luajit tools/frbake.lua <AddOns>/ForeverRecipes RecipeData.lua")
+    "luajit tools/frbake.lua <AddOns>/ForeverRecipes RecipeData.lua", true)
 check("Pet data", "PetData.lua", "TrueshotLodge",
     tocVersion(tslFolder or (addons .. "/TrueshotLodge"), "TrueshotLodge"),
-    "luajit tools/tslbake.lua <TrueshotLodge data folder> <version> PetData.lua")
-os.exit(behind and 1 or 0)
+    "luajit tools/tslbake.lua <TrueshotLodge data folder> <version> PetData.lua", tslFolder ~= nil)
+os.exit(missing and 2 or behind and 1 or 0)

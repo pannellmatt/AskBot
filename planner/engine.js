@@ -511,7 +511,7 @@
     // made the headline cost look cheaper than it is.
     const madeValue = steps.reduce((t, s) => t + (s.value || 0), 0);
     let value = 0;
-    for (const k of Object.values(st.stock)) if (k && k.n > 1e-9) value += k.n * k.each;
+    for (const id of Object.keys(made)) value += made[id] * st.stock[id].each; // the same products the sell table lists
     const reused = madeValue - value;
     const crafts = steps.reduce((t, s) => t + (s.crafts || 0), 0) +
       Object.values(st.inter).reduce((t, n) => t + n, 0);

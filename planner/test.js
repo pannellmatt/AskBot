@@ -27,12 +27,22 @@ assert.strictEqual(L({ listHours: 24 }, { chance: 0.1 }, 700, 689).n, 0);
 assert.strictEqual(L({ relistCost: 5000 }, { chance: 0.5 }, 1000, 100).n, 1);
 // Products a later step uses up aren't sold: the cards count only what's left at the end.
 // Tailoring 1-300 makes bolts and reuses them (it said 200.79g, really about 208.6g).
-for (const [prof, mode] of [["Tailoring", "skillup"], ["Engineering", "profit"]]) {
+for (const [prof, mode] of [["Tailoring", "skillup"], ["Engineering", "skillup"], ["Alchemy", "skillup"], ["Engineering", "profit"]]) {
   const r = P.plan(D, { prof, from: 1, to: 300, mode });
-  const stepsValue = r.steps.reduce((t, s) => t + (s.value || 0), 0);
   assert(r.reused > 0, prof + ": the route reuses something it made");
-  assert(Math.abs(r.value - (stepsValue - r.reused)) < 1, prof + ": value = made - used up");
-  assert(Math.abs(r.net - (r.spent + r.recipeCost + r.training - r.value)) < 1e-6, prof + ": cards add up");
+  // Worked out apart from the engine's own sum: what the shopping list, the recipes and the
+  // training cost, less the products the sell table says are left. Skill-up values them at the
+  // vendor; profit mode at what they're expected to fetch, which the sell table doesn't give
+  // per unit, so there only the shopping/recipes/training side is checked against the cards.
+  const shopping = r.shop.reduce((t, x) => t + x.cost, 0);
+  assert(Math.abs(r.spent - shopping) < 1e-6, prof + ": spent = the shopping list");
+  if (mode === "skillup") {
+    const left = r.sell.reduce((t, x) => t + x.n * x.vend, 0);
+    assert(Math.abs(r.value - left) < 1, prof + ": value = the products left, at the vendor: " + g(r.value) + " vs " + g(left));
+    assert(Math.abs(r.net - (shopping + r.recipeCost + r.training - left)) < 1, prof + ": net = shopping + recipes + training - products left");
+  }
+  const stepsValue = r.steps.reduce((t, s) => t + (s.value || 0), 0);
+  assert(r.value < stepsValue - 1, prof + ": less is left than was made (" + g(r.value) + " of " + g(stepsValue) + ")");
   console.log(`${prof} ${mode}: net ${g(r.net)}, value left ${g(r.value)}, used up ${g(r.reused)}`);
 }
 // the page's own script must parse (an unescaped ' in a '...' string once stopped it loading)

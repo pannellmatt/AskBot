@@ -399,11 +399,23 @@ function Gear.Stats(link)
 end
 
 --- Does the item's tooltip have a "Use:" line (Carrot on a Stick, engineering gadgets)?
+-- "Equip:" effects that are for something other than fighting: gathering and fishing skills,
+-- movement, breathing and walking on water.
+local UTILITY_EQUIP = { "Fishing", "Herbalism", "Mining", "Skinning", "Lockpicking", "[Mm]ount", "speed",
+    "[Bb]reath", "[Ww]ater [Ww]alking" }
+
+--- A "Use:" line, or an "Equip:" effect for something other than fighting (a fishing hat's
+--- "Increased Fishing +5", riding gloves, a mithril spur).
 function Gear.HasUse(item)
     local link = type(item) == "string" and item or select(2, getInfo(item))
     if not link then return false end
     for _, text in ipairs(tooltipLines(link)) do
         if text:find("^Use:") then return true end
+        if text:find("^Equip:") then
+            for _, word in ipairs(UTILITY_EQUIP) do
+                if text:find(word) then return true end
+            end
+        end
     end
     return false
 end
