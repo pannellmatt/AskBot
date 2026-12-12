@@ -603,6 +603,44 @@ do
     check("a saved salesTips wins", db.salesTips == false)
     AskBotDB = saved
 end
+-- "Where can I get X" searched for anything: say so, not "a quest". "Who gives X" is about a quest.
+ask("where can i get zorblax fizzwhip", "I couldn't find anything called \"zorblax fizzwhip\".", { "a quest called" })
+ask("who gives zorblax fizzwhip", "I couldn't find a quest called")
+-- Meta questions: help, and the addon's version (not an NPC called "Horde Version").
+do
+    C_AddOns = { GetAddOnMetadata = function(addon, field) return addon == "AskBot" and field == "Version" and "1.8.1" or nil end }
+    for _, q in ipairs({ "help me", "what can you do", "commands", "help" }) do ask(q, { "Topics:", "[levelling]", "[commands]" }, { "Sorry" }) end
+    ask("version", "AskBot 1.8.1", { "Horde Version" })
+    ask("status", { "AskBot 1.8.1", "AHDB: not installed" })
+    C_AddOns = nil
+    ask("version", "AskBot (version unknown)", { "Horde Version" })
+    -- Each topic: a click or "/ab help <topic>" lists example questions; together they cover the README.
+    local topicLink
+    for i = #output, 1, -1 do topicLink = topicLink or output[i]:match("|H(addon:askbot:%d+)|h%[gear%]") end
+    print("\n> click [gear]")
+    local from = #output + 1
+    linkCallback(nil, topicLink)
+    if not table.concat(output, "\n", from):find("anything in my bags an upgrade", 1, true) then
+        failures = failures + 1; print("   !! FAIL: [gear] topic link")
+    end
+    local all = {}
+    for _, t in ipairs({ "levelling", "quests", "items", "gear", "professions", "auction house", "hunter/rogue", "group", "commands" }) do
+        all[#all + 1] = ask("help " .. t, nil, { "Topics:", "Sorry" })
+    end
+    all = table.concat(all, "\n"):lower()
+    for _, feature in ipairs({ "what should i do", "where should i level", "levelling plan", "best quests", "quickest route",
+        "my quests", "hand in route", "abandon", "quests here", "kill only quests", "quests near", "quests take me to",
+        "who gives", "what do i need before", "what comes after", "deadmines", "rep", "quest starters", "dungeons", "rares",
+        "what skills can i learn", "nearest", "class trainer", "weapon master", "where can i buy", "drop", "what does vancleef drop",
+        "target", "upgrades", "boss drops", "an upgrade", "in my bags", "as tank", "how do i level", "for profit", "mats for",
+        "recipe for", "when can i learn", "vendor", "mine copper", "peacebloom", "where should i mine", "price of",
+        "refresh prices", "ah quests", "cost to complete", "my sales", "what should i sell", "sales tips",
+        "pet upgrades", "for cat", "lockpicking", "lockpicking quests", "where is my party", "who has", "share",
+        "clear", "again", "history", "hearth", "show all", "status", "options", "version", "forget flights", "forget prices" }) do
+        if not all:find(feature, 1, true) then failures = failures + 1; print("   !! FAIL: help doesn't mention " .. feature) end
+    end
+    ask("help dragons", { "Topics:" })
+end
 -- Without the settings panel, /ab options lists every setting.
 ask("options", { "pin best answer", "results", "rare alerts", "sales tips at login", "Sell junk",
     "greys", "food", "gear", "other specs", "auction history", "/ab share" })
@@ -2156,6 +2194,10 @@ expectChat("whisper while whisper sharing is off", function()
     fire("CHAT_MSG_WHISPER", "!ask closest inn", "Stranger")
 end)
 AskBot.SetOption("shareWhisper", true)
+advance(10)
+expectChat("whisper: no position known, so no distances", function()
+    fire("CHAT_MSG_WHISPER", "!ask closest inn", "Stranger")
+end, { "Innkeeper Heather", "No position known" }, { "other continent", "Nearest" })
 for _, q in ipairs({ "my sales", "what should i sell", "sales tips off" }) do
     advance(10)
     expectChat("whisper: !ask " .. q .. " is refused", function()
@@ -2371,6 +2413,13 @@ do
     units.player[2], units.player[3] = realClass[1], realClass[2]
     ask("pet upgrades", "Pet upgrades are for hunters")
     ask("pet upgrades for wolves", "A new Wolf at level 20")
+    if AskBot.IsPersonalQuestion("pet upgrades for wolf") or AskBot.IsPersonalQuestion("what can a cat learn")
+        or not AskBot.IsPersonalQuestion("pet upgrades") or not AskBot.IsPersonalQuestion("what can my pet learn") then
+        failures = failures + 1; print("   !! FAIL: pet upgrades personal check")
+    end
+    local petText = table.concat(AskBot.AnswerFor("pet upgrades for wolves", { name = "Guildie", class = "HUNTER", level = 14 }), "\n")
+    print("\n> AnswerFor pet upgrades for wolves: " .. petText)
+    if not petText:find("A new Wolf at level 14", 1, true) then failures = failures + 1; print("   !! FAIL: !ask pet upgrades for a family") end
     UnitExists, UnitLevel, IsPlayerSpell, UnitName = realExists, realLevelFn, realIPS, realName
     UnitCreatureFamily, HasPetSpells, GetSpellBookItemInfo, GetPetTrainingPoints = nil, nil, nil, nil
     AskBot.PetData, AskBotCharDB.pet = realData, nil

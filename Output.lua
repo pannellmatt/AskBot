@@ -197,6 +197,8 @@ local function whereText(r, label)
         how = " (" .. formatTime(r.time) .. ", " .. D.RouteText(r.steps) .. ")"
     elseif r.dist then
         how = string.format(" (%s, %s)", formatYards(r.dist), formatTime(r.time))
+    elseif r.unknown then
+        how = "" -- no position known: no distance to give
     else
         how = " (other continent)"
     end
@@ -205,7 +207,7 @@ end
 
 --- Compact travel for one-line answers: "75 yds", "~2 min", "~7 min flying", "~8 min by boat".
 local function shortHow(r)
-    if not r.time then return r.dist and formatYards(r.dist) or "other continent" end
+    if not r.time then return r.dist and formatYards(r.dist) or (r.unknown and "distance unknown") or "other continent" end
     local by
     for _, s in ipairs(r.steps or {}) do
         if s.kind == "hearth" then by = " via hearth"; break end
@@ -239,6 +241,10 @@ local function showRanked(places, heading, label, max, opts)
     captureForMap(places)
     local results, havePosition = D.Rank(places)
     if #results == 0 then return nil end
+    -- Not "nearest" when there's no position to be near: "Nearest Innkeeper:" -> "Innkeeper:".
+    if heading and not havePosition then
+        heading = heading:gsub("^Nearest (%a)", string.upper):gsub(" nearest you:$", ":")
+    end
     if heading then
         if #results > max and opts.countNoun then
             heading = heading:gsub(":$", " (" .. #results .. " " .. opts.countNoun .. "):")

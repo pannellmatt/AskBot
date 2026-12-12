@@ -902,7 +902,8 @@ function D.Rank(places, origin)
                 best = viaHearth
             end
         end
-        if not best and place.spawns[1] then best = { place = place, spawn = place.spawns[1] } end
+        -- No route: another continent with no way there, or no position known at all (`unknown`).
+        if not best and place.spawns[1] then best = { place = place, spawn = place.spawns[1], unknown = origin == nil } end
         if best then results[#results + 1] = best end
     end
 

@@ -451,7 +451,7 @@ local function answer(question)
         if hits then return answerNpcName(hits, others) end
         -- Partial item names: let answerItem pick the candidate that has a known source.
         if D.FindByName(D.itemNames, subject) then return answerItem(subject, "get") end
-        return answerQuest(subject, "auto")
+        return answerQuest(subject, "auto", nil, true)
     end
 
     -- No question pattern: a service ("nearest flight master"), an NPC by name, an item, a quest.
@@ -504,6 +504,10 @@ end
 --- Questions only the asker's own AskBot can answer (they need their quest log or gear).
 function AskBot.IsPersonalQuestion(question)
     local q = normalize(question)
+    -- Pet upgrades: your own pet is personal; a named family ("for wolf") plans a fresh pet at
+    -- the asker's level and reads nothing of yours. Checked first: gearQuestion takes "upgrades".
+    local isPet, petFamily = AskBot.PetPlanner.question(q)
+    if isPet then return petFamily == nil end
     if gearQuestion(q) or bagUpgradeQuestion(q) or trainingQuestion(q) then return true end
     if AskBot.Levelling.bestQuestsQuestion(q) or AskBot.Levelling.killQuestsQuestion(q) or AskBot.Levelling.questsNearSubject(q)
         or AskBot.Levelling.questsToSubject(q) or AskBot.Levelling.reagentQuestsQuestion(q)

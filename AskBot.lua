@@ -243,30 +243,60 @@ end)
 -- Slash commands
 --------------------------------------------------------------------------------------------
 
-local function help()
-    say("Ask me where things are. Levelling: " .. GOLD .. "/ab what should I do|r, " .. GOLD .. "/ab my quests|r, "
-        .. GOLD .. "/ab where should I quest next|r, " .. GOLD .. "/ab quests here|r, " .. GOLD .. "/ab zones|r, " .. GOLD .. "/ab dungeons|r, " .. GOLD .. "/ab rares|r. Examples:")
-    say("  /askbot hand in route    /askbot which quests should I abandon    /askbot where should I go at 24")
-    say("  /askbot where is my nearest skinning trainer")
-    say("  /askbot nearest flight master    /askbot where's my class trainer")
-    say("  /askbot who gives The Defias Brotherhood    /askbot turn in Bounty on Murlocs")
-    say("  /askbot where can I buy Coarse Thread    /askbot where does Linen Cloth drop")
-    say("  /askbot where is Gryan Stoutmantle    /askbot [shift-click an item or quest]")
-    say("  /askbot what does VanCleef drop    /askbot Deadmines loot    /askbot price of Linen Cloth")
-    say("  /askbot what do I need before [quest]    /askbot what comes after [quest]")
-    say("  /askbot what do I need before Deadmines    /askbot who has [quest]")
-    say("  /askbot where can I mine copper    /askbot Peacebloom    /askbot where should I mine")
-    say("  /askbot upgrades    /askbot upgrades legs    /askbot what gear should I get as a feral druid")
-    say("  /askbot is [item] an upgrade    /askbot anything in my bags an upgrade    /askbot target")
-    say("  /askbot what skills can I learn    /askbot sales    /askbot what should I sell")
-    say("  /askbot recipe for Linen Bag    /askbot mats for 5 Linen Bag    /askbot how do I level tailoring")
-    say("  /askbot show all skinning trainers    /askbot hearth    /askbot again    /askbot history")
-    say("  /askbot quests for Stormwind rep    /askbot quest starters")
-    say("  /askbot where is my party    /askbot where is <name>")
-    say("Click " .. "|cff71d5ff[pin]|r" .. " on any answer to put a pin on it.")
-    say("/askbot clear - remove the pin.  /askbot status - index info.  Also /ab and /ask.")
-    say("/askbot refresh prices - re-check prices you've asked about (now at the AH, or on your next visit).")
-    say("/askbot options - settings.  /askbot share - let friends ask with \"!ask <question>\" in guild/party chat.")
+-- /ab help: a short topic list; each topic (a click, or "/ab help gear") lists example questions,
+-- clickable unless they need a link or name filled in, or change something.
+local HELP_TOPICS = {
+    { "levelling", "Levelling", { "what should I do", "where should I level", "levelling plan to 35", "best quests",
+        "quickest route to Loch Modan", "dungeons", "rares", "what skills can I learn" } },
+    { "quests", "Quests", { "my quests", "hand in route", "which quests should I abandon", "quests here", "kill only quests here",
+        "who gives [quest]", "what do I need before [quest]", "what comes after [quest]", "what do I need before Deadmines",
+        "quests near [quest]", "what quests take me to Ironforge", "quests for Stormwind rep", "quest starters" } },
+    { "items", "Items and places", { "where can I buy Coarse Thread", "where does Linen Cloth drop", "[shift-click an item]",
+        "target", "what does VanCleef drop", "nearest flight master", "where's my class trainer", "what weapon master teaches bows",
+        "where is Gryan Stoutmantle" } },
+    { "gear", "Gear", { "upgrades", "upgrades legs", "upgrades as tank", "what boss drops are good for me", "is [item] an upgrade",
+        "anything in my bags an upgrade" } },
+    { "professions", "Professions", { "how do I level tailoring", "tailoring for profit", "mats for 5 Linen Bag",
+        "recipe for Linen Bag", "when can I learn [recipe]", "level blacksmithing vendor", "where can I mine copper", "Peacebloom",
+        "where should I mine" } },
+    { "auction house", "Auction house", { "price of Linen Cloth", "refresh prices", "ah quests", "cost to complete [quest]",
+        "my sales", "what should I sell", "sales tips on" } },
+    { "hunter/rogue", "Hunters and rogues", { "pet upgrades", "pet upgrades for cat", "where should I level lockpicking",
+        "rogue lockpicking quests" } },
+    { "group", "Group and friends", { "where is my party", "where is <name>", "who has [quest]",
+        "share guild on (friends ask with !ask)" } },
+    { "commands", "Commands", { "clear", "again", "history", "hearth", "show all skinning trainers", "status", "options",
+        "version", "forget flights", "forget prices", "debug item [item]" } },
+}
+-- Examples that change something: shown, never run by a click.
+local HELP_NO_CLICK = { clear = true, ["forget flights"] = true, ["forget prices"] = true, ["refresh prices"] = true,
+    ["sales tips on"] = true }
+
+local function helpTopic(topic)
+    local parts = {}
+    for _, ex in ipairs(topic[3]) do
+        if ex:find("[%[<(]") or HELP_NO_CLICK[ex] then
+            parts[#parts + 1] = GOLD .. ex .. "|r"
+        else
+            parts[#parts + 1] = makeLink(ex, function() SlashCmdList.ASKBOT(ex) end)
+        end
+    end
+    for i = 1, #parts, 5 do
+        say((i == 1 and (GOLD .. topic[2] .. "|r (/ab ...): ") or "  ") .. table.concat(parts, "  ", i, math.min(#parts, i + 4)))
+    end
+end
+
+local function help(which)
+    if which then
+        for _, t in ipairs(HELP_TOPICS) do
+            if t[1] == which or t[1]:find(which, 1, true) or t[2]:lower():find(which, 1, true) then return helpTopic(t) end
+        end
+    end
+    local links = {}
+    for _, t in ipairs(HELP_TOPICS) do links[#links + 1] = makeLink(t[1], function() helpTopic(t) end) end
+    say("Ask in plain words: " .. GOLD .. "/ab nearest flight master|r, " .. GOLD .. "/ab who gives <quest>|r, "
+        .. GOLD .. "/ab [shift-click anything]|r. Click " .. "|cff71d5ff[pin]|r" .. " on an answer to pin it.")
+    say("Topics: " .. table.concat(links, " ") .. GREY .. "  (or /ab help <topic>)|r")
 end
 
 --- An installed addon's version (its TOC "## Version"), or nil.
@@ -293,8 +323,8 @@ local function status()
     local _, assumed = D.FlightMasters()
     local known = 0
     for _ in pairs(AskBotCharDB and AskBotCharDB.knownTaxi or {}) do known = known + 1 end
-    say(string.format("Status: %s (%d%%). %d services/trainers, %d NPC, %d quest and %d item names.",
-        D.status, math.floor(D.progress * 100), D.npcCount, #D.npcNames, #D.questNames, #D.itemNames))
+    say(string.format("Status: AskBot %s, %s (%d%%). %d services/trainers, %d NPC, %d quest and %d item names.",
+        AskBot.AddOnVersion("AskBot") or "(version unknown)", D.status, math.floor(D.progress * 100), D.npcCount, #D.npcNames, #D.questNames, #D.itemNames))
     say(assumed and "Flight paths: none learned yet, so I assume you have them all. Open a flight map to teach me."
         or ("Flight paths: " .. known .. " known."))
     local L = AskBot.Loot
@@ -304,7 +334,7 @@ local function status()
     say("AtlasLoot: " .. loot .. ".  Auctionator: " .. (AskBot.Prices.Available()
         and ("yes, " .. watched .. " price" .. (watched == 1 and "" or "s") .. " on your refresh list"
             .. (AskBotCharDB.refreshPending and " (refresh at next AH visit)" or ""))
-        or "not installed") .. ".")
+        or "not installed") .. ".  AHDB: " .. (AskBot.Prices.HasHistory() and "yes, price history" or "not installed") .. ".")
     local C = AskBot.Crafts
     local nCrafts = 0
     for _ in pairs(C.bySpell) do nCrafts = nCrafts + 1 end
@@ -421,8 +451,15 @@ local function onSlash(msg, editBox)
     useChatFrameOf(editBox)
     msg = (msg or ""):match("^%s*(.-)%s*$")
     local cmd = msg:lower()
-    if cmd == "" or cmd == "help" then
+    -- Questions about AskBot itself, handled here so "!ask" is unaffected.
+    local meta = cmd:gsub("[%?%.!%s]+$", "")
+    if cmd == "" or meta == "help" or meta == "help me" or meta == "commands" or meta == "what can you do"
+        or meta == "what can i ask" then
         help()
+    elseif meta:match("^help .+") then
+        help(meta:match("^help (.+)$"))
+    elseif meta == "version" or meta == "what version" or meta == "askbot version" then
+        say("AskBot " .. (AskBot.AddOnVersion("AskBot") or "(version unknown)"))
     elseif cmd == "clear" then
         clearPins()
         say("Pin cleared.")

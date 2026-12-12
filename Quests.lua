@@ -400,7 +400,9 @@ local function answerQuestInLog(id, name)
 end
 
 --- mode: "start", "end" or "auto" (a quest in your log shows its progress, else its start).
-local function answerQuest(query, mode, questIds)
+--- `anything`: the question was for anything by that name (items, NPCs, services, then quests),
+--- so a miss says "anything", not "a quest".
+local function answerQuest(query, mode, questIds, anything)
     local finish = mode == "end"
     local hits, others
     if questIds then
@@ -410,7 +412,7 @@ local function answerQuest(query, mode, questIds)
         hits, others = D.FindByName(D.questNames, query)
     end
     if not hits then
-        say("I couldn't find a quest called \"" .. query .. "\".")
+        say("I couldn't find " .. (anything and "anything" or "a quest") .. " called \"" .. query .. "\".")
         return
     end
 
