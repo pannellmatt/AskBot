@@ -25,6 +25,16 @@ assert.strictEqual(L({}, { chance: 0.5 }, 1000, 100).n, 9);
 assert.strictEqual(L({ listHours: 24 }, { chance: 0.1 }, 700, 689).n, 0);
 // relisting costs time: with a high cost per relist, list once
 assert.strictEqual(L({ relistCost: 5000 }, { chance: 0.5 }, 1000, 100).n, 1);
+// Products a later step uses up aren't sold: the cards count only what's left at the end.
+// Tailoring 1-300 makes bolts and reuses them (it said 200.79g, really about 208.6g).
+for (const [prof, mode] of [["Tailoring", "skillup"], ["Engineering", "profit"]]) {
+  const r = P.plan(D, { prof, from: 1, to: 300, mode });
+  const stepsValue = r.steps.reduce((t, s) => t + (s.value || 0), 0);
+  assert(r.reused > 0, prof + ": the route reuses something it made");
+  assert(Math.abs(r.value - (stepsValue - r.reused)) < 1, prof + ": value = made - used up");
+  assert(Math.abs(r.net - (r.spent + r.recipeCost + r.training - r.value)) < 1e-6, prof + ": cards add up");
+  console.log(`${prof} ${mode}: net ${g(r.net)}, value left ${g(r.value)}, used up ${g(r.reused)}`);
+}
 // the page's own script must parse (an unescaped ' in a '...' string once stopped it loading)
 const html = require("fs").readFileSync(__dirname + "/index.html", "utf8");
 for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(m[1]);
@@ -52,7 +62,7 @@ console.log("skipped:", r2.skipped.slice(0, 6).map((x) => `${x.r[13]} ${g(x.cost
   ] } };
   new Function("window", "document", src)(win, doc);
   const out = els.out.innerHTML;
-  for (const s of ["Income after AH cut", "50%", "Elixir of Lesser Agility", "Swiftthistle", "Alt-Forever", "+1 stack ?", "your crafts", "Profit", "excl. 1 ?", "Listed now", "2 auctions worth", "sold, gold in the mail", "over 8 h"])
+  for (const s of ["Income after AH cut", "50%", "Elixir of Lesser Agility", "Swiftthistle", "Alt-Forever", "+1 stack ?", "your crafts", "Profit", "excl. 1 ?", "Listed at last update", "2 auctions worth", "sold, gold in the mail", "over 8 h"])
     assert(out.includes(s), "sales page shows " + s);
   assert(!out.includes("Giant Growth"), "sales page: 7 days leaves out a sale 40 days ago");
   assert(els.char.innerHTML.includes("Alt-Forever"), "sales page lists characters");
@@ -78,5 +88,26 @@ console.log("skipped:", r2.skipped.slice(0, 6).map((x) => `${x.r[13]} ${g(x.cost
   new Function("window", "document", src)(win, doc);
   // The poniards time out; the 2 elixir auctions posted since (one sold) add the one left.
   assert(els.out.innerHTML.includes("1 auctions worth") && els.out.innerHTML.includes(">posted "), "timed-out listings dropped, later posting added");
+  // Sorting: a click on the grey hint inside a header still sorts by that column.
+  onClick({ target: { closest: (sel) => sel === "[data-sort]" ? { dataset: { sort: "units" } } : null } });
+  assert(els.out.innerHTML.includes("data-sort=\"units\">Sold ▾"), "sales page: click inside a header sorts");
+  // All time starts the chart at the first entry (40 days ago: 41 days), not a fixed 60.
+  els.days.value = "0";
+  new Function("window", "document", src)(win, doc);
+  const bars = (els.out.innerHTML.match(/class="day[ "]/g) || []).length;
+  assert(bars === 41, "sales page: all time from the first entry, got " + bars + " days");
+  els.days.value = "7";
+  // Each sold unit is costed from what was bought or made before it, oldest first; the rest fall to the next
+  // source. 2 bought at 1c, 5 sold for 50c, then 10 bought at 10c: 2c of cost, 48c profit (not 5 x 8.5c of cost),
+  // and 3 of the 5 (30c of the income) had no recorded cost.
+  const fifo = { PLANNER_DATA: D, Planner: P, SALES_DATA: { built: now, listed: [], rows: [
+    [now - 5000, "bought", "Me-Forever", 2589, "Linen Cloth", 2, 2, 0, 0, 0, 0, 1],
+    [now - 4000, "sold", "Me-Forever", 2589, "Linen Cloth", 5, 50, 0, 0, 50, 0, 1],
+    [now - 3000, "bought", "Me-Forever", 2589, "Linen Cloth", 10, 100, 0, 0, 0, 0, 1],
+  ] } };
+  new Function("window", "document", src)(fifo, doc);
+  const f = els.out.innerHTML;
+  assert(f.includes("Profit</div><div class=\"v\"><span class=\"good\"><span class=\"c\">48c</span>"), "sales page: FIFO cost, profit 48c");
+  assert(f.includes("<span class=\"c\">30c</span> of this is from items with no recorded cost"), "sales page: profit with no recorded cost");
   console.log("SALES PAGE OK");
 }

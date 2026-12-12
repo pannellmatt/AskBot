@@ -20,8 +20,9 @@
   header { padding: 16px 20px 8px; }
   h1 { margin: 0; font-size: 20px; }
   .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
-  main { display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 8px 20px 40px; align-items: start; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 8px 16px 40px; } }
+  /* minmax(0, 1fr): a wide table scrolls in its .tw box instead of widening the page. */
+  main { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; padding: 8px 20px 40px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 8px 16px 40px; } }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
   aside.panel { position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow: auto; }
   label.f { display: block; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
@@ -63,6 +64,7 @@
 <body>
 <header>
   <h1>Profession Planner <span id="busy"></span> <a href="sales.html" style="font-size:13px;font-weight:400;margin-left:10px;color:var(--accent)">My sales →</a></h1>
+  <div class="sub">The cheapest (or most profitable) way to level a profession on your realm, worked out on your PC from ForeverRecipes&rsquo; recipes and your own AuctionDB scans (<code>update.cmd</code> rebuilds the data).</div>
   <div class="sub" id="dataline">Loading data…</div>
 </header>
 <main>
@@ -215,7 +217,9 @@
     }
     if (t.id === "copyAuc") { const ta = $("auc"); ta.select(); try { navigator.clipboard.writeText(ta.value); } catch (x) { document.execCommand("copy"); } t.textContent = "Copied"; }
   });
-  $("reset").addEventListener("click", () => { const house = state.house; state = Object.assign({}, P.DEFAULTS, { house }); fillControls(); schedule(); });
+  $("reset").addEventListener("click", () => {
+    if (!confirm("Reset every setting, including the recipes you know, excluded recipes and the mats in your bags?")) return;
+    const house = state.house; state = Object.assign({}, P.DEFAULTS, { house }); fillControls(); schedule(); });
 
   // ---------------------------------------------------------------- render
   function colourAt(r, s) { return s < r[R.yellow] ? "o" : s < r[R.green] ? "y" : s < r[R.grey] ? "gr" : "gy"; }
@@ -238,7 +242,7 @@
       card("Crafts", Math.round(res.crafts)),
       card("Reagents", money(res.spent)),
       card("Recipes + training", money(res.recipeCost + res.training)),
-      card(profit ? "Products sold (expected)" : "Products (vendor)", money(res.value)),
+      card(profit ? "Products left, sold (expected)" : "Products left (vendor)", money(res.value)),
       "</div>");
 
     // Steps
@@ -265,7 +269,7 @@
     }
     h.push("</table></div>");
     const blocked = res.levelBlocked.filter((x) => x.r[R.orange] < state.to).sort((a, b) => a.level - b.level);
-    if (blocked.length) h.push('<div class="small muted" style="margin-top:8px">Recipe items you can&rsquo;t use yet at level' + state.level + ': ' +
+    if (blocked.length) h.push('<div class="small muted" style="margin-top:8px">Recipe items you can&rsquo;t use yet at level ' + state.level + ': ' +
       blocked.map((x) => esc(x.r[R.name]) + " (level " + x.level + ")").join(", ") +
       "" + "</div>");
     if (res.skipped.length) h.push('<div class="small muted" style="margin-top:8px">Recipes you could buy that don\'t pay off, counting the crafts they add or save: ' +
@@ -290,7 +294,8 @@
       h.push("</table></div></section>");
     }
     if (res.sell.length) {
-      h.push('<section class="panel"><h2>Sell afterwards</h2><div class="tw"><table><tr><th class="n">Qty</th><th>Item</th><th class="n">Quote (after cut)</th><th class="n">Lowest now / typical</th><th class="n">Gone / added a day</th><th class="n">Chance a day</th><th class="n">Market takes</th><th class="n">Vendor</th><th>Listing</th></tr>');
+      h.push('<section class="panel"><h2>' + (profit ? "Sell afterwards" : "If you sold on the AH instead") + '</h2>' +
+        (profit ? "" : '<div class="small muted" style="margin-bottom:6px">Skill-up mode counts what you have left at the vendor price; this is what the AH might pay instead.</div>') + '<div class="tw"><table><tr><th class="n">Qty</th><th>Item</th><th class="n">Quote (after cut)</th><th class="n">Lowest now / typical</th><th class="n">Gone / added a day</th><th class="n">Chance a day</th><th class="n">Market takes</th><th class="n">Vendor</th><th>Listing</th></tr>');
       for (const x of res.sell) {
         const ss = x.ss;
         const spike = ss && ss.now > ss.typical * 1.2 ? ' <span class="y small">spike</span>' : ss && ss.now < ss.typical * 0.8 ? ' <span class="gr small">low</span>' : "";
@@ -301,7 +306,7 @@
           '</td><td class="n">' + (ss ? Math.round(ss.chance * 100) + "%" : "—") + '</td><td class="n">' + takes +
           '</td><td class="n">' + (x.vend ? money(x.vend) : '<span class="muted">?</span>') + "</td><td>" + listingText(x) + "</td></tr>");
       }
-      h.push('</table></div><div class="small muted" style="margin-top:6px">From your AuctionDB scans. Typical = median lowest price over the last 3 days. Gone / added = units that left or appeared between scans over the last 7 days (sales and expiries both count as gone). Chance a day = gone × the share you set as sold ÷ added (AuctionDB can&#39;t tell a sale from an expiry). Listing = how many times it pays to list each one (up to what fits in your selling days), the chance it sells by then, and the deposits you&#39;d expect to lose on expired listings (2.5% of the vendor price per hour listed, refunded on a sale) plus your time per relist; "vendor it" when the AH doesn&#39;t beat that. Market takes = your share of a day\'s sales (gone × sold share) × selling days; the price slides to 70% of the quote over that many, and the rest go to the vendor. "?" = vendor price not known offline.</div></section>');
+      h.push('</table></div><div class="small muted" style="margin-top:6px">From your AuctionDB scans. Typical = the lower of the 3-day and 2-week medians of the lowest price per scan. Gone / added = units that left or appeared between scans over the last 7 days (sales and expiries both count as gone). Chance a day = gone × the share you set as sold ÷ added (AuctionDB can&#39;t tell a sale from an expiry). Listing = how many times it pays to list each one (up to what fits in your selling days), the chance it sells by then, and the deposits you&#39;d expect to lose on expired listings (2.5% of the vendor price per hour listed, refunded on a sale) plus your time per relist; "vendor it" when the AH doesn&#39;t beat that. Market takes = your share of a day\'s sales (gone × sold share) × selling days; the price slides to 70% of the quote over that many, and the rest go to the vendor. "?" = vendor price not known offline.</div></section>');
     }
     $("out").innerHTML = h.join("");
   }

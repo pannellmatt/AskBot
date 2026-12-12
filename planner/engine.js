@@ -245,7 +245,7 @@
    * - typical: the lower of the 3-day and 2-week medians of the lowest price per scan; quote = the lower of that and the
    *   current lowest (or the current lowest if priceBasis is "now"), so spikes don't drive the route;
    * - gone/added per day: units that left / appeared between scans (sales plus expiries);
-   * - chance: gone / added (an item piling up sells worse), 30%..97%; the fallback option when history is thin;
+   * - chance: gone x sold share / added (an item piling up sells worse), 10%..97%; the fallback option when history is thin;
    * - absorb: how many you can sell: your share of what goes per day, over the selling days.
    */
   function sellStats(ctx, id) {
@@ -498,20 +498,27 @@
     const made = {};
     for (const [id, k] of Object.entries(st.stock)) if (k && k.n > 0.05) made[id] = k.n; // what later steps didn't use up
     const sell = Object.entries(made).map(([id, n]) => {
-      const ss = o.mode === "profit" || true ? sellStats(ctx, +id) : null, vend = ctx.sellValue(+id);
+      // AH figures in both modes: skill-up mode shows them as "if you sold on the AH instead".
+      const ss = sellStats(ctx, +id), vend = ctx.sellValue(+id);
       const ahEach = ss ? ss.quote * (1 - AH_CUT) : 0;
       return { id: +id, name: D.names[id] || "Item " + id, n, ahEach, vend, ss, list: ss ? bestListing(ctx, ss, ahEach, vend) : null,
         absorbed: ss ? Math.min(1, ss.absorb / n) : 0, likely: ss ? ss.chance : 0 };
     }).sort((a, b) => b.n * Math.max(b.ahEach, b.vend) - a.n * Math.max(a.ahEach, a.vend));
     const spent = shop.reduce((t, x) => t + x.cost, 0);
     const recipeCost = [...bought].reduce((t, id) => t + (ctx.learn[id].how === "item" ? ctx.learn[id].cost : 0), 0);
-    const value = steps.reduce((t, s) => t + (s.value || 0), 0);
+    // Products count only if they're left at the end: a later step that used one from stock paid
+    // its credited value in its own cost (not in the shopping list), so counting it as sold too
+    // made the headline cost look cheaper than it is.
+    const madeValue = steps.reduce((t, s) => t + (s.value || 0), 0);
+    let value = 0;
+    for (const k of Object.values(st.stock)) if (k && k.n > 1e-9) value += k.n * k.each;
+    const reused = madeValue - value;
     const crafts = steps.reduce((t, s) => t + (s.crafts || 0), 0) +
       Object.values(st.inter).reduce((t, n) => t + n, 0);
     const stale = shop.filter((x) => x.source === "ah" && ctx.point(x.id) && !ctx.point(x.id).current).length;
     return {
       ok: run.gaps === 0, gaps: steps.filter((s) => s.gap), steps, learn: learnList, shop, inter, sell,
-      spent, recipeCost, training, value, net: spent + recipeCost + training - value, crafts,
+      spent, recipeCost, training, value, reused, net: spent + recipeCost + training - value, crafts,
       scan: ctx.scan, house: ctx.house, levelBlocked: ctx.levelBlocked, side: ctx.side, stale, unknownBags: ctx.unknownBags,
       auctionator: auctionatorList(o, shop.filter((x) => x.source === "ah")),
     };
