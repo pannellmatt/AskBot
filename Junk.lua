@@ -205,12 +205,14 @@ local function sellBatch(list)
     local _, itemId, _, use = containerApi()
     if not use then return end
     local sold, money = 0, 0
-    local rest = {}
+    local rest, ids, units = {}, {}, {}
     local before = GetMoney and GetMoney()
     for _, e in ipairs(list) do
         if sold < Junk.BUYBACK and itemId(e.bag, e.slot) == e.id then
             use(e.bag, e.slot)
             sold, money = sold + 1, money + e.value
+            if not units[e.id] then ids[#ids + 1] = e.id end
+            units[e.id] = (units[e.id] or 0) + (e.count or 1)
         elseif itemId(e.bag, e.slot) == e.id then
             rest[#rest + 1] = e
         end
@@ -221,7 +223,14 @@ local function sellBatch(list)
             -- the listed price when the money hasn't shown up.
             local got = before and GetMoney and GetMoney() - before
             if got and got > 0 then money = got end
-            say("Sold " .. sold .. " junk item" .. (sold == 1 and "" or "s") .. " for " .. AskBot.Prices.Format(money) .. ".")
+            -- Named on the same line: the first 4, then "+N".
+            local names = {}
+            for i, id in ipairs(ids) do
+                if i > 4 then names[#names + 1] = GREY .. "+" .. (#ids - 4) .. "|r"; break end
+                names[#names + 1] = itemLinkText(id) .. (units[id] > 1 and (" x" .. units[id]) or "")
+            end
+            say("Sold " .. sold .. " junk item" .. (sold == 1 and "" or "s") .. " for " .. AskBot.Prices.Format(money)
+                .. ": " .. table.concat(names, ", "))
         end
         if before and C_Timer and C_Timer.After then C_Timer.After(1.5, report) else report() end
     end

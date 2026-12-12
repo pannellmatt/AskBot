@@ -1699,7 +1699,7 @@ do
     fire("MERCHANT_SHOW")
     advance(1)
     local text = table.concat(output, "\n", from)
-    for _, e in ipairs({ "Sold 12 junk items for 6s", "3 more for 1s 80c", "Better on the AH: ", "Fine Tunic",
+    for _, e in ipairs({ "Sold 12 junk items for 6s: ", "Broken Fang]|h|r x12", "3 more for 1s 80c", "Better on the AH: ", "Fine Tunic",
         "~47s 50c", "(vendor 40c)", "Kept, no AH price yet:", "Cracked Wand" }) do
         if not text:find(e, 1, true) then failures = failures + 1; print("   !! FAIL: expected " .. e) end
     end
@@ -1711,7 +1711,14 @@ do
     local sellLink
     for i = from, #output do sellLink = output[i]:match("|H(addon:askbot:%d+)|h%[sell%]") or sellLink end
     print("\n> click [sell]")
+    local clickFrom = #output + 1
     linkCallback(nil, sellLink)
+    advance(2)
+    local clickText = table.concat(output, "\n", clickFrom)
+    print(clickText)
+    for _, e in ipairs({ "Sold 3 junk items for 1s 80c: ", "Broken Fang]", "Frayed Tunic]" }) do
+        if not clickText:find(e, 1, true) then failures = failures + 1; print("   !! FAIL: expected " .. e) end
+    end
     local sold = {}
     for _, id in ipairs(soldIds) do sold[id] = (sold[id] or 0) + 1 end
     if sold[9190] ~= 13 or sold[9005] ~= 1 or sold[9016] ~= 1 or sold[9017] or sold[9018] or sold[9001] or sold[2901] or sold[9019] then
@@ -1836,7 +1843,7 @@ do
     advance(1)
     advance(2)
     if soldIds[1] ~= 9197 then failures = failures + 1; print("   !! FAIL: outgrown trained dagger kept") end
-    if not table.concat(output, "\n", moneyFrom):find("Sold 1 junk item for 25c", 1, true) then
+    if not table.concat(output, "\n", moneyFrom):find("Sold 1 junk item for 25c: [^\n]*Dull Dagger%]") then
         failures = failures + 1; print("   !! FAIL: sale message didn't use the money received")
     end
     GetMoney, C_Container.UseContainerItem = nil, use
