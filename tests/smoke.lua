@@ -572,6 +572,30 @@ local function ask(q, expect, reject)
 end
 
 ask("status", "ready")
+-- Baked recipe data behind the installed ForeverRecipes: /ab status says so (compared per dotted
+-- part: 2.12.0 is newer than 2.5.1, though a string compare says otherwise). Nothing without it.
+do
+    local baked = AskBot.RecipeData.version
+    local meta = {}
+    C_AddOns = { GetAddOnMetadata = function(addon, field) return field == "Version" and meta[addon] or nil end }
+    AskBot.RecipeData.version = "2.5.1"
+    AskBot.Crafts.version = "2.5.1"
+    meta.ForeverRecipes = "2.12.0"
+    ask("status", "(ForeverRecipes 2.5.1 data; you have 2.12.0, newer)")
+    meta.ForeverRecipes = "2.5.1"
+    ask("status", "(ForeverRecipes 2.5.1 data).", { "data; you have" })
+    meta.ForeverRecipes = "2.4.9"
+    ask("status", "(ForeverRecipes 2.5.1 data).", { "data; you have" })
+    meta.ForeverRecipes = nil
+    ask("status", "(ForeverRecipes 2.5.1 data).", { "data; you have" })
+    for _, c in ipairs({ { "2.12.0", "2.5.1", true }, { "2.5.1", "2.12.0", false }, { "2.5.1", "2.5.1", false },
+        { "2.5.1.1", "2.5.1", true }, { "2.5", "2.5.0", false }, { "3", "2.99.99", true }, { "v2.6", "2.5.1", true } }) do
+        if AskBot.NewerVersion(c[1], c[2]) ~= c[3] then
+            failures = failures + 1; print("   !! FAIL: NewerVersion(" .. c[1] .. ", " .. c[2] .. ") ~= " .. tostring(c[3]))
+        end
+    end
+    AskBot.RecipeData.version, AskBot.Crafts.version, C_AddOns = baked, baked, nil
+end
 ask("where is my nearest skinning trainer", "Helene Peltskinner", { "Horde Skinner" })
 ask("nearest fp?", "Thor")
 ask("closest inn", "Innkeeper Heather")

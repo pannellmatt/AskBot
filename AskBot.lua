@@ -261,6 +261,26 @@ local function help()
     say("/askbot options - settings.  /askbot share - let friends ask with \"!ask <question>\" in guild/party chat.")
 end
 
+--- An installed addon's version (its TOC "## Version"), or nil.
+function AskBot.AddOnVersion(addon)
+    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    local ok, v = pcall(function() return get and get(addon, "Version") end)
+    return ok and v or nil
+end
+
+--- Is version `a` newer than `b`? Compared per dotted number, so 2.12.0 beats 2.5.1
+--- (a string compare says otherwise); missing parts count as 0.
+function AskBot.NewerVersion(a, b)
+    local pa, pb = {}, {}
+    for n in tostring(a):gmatch("%d+") do pa[#pa + 1] = tonumber(n) end
+    for n in tostring(b):gmatch("%d+") do pb[#pb + 1] = tonumber(n) end
+    for i = 1, math.max(#pa, #pb) do
+        local x, y = pa[i] or 0, pb[i] or 0
+        if x ~= y then return x > y end
+    end
+    return false
+end
+
 local function status()
     local _, assumed = D.FlightMasters()
     local known = 0
@@ -280,7 +300,10 @@ local function status()
     local C = AskBot.Crafts
     local nCrafts = 0
     for _ in pairs(C.bySpell) do nCrafts = nCrafts + 1 end
-    say("Recipes: " .. (C.status == "ready" and (nCrafts .. " (ForeverRecipes " .. tostring(C.version) .. " data)")
+    -- The recipes are baked in from ForeverRecipes; say when the installed copy is newer.
+    local fr = AskBot.AddOnVersion("ForeverRecipes")
+    local behind = C.version and fr and AskBot.NewerVersion(fr, C.version) and ("; you have " .. fr .. ", newer") or ""
+    say("Recipes: " .. (C.status == "ready" and (nCrafts .. " (ForeverRecipes " .. tostring(C.version) .. " data" .. behind .. ")")
         or ("none (" .. tostring(C.why) .. ")")) .. ".")
     if D.status == "ready" then
         local parts = {}

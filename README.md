@@ -104,7 +104,7 @@ The nearest node, the zones with the most nodes, and whether your skill is high 
 - `/ab what should I sell` (also shown at login when something stands out): items you've sold before that are priced well above usual on the AH today (25%+), and crafts whose product sells for well over today's mats (25%+ after the cut): crafts any of your characters has made before, and recipes they know that turn mats into mats (bars, bolts, leather). Another character's craft says which one ("Make [Bronze Bar] on Protect"); each character's recipes are remembered from its last login. `/ab sales tips off` stops the login message.
 
 ### Professions
-AskBot knows every Forever recipe, including Forever's new ones: what it makes, its reagents, the skill it's orange, yellow, green and grey at on Forever, what trainers charge for it, the pattern, plan or formula that teaches it, and any specialisation it needs. This data comes built in, taken from **ForeverRecipes** (you don't need it installed). Open each profession window once so AskBot knows your skill and which recipes you've already learned.
+AskBot knows every Forever recipe, including Forever's new ones: what it makes, its reagents, the skill it's orange, yellow, green and grey at on Forever, what trainers charge for it, the pattern, plan or formula that teaches it, and any specialisation it needs. This data comes built in, taken from **ForeverRecipes** 2.12.0 (you don't need it installed; if you have a newer ForeverRecipes, `/ab status` says so). Open each profession window once so AskBot knows your skill and which recipes you've already learned.
 
 - `/ab recipe for Linen Bag` (or `how do I learn …`, `pattern for …`, `where do I get the plans for …`): where to get the pattern, plan, formula or recipe: vendors, drops and quests, with pins. If no recipe item teaches it, a trainer does.
 - `/ab mats for 5 Linen Bag` (or `what do I need to make …`, `shopping list for …`): each reagent with how many you have and how many to buy, vendor or AH prices *(with Auctionator)*, the total, and whether crafting beats buying the item.
@@ -232,7 +232,7 @@ AskBot answers in whichever chat tab you type in, so you can give it a tab of it
 
 AskBot stands on the shoulders of **Questie** and **QuestieDB** (data), **HereBeDragons** (map maths), **TomTom**, **AtlasLoot** and **Auctionator**. Thanks to their authors.
 
-Recipe data (`RecipeData.lua`) is baked from **ForeverRecipes** by Ismail and contributors (GPL-3.0), which draws on WoW Forever client data and the [CMaNGOS Classic DB](https://github.com/cmangos/classic-db) (GPL-3.0). `tools/frbake.lua` rebuilds it when ForeverRecipes updates.
+Recipe data (`RecipeData.lua`) is baked from **ForeverRecipes** 2.12.0 by Ismail and contributors (GPL-3.0), which draws on WoW Forever client data and the [CMaNGOS Classic DB](https://github.com/cmangos/classic-db) (GPL-3.0). `tools/frbake.lua` rebuilds it when ForeverRecipes updates, and `tools/checkdata.lua` says when it is behind.
 
 Hunter pet data (`PetData.lua`) is baked from [**TrueshotLodge**](https://github.com/chazlander/TrueshotLodge) by Chazlander (MIT): every pet ability rank and the beasts that teach it on WoW Forever, with player-verified tames. `tools/tslbake.lua` rebuilds it.
 
