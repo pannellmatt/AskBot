@@ -4,7 +4,9 @@
 
 **Ask where anything is, right from chat.** Built for **World of Warcraft: Forever**.
 
-AskBot answers the questions you'd normally alt-tab to a database site for. Type a question and get the nearest answer for *your* character, with a pin you can click for a waypoint.
+AskBot answers the questions you'd normally alt-tab to a database site for. Type a question and get the nearest answer for *your* character, with a pin you can click for a waypoint. Or click the spyglass by the minimap and pick a question.
+
+![Item tooltip: upgrade, +45% for Feral; drops from trash mobs in Razorfen Kraul](https://raw.githubusercontent.com/pannellmatt/AskBot/main/media/screenshots/tooltip-dungeon-upgrade.png)
 
 ```
 /ab where is my nearest skinning trainer
@@ -14,6 +16,8 @@ AskBot: Nearest Skinning trainer:
 
 ## What you can ask
 
+- **The Ask window:** click the minimap spyglass (or type `/ab`): a question box and clickable example questions by topic, plus your recent ones.
+- **Item tooltips:** whether gear is an upgrade for your spec, and where an item drops, who sells it or which profession makes it.
 - **Levelling:**
   - `/ab where should I level`: the zones with the most quest XP for you right now. Group quests aren't counted.
   - `/ab levelling plan to 35`: a stop-by-stop route, including dungeon quest chains.
@@ -25,21 +29,33 @@ AskBot: Nearest Skinning trainer:
   - dungeon prep: the quests to pick up before you go;
   - the cost to finish reagent quests from the AH.
 - **Items and gear:**
-  - where an item drops;
+  - where an item drops, or which profession makes it and where to learn the recipe;
   - upgrades for your slots;
   - junk selling at merchants, an option you can switch on: greys, outgrown food, and (if you want) gear you've outgrown, while keeping anything worth more on the AH.
 - **Professions:**
   - the cheapest route to level a profession (vendor or AH mats);
   - where to mine, herb and fish;
+  - where to skin: the best zones, or `/ab skinning here` for every beast in your range nearby, highest level first, each with a pin;
   - what's profitable to craft.
 - **Auction house** *(with Auctionator / AHDB)*:
   - prices with their usual levels;
   - your sales history across all characters (`/ab sales`);
   - **what's worth selling or making today** (`/ab what should I sell`, or at login if you switch it on).
 - **Hunter pets:** `/ab pet upgrades`, with which beast to tame for each ability rank.
+- **Hints** *(switch on with `/ab hints on`)*: the best zone when you level up, grey quests to drop, and when your skinning range goes up.
 - **Let friends ask too:** `!ask where's the nearest flight master` in the chats you allow (`/ab share`), and AskBot answers from where *they* are.
 
 `/ab help` gives example questions.
+
+## Screenshots
+
+![The Ask window](https://raw.githubusercontent.com/pannellmatt/AskBot/main/media/screenshots/ask-window.png)
+
+![Gear tooltip with AskBot's lines](https://raw.githubusercontent.com/pannellmatt/AskBot/main/media/screenshots/tooltip-lines.png)
+
+![Skinning here: Darkshore's beasts in range, highest first](https://raw.githubusercontent.com/pannellmatt/AskBot/main/media/screenshots/skinning-here.png)
+
+![Worth selling today](https://raw.githubusercontent.com/pannellmatt/AskBot/main/media/screenshots/sales-tips.png)
 
 ## Requirements
 

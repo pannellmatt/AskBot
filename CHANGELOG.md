@@ -1,3 +1,22 @@
+# AskBot 1.10.0
+
+AskBot is easier to find your way round: a window to ask from, and answers on item tooltips. The new hints start off; the tooltip lines can be switched off in `/ab options`.
+
+**New**
+- **The Ask window:** click the spyglass by the minimap (or type `/ab` on its own, or use the addons button where your client has one). Type a question, or pick one of the example questions by topic; your recent questions are there too. Examples with a part to fill in ("who gives [quest]") go in the box with that part selected, so you can type or shift-click a link over it. Right-click the spyglass for options, drag it round the minimap, or hide it with `/ab minimap off`.
+- **Item tooltips:** gear says whether it's an upgrade for your spec (*upgrade, +12% for Arms*, *not an upgrade (-5%)*), scored with its random suffix. Items from only a few places say where: *Drops from Charlga Razorflank (Razorfen Kraul) 15%*, *Drops from trash mobs in Razorfen Kraul*, *Sold by Thread Seller (Stormwind City)*, *Made with Leatherworking 90*.
+- **Crafted items:** asking about an item a profession makes (a link, or "where can I get X") says which profession, at what skill and how far you are, where to learn the recipe, and links the mats, instead of "Questie doesn't know where to get it".
+- **Skinning here:** `/ab skinning here` (or `skinning in Darkshore`) lists every beast in your skill-up range in that zone, highest level first, each with a pin on its thickest spot and how many are around it. `/ab where can I level skinning near me` lists zones quickest to reach first.
+- **Hints** (`/ab hints on`, or one by one in `/ab options`): the best zone to quest in when you level up, grey quests in your log when you enter a zone, and when your Skinning reaches a higher beast level. One line each, with links.
+
+**Fixed**
+- Skinning pins go to a spot thick with beasts in your range, not to the nearest stray one among lower mobs; beasts that only reach your range at their top level count for less and are listed last.
+- Skinning no longer sends you to crabs (crawlers can't be skinned), or to "Cat 7-30", a placeholder in Questie's data.
+
+---
+
+[![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell) Enjoying AskBot? You can [support it on Ko-fi](https://ko-fi.com/mpannell).
+
 # AskBot 1.9.0
 
 Your settings don't change: if junk selling or the login sales tips are on for you now, they stay on.

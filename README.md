@@ -14,6 +14,14 @@ AskBot: Nearest Skinning trainer:
 
 Built for **World of Warcraft: Forever**.
 
+**Or don't type at all:** click the spyglass by the minimap (or type `/ab` on its own) for the Ask window. It has a question box (shift-click an item or quest into it) and clickable example questions by topic. Answers still appear in chat.
+
+![The Ask window: a question box, topics, and your recent questions](media/screenshots/ask-window.png)
+
+**And on every item tooltip:** whether it's an upgrade for your spec, and where it drops or who sells it.
+
+![An item tooltip with AskBot's lines: upgrade, +45% for Feral; drops from trash mobs in Razorfen Kraul](media/screenshots/tooltip-dungeon-upgrade.png)
+
 ---
 
 ## What you can ask
@@ -78,6 +86,16 @@ Vendors that sell it, mobs and objects that drop it, quests that reward it, and 
 - `/ab where can I get [shift-clicked item]`
 - `/ab [shift-clicked item]` on its own does the same, and for gear also says whether it's an upgrade.
 - `/ab target`: asks about whatever you have targeted.
+- **Crafted items** say which profession makes them, at what skill (and how far you are), where to learn the recipe, and link the mats: *Fine Leather Boots is made with Leatherworking 90 (you have 35, 55 to go), from [Pattern: Fine Leather Boots]. [mats]*
+
+### Item tooltips
+Mouse over any item for up to two AskBot lines (switch them off in `/ab options`):
+- **Gear:** *upgrade, +12% for Arms*, *not an upgrade (-5%)* or *your class can't use Plate*, scored for your spec against what you're wearing, random suffixes ("of the Bear") included, with *(at 25)* when you can't wear it yet.
+- **Where it comes from**, when only a few places have it: *Drops from Foreman Grills (Westfall)*, *Drops from Charlga Razorflank (Razorfen Kraul) 15%*, *Drops from trash mobs in Razorfen Kraul*, *Sold by Thread Seller (Stormwind City)*, or *Made with Leatherworking 90*. Common items (Linen Cloth drops from hundreds of mobs) get no line.
+
+AskBot doesn't add a price line: Auctionator already does.
+
+![Gear tooltip with AskBot's lines](media/screenshots/tooltip-lines.png)
 
 ### Gear upgrades
 AskBot compares what you're wearing with gear you can get soon: rewards from quests in your log or that you can take within two levels, dungeon drops near your level *(with AtlasLoot)*, and gear on the auction house *(with Auctionator)*. It shows the best upgrade for each slot and where to get it.
@@ -103,6 +121,8 @@ The nearest node, the zones with the most nodes, and whether your skill is high 
 - `/ab sales` (or `my sales`): your auction house results for the last 7 days across all your characters: units sold, income after the cut, expiries, what you posted and bought, and your top items. AskBot records what you post, and sales, expiries and purchases as you take their mail. The full history is on the planner's My sales page (`planner/sales.html`). That page isn't in the CurseForge, WowUp or GitHub release zip: it needs a copy of the repository from GitHub, Windows, LuaJIT, and ForeverRecipes plus AHDB installed (see `planner/README.md`).
 - `/ab what should I sell` (also at login when something stands out, if you tick "Sales tips at login" in `/ab options` or type `/ab sales tips on`): items you've sold before that are priced well above usual on the AH today (25%+), and crafts whose product sells for well over today's mats (25%+ after the cut): crafts any of your characters has made before, and recipes they know that turn mats into mats (bars, bolts, leather). Another character's craft says which one ("Make [Bronze Bar] on Protect"); each character's recipes are remembered from its last login. `/ab sales tips off` stops the login message. Recording can be switched off in `/ab options` ("Record auction history").
 
+![Worth selling today: items priced well above usual, and a craft with a margin](media/screenshots/sales-tips.png)
+
 ### Professions
 AskBot knows the recipes ForeverRecipes lists for Forever (camping recipes aside), including Forever's new ones: what it makes, its reagents, the skill it's orange, yellow, green and grey at on Forever, what trainers charge for it, the pattern, plan or formula that teaches it, and any specialisation it needs. This data comes built in, taken from **ForeverRecipes** 2.12.0 (you don't need it installed; if you have a newer ForeverRecipes, `/ab status` says so). About 45 recipes have no known trainer or recipe item; AskBot only suggests those once you know them. Open each profession window once so AskBot knows your skill and which recipes you've already learned.
 
@@ -110,7 +130,9 @@ AskBot knows the recipes ForeverRecipes lists for Forever (camping recipes aside
 - `/ab mats for 5 Linen Bag` (or `what do I need to make …`, `shopping list for …`): each reagent with how many you have and how many to buy, vendor or AH prices *(with Auctionator)*, the total, and whether crafting beats buying the item.
 - `/ab how do I level tailoring` (or `plan [Tailoring]`, `tailoring skill ups`, `cheapest leveling [Tailoring]`, `what should I craft`): the orange and yellow recipes at your skill, cheapest per skill point first (mats at full price, even ones in your bags; yellow recipes by their chance of a skill-up, shown as a %; trainer recipes you haven't learned, with the training cost; patterns to find last), then a plan to your skill cap (recipes by skill range, what to buy, and which mats you hold are worth selling instead, after the AH's 5% cut), when the trainer has new recipes, and a nudge at your skill cap. Mining and herbalism suggest the best nodes for your skill.
 - `/ab [Tailoring] for profit` (or `most profitable tailoring`, `tailoring profit`): the crafts you know, or a trainer teaches at your skill, whose output sells for more than its mats cost to buy: AH price less the 5% cut (or a vendor's price if higher), with the profit each, whether it's still a skill-up, and a [list] of mats. Needs Auctionator prices. `/ab cost to craft [Linen Bag]` (or `how much to craft X`, `X crafting cost`) is the mats list with prices; add `from scratch` (or `ignoring bags`, `buying everything`) to price every mat as bought, ignoring what you hold. `/ab when can I learn [Iron Shield Spike]` (or `what skill for X`) says the skill a recipe needs, how far you are, what the trainer charges, and where to learn it. `/ab level [Tailoring] with profit` (or `... profitably`, `... AH`, `... and sell on the AH`) is the skill-up list and plan with each craft's sale price taken off its cost, so crafts that sell well rank first and the plan says what selling everything you make brings back. `/ab level blacksmithing vendor` (or `... and vendor everything`, `... vendoring`) is the safe version when the AH is swinging: only what vendors pay for what you make counts (that never changes), AH mats are priced at their usual price from AHDB rather than today's listing, and the plan shows the cost, what vendors pay back and the net. Mats whose AH price is swinging are marked "price unstable" in the Buy list. Shift-clicking a recipe from your profession window (`/ab [Blacksmithing: Bronze Shortsword]`) gives its mats, cost and profit; add `x3`, `from scratch`, or ask `where do I learn [recipe]`.
-- **Skinning:** the highest level you can skin, and the zones with the most beasts in your skill-up range, with pins. Beasts are recognised by name and corrected by what the game tells AskBot about mobs you target or mouse over.
+- **Skinning:** the highest level you can skin, and the zones with the most beasts in your skill-up range, each pinned on a spot where they're thick on the ground (*~11 around*). `/ab where can I level skinning near me` (or `nearby`, `closest`) lists those zones quickest to reach first. `/ab skinning here` (or `skinning in Darkshore`) lists every beast in your range in that zone, highest level first, each with its own pin; beasts only reaching your range at their top level are greyed. Beasts are recognised by name and corrected by what the game tells AskBot about mobs you target or mouse over; crabs (which can't be skinned) are left out.
+
+![Skinning here: Darkshore's beasts in range, highest first, each with a pin](media/screenshots/skinning-here.png)
 
 ### Dungeon loot and drop rates *(with AtlasLoot)*
 What a boss drops, with drop rates, plus a pin on the dungeon entrance.
@@ -136,6 +158,12 @@ With **AHDB** (Auction House DataBase, the `AuctionDB` addon folder) installed t
 - `/ab where is Buddy`: one group member. For a guild member outside your group, the zone they're in (the game only gives addons exact positions for group members).
 - Friends can ask too: `!ask where is my party member` answers from where *they* are.
 - `/ab who has Red Linen Goods` (or `who needs …`): your progress and each group member's on a quest. Quest answers also add a "Group:" line when someone in your group has the quest. This uses Questie's party sync, so it needs Questie installed and only covers members who run it.
+
+### Hints *(off until you switch them on)*
+`/ab hints on` (or tick them one by one in `/ab options`) for one chat line, with links, when something changes:
+- **Level up:** *Level 24: best zone now Redridge Mountains. [where should I level] [what should I do]*
+- **Grey quests:** on entering a zone, when quests in your log have gone grey: *3 quests in your log are grey (little XP): [which quests should I abandon]*. Said again only when more go grey.
+- **Skinning:** when you can skin a higher level: *Skinning 105: you can skin level 21 beasts now. [skinning here] [how do I level skinning]*
 
 You don't have to type names exactly. Lower case, missing apostrophes and partial names all work. When AskBot isn't sure what you meant, it offers clickable "Did you mean" suggestions.
 
@@ -178,9 +206,11 @@ Thor <Gryphon Master> - Westfall 56.6, 52.6 (71 yds, <1 min)
 
 ## Settings
 
-`/ab options` opens AskBot's page in the game's Settings, under AddOns:
+`/ab options` opens AskBot's page in the game's Settings, under AddOns (right-click the minimap spyglass also opens it):
 - whether to pin the best answer automatically, and how many results to list (1-5)
+- the minimap button, and AskBot's lines on item tooltips (both on)
 - rare alerts when you enter a zone, and sales tips at login (off at first)
+- hints on level up, for grey quests and for your skinning range (each off at first)
 - selling junk at merchants (off at first) and what counts: greys, low food and drink, gear you can't use or have outgrown (off at first), and whether gear for your other specs is kept
 - recording your auction history (on)
 - which chats friends can `!ask` in
@@ -206,6 +236,7 @@ Without the Settings panel, `/ab options` lists them all in chat.
 | Command | Does |
 |---|---|
 | `/askbot <question>` (also `/ab`, `/ask`) | Ask a question |
+| `/ab` | Open the Ask window (also the minimap spyglass) |
 | `/ab help` | Topics to click, each with example questions (`/ab help gear` types one) |
 | `/ab version` | AskBot's version |
 | `/ab clear` | Remove the waypoint and any "show all" map icons |
@@ -217,6 +248,8 @@ Without the Settings panel, `/ab options` lists them all in chat.
 | `/ab refresh prices` | Re-check the prices you've asked about (needs Auctionator) |
 | `/ab forget prices` | Clear that price list |
 | `/ab options` | Settings |
+| `/ab minimap on` / `off` | Show or hide the minimap button |
+| `/ab hints` | How the hints stand; `/ab hints on` / `off` switches all three |
 | `/ab share` | Who can ask with `!ask` (`/ab share guild on`, `party`, `whisper`; `on`/`off`) |
 
 AskBot answers in whichever chat tab you type in, so you can give it a tab of its own.
