@@ -2,7 +2,7 @@
 ## Title: AskBot
 ## Notes: Ask instead of alt-tabbing: where things are, what to do next, what to sell. Type /ab or click the spyglass.
 ## Author: pannellmatt
-## Version: 1.10.0
+## Version: 1.10.1
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_03
 ## AddonCompartmentFunc: AskBot_OnAddonCompartmentClick
 ## X-License: GPL-3.0-or-later

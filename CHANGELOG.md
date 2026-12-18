@@ -1,3 +1,14 @@
+# AskBot 1.10.1
+
+**Changed**
+- Junk selling keeps outgrown gear with fire, frost, nature, shadow, arcane or holy resistance on it (a set you keep for a fight), and the merchant line lists it as kept. Gear your class can't wear still sells.
+
+Recipe data: ForeverRecipes 2.12.0 (unchanged).
+
+---
+
+[![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell) Enjoying AskBot? You can [support it on Ko-fi](https://ko-fi.com/mpannell).
+
 # AskBot 1.10.0
 
 AskBot is easier to find your way round: a window to ask from, and answers on item tooltips. The new hints start off; the tooltip lines can be switched off in `/ab options`.
