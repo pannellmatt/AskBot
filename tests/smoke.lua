@@ -1477,15 +1477,16 @@ do
     -- A beast only reaching the range at its top level (8-12 for 12-16), right beside you, isn't
     -- pinned: the pin is the dense group of in-range Coyotes, and the Runt Boar is named last.
     npcs[90001] = { "Runt Boar", nil, 0, nil, { [W] = { { 51, 51 } } }, 8, 12 }
-    AskBotDB.creatureTypes = { [90001] = 1 }
+    npcs[90002] = { "Cat", nil, 0, nil, { [W] = { { 52, 52 } } }, 7, 30 } -- a placeholder row: left out
+    AskBotDB.creatureTypes = { [90001] = 1, [90002] = 1 }
     ask("how do i level skinning", "|cffffd100Westfall|r: Coyote, Runt Boar - 295 yds")
     -- "here": the zone you're in, beast by beast, highest first; ones only reaching the range last, greyed.
     ask("where can i level skinning here", { "Skinning 60 in |cffffd100Westfall|r: beasts of level 12-16, highest first:",
-        "Coyote 14-15", ", 3 here|r - 295 yds", "Runt Boar 8-12", ", 1 here|r - 14 yds" }, { "Black Bear", "Elder Wolf" })
+        "Coyote 14-15", ", 3 here|r - 295 yds", "Runt Boar 8-12", ", 1 here|r - 14 yds" }, { "Black Bear", "Elder Wolf", "Cat" })
     ask("skinning here", "Skinning 60 in |cffffd100Westfall|r")
     ask("skinning in redridge", { "Skinning 60 in |cffffd100Redridge Mountains|r", "Black Bear 15-16" }, { "Coyote" })
     ask("skinning in durotar", "no beasts of level 12-16 in |cffffd100Durotar|r that I know of. Try ")
-    npcs[90001], AskBotDB.creatureTypes = nil, nil
+    npcs[90001], npcs[90002], AskBotDB.creatureTypes = nil, nil, nil
     GetProfessions, GetProfessionInfo = nil, nil
     GetSkillLineInfo, GetNumSkillLines = getInfo, getNum
 end

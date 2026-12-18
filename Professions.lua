@@ -826,7 +826,9 @@ local function answerSkillUp(prof, withProfit, nearMe, here)
         -- single spawn (a straggler at the zone edge among lower mobs).
         for _, id in ipairs(ids) do
             local minL, maxL = NpcDB.minLevel(id) or 0, NpcDB.maxLevel(id) or NpcDB.minLevel(id) or 0
-            if maxL >= lo and minL <= top then
+            -- Rows spanning more than 4 levels are placeholders whose level isn't known (Forever's
+            -- "Cat" 7-30, "Marsh Owl" 34-60; every real beast spans 0-2): left out.
+            if maxL >= lo and minL <= top and maxL - minL <= 4 then
                 local place = D.NpcPlace(id)
                 local core = (minL + maxL) / 2 >= lo
                 for _, s in ipairs(place and place.spawns or {}) do
@@ -853,7 +855,9 @@ local function answerSkillUp(prof, withProfit, nearMe, here)
         for _, z in pairs(zones) do
             table.sort(z.nameList, function(a, b)
                 if a.core ~= b.core then return a.core end
-                if a.maxL ~= b.maxL then return a.maxL > b.maxL end
+                -- Highest you can skin first: a 19-20 beast counts as 19 when you skin up to 19.
+                local ta, tb = math.min(a.maxL, top), math.min(b.maxL, top)
+                if ta ~= tb then return ta > tb end
                 return a.name < b.name
             end)
             list[#list + 1] = z
