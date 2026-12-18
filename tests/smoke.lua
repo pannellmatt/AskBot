@@ -2837,5 +2837,34 @@ do -- The Ask window (AskPanel.lua): examples come from the help topics; ones to
     AskBot.ToggleAskPanel = toggle
 end
 
+do -- Item tooltip lines (Tooltip.lua).
+    local function check(label, ok, got) if not ok then failures = failures + 1; print("   !! FAIL: tooltip: " .. label .. " got " .. tostring(got)) end end
+    local T = AskBot.Tooltip
+    T.Reset()
+    local girdle = T.SourceLine(9020)
+    check("rare drop named", girdle and girdle:find("Drops from", 1, true) and girdle:find("Westfall", 1, true), girdle)
+    local thread = T.SourceLine(2320)
+    check("vendor named", thread and thread:find("Sold by", 1, true), thread)
+    check("many droppers: no line", T.SourceLine(2589) == nil, T.SourceLine(2589))
+    check("Horde vendor not shown to Alliance", T.SourceLine(999) == nil, T.SourceLine(999))
+    local legs = T.UpgradeLine(link(9001))
+    check("upgrade line", legs and legs:find("AskBot:", 1, true) and legs:find("upgrade", 1, true), legs)
+    check("non-gear: no upgrade line", T.UpgradeLine("|cffffffff|Hitem:2589::|h[Linen Cloth]|h|r") == nil)
+    -- A tooltip gets both lines; with the option off, none.
+    GameTooltip = { lines = {} }
+    function GameTooltip:GetItem() return "Grills' Girdle", self.link end
+    function GameTooltip:AddLine(t) self.lines[#self.lines + 1] = t end
+    function GameTooltip:Show() end
+    GameTooltip.link = link(9020)
+    T.OnItem(GameTooltip)
+    check("tooltip got lines", #GameTooltip.lines >= 1, #GameTooltip.lines)
+    AskBot.SetOption("tooltipLines", false)
+    GameTooltip.lines = {}
+    T.OnItem(GameTooltip)
+    check("option off: no lines", #GameTooltip.lines == 0, #GameTooltip.lines)
+    AskBot.SetOption("tooltipLines", true)
+    GameTooltip = nil
+end
+
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))
 os.exit(failures == 0 and 0 or 1)

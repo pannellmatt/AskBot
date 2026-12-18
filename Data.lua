@@ -195,6 +195,22 @@ local function dungeonFor(areaId)
     return dungeonByArea[areaId]
 end
 
+--- Where a QuestieDB spawn table ({ [areaId] = coords }) mostly is: a dungeon's name, else the
+--- zone's; nil if neither is known. The area with the most spawns wins.
+function D.SpawnArea(spawnList)
+    if type(spawnList) ~= "table" then return nil end
+    local best, most
+    for areaId, coords in pairs(spawnList) do
+        local n = type(coords) == "table" and #coords or 0
+        if not most or n > most or (n == most and areaId < best) then best, most = areaId, n end
+    end
+    if not best then return nil end
+    local d = dungeonFor(best)
+    if d then return d.name end
+    local m = uiMapFor(best)
+    return m and D.ZoneName(m) or nil
+end
+
 --- QuestieDB's dungeons as a name list for D.FindByName: { key, entry, name }.
 function D.DungeonNames()
     loadDungeons()

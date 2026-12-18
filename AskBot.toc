@@ -37,3 +37,4 @@ Questions.lua
 AskBot.lua
 Sharing.lua
 AskPanel.lua
+Tooltip.lua

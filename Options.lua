@@ -18,6 +18,7 @@ local DEFAULTS = {
     junkOffSpec = true,   -- ...but keep gear that's an upgrade for any of your class's specs
     salesLog = true,      -- record your auction house history (Sales.lua)
     minimapButton = true, -- the spyglass button by the minimap that opens the Ask window (AskPanel.lua)
+    tooltipLines = true,  -- item tooltips: upgrade or not, and where it comes from (Tooltip.lua)
 }
 AskBot.DEFAULTS = DEFAULTS
 
@@ -74,6 +75,9 @@ local function registerPanel()
             setting:SetValueChangedCallback(function() if AskBot.UpdateMinimapButton then AskBot.UpdateMinimapButton() end end)
         end)
     end
+
+    checkbox("tooltipLines", "Item tooltip lines",
+        "Add to item tooltips whether it's an upgrade for you, and where it drops or who sells it when there are only a few places.")
 
     header("Alerts")
     checkbox("rareAlerts", "Rare alerts",
