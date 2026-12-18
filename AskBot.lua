@@ -48,8 +48,8 @@ local function startIndexing()
         if AskBotDB and not AskBotDB.welcomed then
             AskBotDB.welcomed = true
             C_Timer.After(4, function()
-                say("AskBot is ready: ask with " .. GOLD .. "/ab <question>|r, examples in " .. GOLD .. "/ab help|r, settings in "
-                    .. GOLD .. "/ab options|r. " .. GREY .. "Junk selling at merchants is available but off.|r")
+                say("AskBot is ready: click the spyglass by the minimap (or type " .. GOLD .. "/ab|r) to ask, or "
+                    .. GOLD .. "/ab <question>|r anywhere. Settings in " .. GOLD .. "/ab options|r. " .. GREY .. "Junk selling at merchants is available but off.|r")
             end)
         end
         if Out.pendingQuestion then
@@ -271,6 +271,7 @@ local HELP_TOPICS = {
 -- Examples that change something: shown, never run by a click.
 local HELP_NO_CLICK = { clear = true, ["forget flights"] = true, ["forget prices"] = true, ["refresh prices"] = true,
     ["sales tips on"] = true }
+AskBot.HELP_TOPICS, AskBot.HELP_NO_CLICK = HELP_TOPICS, HELP_NO_CLICK -- the Ask window (AskPanel.lua) lists them too
 
 local function helpTopic(topic)
     local parts = {}
@@ -453,7 +454,9 @@ local function onSlash(msg, editBox)
     local cmd = msg:lower()
     -- Questions about AskBot itself, handled here so "!ask" is unaffected.
     local meta = cmd:gsub("[%?%.!%s]+$", "")
-    if cmd == "" or meta == "help" or meta == "help me" or meta == "commands" or meta == "what can you do"
+    if cmd == "" and AskBot.ToggleAskPanel and AskBot.ToggleAskPanel() then
+        return
+    elseif cmd == "" or meta == "help" or meta == "help me" or meta == "commands" or meta == "what can you do"
         or meta == "what can i ask" then
         help()
     elseif meta:match("^help .+") then
@@ -482,6 +485,11 @@ local function onSlash(msg, editBox)
             say("Sell junk at merchants " .. onOff("autoVendor") .. ": greys " .. onOff("junkGrey") .. ", low food " .. onOff("junkFood")
                 .. ", gear " .. onOff("junkGear") .. ", keep gear for other specs " .. onOff("junkOffSpec") .. ". Sharing: /ab share")
         end
+    elseif cmd == "minimap" or cmd == "minimap on" or cmd == "minimap off" or cmd == "button on" or cmd == "button off" then
+        local on = cmd:match("on$") and true or cmd:match("off$") and false or not AskBot.Option("minimapButton")
+        AskBot.SetOption("minimapButton", on)
+        if AskBot.UpdateMinimapButton then AskBot.UpdateMinimapButton() end
+        say("Minimap button " .. (on and "on." or "off. Open the Ask window with /ab."))
     elseif cmd:match("^share") then
         shareCommand(cmd)
     elseif cmd == "debug share" then

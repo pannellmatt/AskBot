@@ -17,6 +17,7 @@ local DEFAULTS = {
     junkGear = false,     -- ...gear you can't use or have outgrown (on for those who had auto-sell before)
     junkOffSpec = true,   -- ...but keep gear that's an upgrade for any of your class's specs
     salesLog = true,      -- record your auction house history (Sales.lua)
+    minimapButton = true, -- the spyglass button by the minimap that opens the Ask window (AskPanel.lua)
 }
 AskBot.DEFAULTS = DEFAULTS
 
@@ -63,6 +64,16 @@ local function registerPanel()
     end
     Settings.CreateSlider(category, results, sliderOptions,
         "How many places to list for questions like 'nearest skinning trainer'.")
+
+    do
+        local setting = Settings.RegisterAddOnSetting(category, "ASKBOT_minimapButton", "minimapButton", AskBotDB,
+            Settings.VarType.Boolean, "Minimap button", DEFAULTS.minimapButton)
+        Settings.CreateCheckbox(category, setting, "Show the spyglass button by the minimap that opens the Ask window. "
+            .. "Without it, /ab opens the window.")
+        pcall(function()
+            setting:SetValueChangedCallback(function() if AskBot.UpdateMinimapButton then AskBot.UpdateMinimapButton() end end)
+        end)
+    end
 
     header("Alerts")
     checkbox("rareAlerts", "Rare alerts",

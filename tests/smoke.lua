@@ -2810,5 +2810,32 @@ do
     GetMoneyString, time = nil, nil
 end
 
+do -- The Ask window (AskPanel.lua): examples come from the help topics; ones to fill in go in the box.
+    local function check(label, ok) if not ok then failures = failures + 1; print("   !! FAIL: ask window: " .. label) end end
+    check("help topics exported", AskBot.HELP_TOPICS and AskBot.HELP_TOPICS[1][1] == "levelling")
+    check("plain example runs", not AskBot.AskPanelNeedsInput("nearest flight master"))
+    check("[quest] goes in the box", AskBot.AskPanelNeedsInput("who gives [quest]"))
+    check("<name> goes in the box", AskBot.AskPanelNeedsInput("where is <name>"))
+    check("setting changes go in the box", AskBot.AskPanelNeedsInput("forget prices"))
+    check("minimap button on by default", AskBot.Option("minimapButton") == true)
+    output = {}
+    SlashCmdList.ASKBOT("minimap off")
+    check("minimap off", AskBot.Option("minimapButton") == false and table.concat(output, "\n"):find("Minimap button off", 1, true))
+    SlashCmdList.ASKBOT("minimap on")
+    check("minimap on", AskBot.Option("minimapButton") == true)
+    -- A client that can't build the window: bare /ab still gives the chat help.
+    local toggle = AskBot.ToggleAskPanel
+    AskBot.ToggleAskPanel = function() return false end
+    output = {}
+    SlashCmdList.ASKBOT("")
+    check("bare /ab falls back to help", table.concat(output, "\n"):find("Topics:", 1, true))
+    local opened = false
+    AskBot.ToggleAskPanel = function() opened = true; return true end
+    output = {}
+    SlashCmdList.ASKBOT("")
+    check("bare /ab opens the window", opened and #output == 0)
+    AskBot.ToggleAskPanel = toggle
+end
+
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))
 os.exit(failures == 0 and 0 or 1)
