@@ -163,6 +163,17 @@ local function uiMapFor(areaId)
     return m or nil
 end
 
+--- The zone map you're in; sub-zone maps (towns, caves) roll up to their zone.
+function D.CurrentZoneMap()
+    local mapId = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local info = mapId and C_Map.GetMapInfo(mapId)
+    while info and info.mapType and info.mapType > 3 and info.parentMapID and info.parentMapID > 0 do
+        mapId = info.parentMapID
+        info = C_Map.GetMapInfo(mapId)
+    end
+    return mapId
+end
+
 function D.ZoneName(uiMapId)
     local info = C_Map.GetMapInfo(uiMapId)
     return info and info.name or ("map " .. uiMapId)

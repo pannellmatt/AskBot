@@ -795,7 +795,9 @@ local function matsLabel(e)
         .. (e.unknown and e.cost > 0 and "+" or "") .. (e.inBags and " |cff40ff40(in bags)|r" or "")
 end
 
-local function answerSkillUp(prof, withProfit, nearMe)
+--- nearMe: skinning zones quickest first. here: true (the zone you're in) or a zone name: that
+--- zone's beasts one by one.
+local function answerSkillUp(prof, withProfit, nearMe, here)
     if prof == "Mining" or prof == "Herbalism" then return answerGatherBest(prof) end
     local rank = professionSkill(prof)
     if prof == "Skinning" then
@@ -839,7 +841,7 @@ local function answerSkillUp(prof, withProfit, nearMe)
                         if core then z.core[#z.core + 1] = z.spawns[#z.spawns] end
                         local n = z.names[place.name]
                         if not n then
-                            n = { name = place.name, maxL = maxL, core = core }
+                            n = { name = place.name, minL = minL, maxL = maxL, core = core }
                             z.names[place.name] = n
                             z.nameList[#z.nameList + 1] = n
                         end
@@ -854,34 +856,82 @@ local function answerSkillUp(prof, withProfit, nearMe)
                 if a.maxL ~= b.maxL then return a.maxL > b.maxL end
                 return a.name < b.name
             end)
-            for i, n in ipairs(z.nameList) do z.nameList[i] = n.name end
             list[#list + 1] = z
         end
         table.sort(list, function(a, b) return a.count > b.count end)
-        -- The zone's pin: among core spawns (all, if none), those with at least half the best
-        -- density (others within 6% of the map), the quickest to reach.
-        local function zoneBest(z)
-            local pool = #z.core > 0 and z.core or z.spawns
+        -- A spot to skin: among `pool`'s spawns, the ones with the most of the zone's in-range beasts
+        -- (core ones; all, if none) within 120 yards, at least three quarters of the best such
+        -- count; the quickest of those to reach. The result carries `around` (that count).
+        local RADIUS2 = 120 * 120
+        local function spot(z, pool)
+            local others = #z.core > 0 and z.core or z.spawns
             local dens, most = {}, 0
             for i, a in ipairs(pool) do
                 local n = 0
-                for _, b in ipairs(pool) do
-                    local dx, dy = a.s.x - b.s.x, a.s.y - b.s.y
-                    if dx * dx + dy * dy <= 36 then n = n + 1 end
+                for _, b in ipairs(others) do
+                    if a.s.inst == b.s.inst then
+                        local dx, dy = a.s.wx - b.s.wx, a.s.wy - b.s.wy
+                        if dx * dx + dy * dy <= RADIUS2 then n = n + 1 end
+                    end
                 end
                 dens[i] = n
                 if n > most then most = n end
             end
             local byName, places = {}, {}
             for i, e in ipairs(pool) do
-                if dens[i] * 2 >= most then
+                if dens[i] * 4 >= most * 3 then
                     local p = byName[e.name]
-                    if not p then p = { kind = "beasts", name = e.name, spawns = {} }; byName[e.name] = p; places[#places + 1] = p end
+                    if not p then p = { kind = "beasts", name = e.name, spawns = {}, around = {} }; byName[e.name] = p; places[#places + 1] = p end
                     p.spawns[#p.spawns + 1] = e.s
+                    p.around[e.s] = dens[i]
                 end
             end
-            return D.Rank(places)[1]
+            local r = D.Rank(places)[1]
+            if r then r.around = r.place.around[r.spawn] end
+            return r
         end
+        local function zoneBest(z) return spot(z, #z.core > 0 and z.core or z.spawns) end
+        local function aroundText(r)
+            return (r and r.around and r.around > 1) and (GREY .. " ~" .. r.around .. " around|r") or ""
+        end
+
+        -- "here" / "in <zone>": every beast of that zone in your range, highest level first, each
+        -- with its own best spot.
+        if here then
+            local z, zoneName
+            if here == true then
+                local m = D.CurrentZoneMap and D.CurrentZoneMap()
+                z, zoneName = m and zones[m], m and D.ZoneName(m)
+            else
+                local key = D.NameKey(here)
+                for _, cand in ipairs(list) do
+                    local n = D.ZoneName(cand.mapId)
+                    if D.NameKey(n) == key or (not z and D.NameKey(n):find(key, 1, true)) then z, zoneName = cand, n end
+                end
+                zoneName = zoneName or here:gsub("(%a)([%w']*)", function(a, b) return a:upper() .. b end)
+            end
+            if not z then
+                say("Skinning " .. rank .. ": no beasts of level " .. lo .. "-" .. top .. " in " .. GOLD .. tostring(zoneName or "this zone")
+                    .. "|r that I know of." .. (list[1] and (" Try " .. GOLD .. D.ZoneName(list[1].mapId) .. "|r.") or ""))
+                return
+            end
+            say("Skinning " .. rank .. " in " .. GOLD .. zoneName .. "|r: beasts of level " .. lo .. "-" .. top .. ", highest first:")
+            local firstBest
+            for i = 1, math.min(6, #z.nameList) do
+                local n = z.nameList[i]
+                local pool = {}
+                for _, e in ipairs(z.spawns) do if e.name == n.name then pool[#pool + 1] = e end end
+                local best = spot(z, pool)
+                firstBest = firstBest or best
+                local lv = n.minL == n.maxL and tostring(n.maxL) or (n.minL .. "-" .. n.maxL)
+                say("  " .. (n.core and "" or GREY) .. n.name .. " " .. lv .. (n.core and "" or "|r") .. GREY .. ", " .. #pool .. " here|r"
+                    .. (best and (" - " .. shortHow(best) .. aroundText(best) .. " " .. pinLink(best.place, best.spawn, "skinning")) or ""))
+            end
+            if #z.nameList > 6 then say(GREY .. "  +" .. (#z.nameList - 6) .. " more|r") end
+            if firstBest then autoPin(firstBest.place, firstBest.spawn, "skinning") end
+            return
+        end
+
         -- "near me": among zones with a fair share of beasts (a quarter of the best zone's, and 3+),
         -- the quickest to reach first.
         if nearMe and #list > 0 then
@@ -906,11 +956,14 @@ local function answerSkillUp(prof, withProfit, nearMe)
             local z = list[i]
             local best = z.best or zoneBest(z)
             firstBest = firstBest or best
-            say("  " .. i .. ". " .. GOLD .. D.ZoneName(z.mapId) .. "|r: " .. table.concat(z.nameList, ", ", 1, math.min(3, #z.nameList))
+            local names = {}
+            for j = 1, math.min(3, #z.nameList) do names[j] = z.nameList[j].name end
+            say("  " .. i .. ". " .. GOLD .. D.ZoneName(z.mapId) .. "|r: " .. table.concat(names, ", ")
                 .. (#z.nameList > 3 and GREY .. " +" .. (#z.nameList - 3) .. "|r" or "")
-                .. (best and (" - " .. shortHow(best) .. " " .. pinLink(best.place, best.spawn, "skinning")) or ""))
+                .. (best and (" - " .. shortHow(best) .. aroundText(best) .. " " .. pinLink(best.place, best.spawn, "skinning")) or ""))
         end
         if firstBest then autoPin(firstBest.place, firstBest.spawn, "skinning") end
+        if #list > 0 then say(GREY .. "  More choice where you are: /ab skinning here|r") end
         return
     end
     if prof == "Fishing" then
@@ -1117,7 +1170,9 @@ local RECIPE_PATTERNS = { "^recipe for (.+)$", "^pattern for (.+)$", "^plans for
 local SKILLUP_PATTERNS = { "^how do i level (.+)$", "^how to level (.+)$", "^how should i level (.+)$", "^level up (.+)$",
     "^levelling (.+)$", "^leveling (.+)$", "^skill up (.+)$", "^(.+) skill ?ups?$", "^(.+) skill up plan$", "^plan (.+)$", "^(.+) plan$", "^plan for (.+)$",
     "^(.+) levelling$", "^(.+) leveling$", "^(.+) guide$", "^best (.+) skill ?ups$", "^what (.+) should i craft$",
-    "^what should i craft for (.+)$" }
+    "^what should i craft for (.+)$",
+    -- Skinning only: "skinning here", "skinning in Darkshore" (other professions + "in X" mean a trainer there).
+    "^(skinning) here$", "^(skinning) around here$", "^(skinning) in this zone$", "^(skinning) in [%a' ]+$" }
 -- Looser: a levelling word anywhere plus a profession ("cheapest leveling [Blacksmithing (Apprentice)]").
 local SKILLUP_WORDS = { " leveling ", " levelling ", " level up ", " skill up ", " skill ups ", " skillup ", " skillups ",
     " to level ", " i level " }
@@ -1220,9 +1275,12 @@ local function professionQuestion(q, isServiceQuestion)
     local skillUp = skillUpProfession(q)
     if skillUp then
         local padded = " " .. q .. " "
-        local near = padded:find(" near me ", 1, true) or padded:find(" near here ", 1, true) or padded:find(" nearby ", 1, true)
+        local near = padded:find(" near me ", 1, true) or padded:find(" nearby ", 1, true)
             or padded:find(" closest ", 1, true) or padded:find(" nearest ", 1, true)
-        answerSkillUp(skillUp, nil, near and true)
+        -- "here" (also "this zone", "around here"), or "in <zone>": one zone, beast by beast.
+        local here = (padded:find(" here ", 1, true) or padded:find(" this zone ", 1, true) or padded:find(" this area ", 1, true)) and true
+            or q:match(" in ([%a' ]+)$")
+        answerSkillUp(skillUp, nil, near and true, here)
         return true
     end
     if q == "what should i craft" then

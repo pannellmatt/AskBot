@@ -258,7 +258,7 @@ local HELP_TOPICS = {
         "anything in my bags an upgrade" } },
     { "professions", "Professions", { "how do I level tailoring", "tailoring for profit", "mats for 5 Linen Bag",
         "recipe for Linen Bag", "when can I learn [recipe]", "level blacksmithing vendor", "where can I mine copper", "Peacebloom",
-        "where should I mine" } },
+        "where should I mine", "skinning here" } },
     { "auction house", "Auction house", { "price of Linen Cloth", "refresh prices", "ah quests", "cost to complete [quest]",
         "my sales", "what should I sell", "sales tips on" } },
     { "hunter/rogue", "Hunters and rogues", { "pet upgrades", "pet upgrades for cat", "where should I level lockpicking",
