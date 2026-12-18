@@ -2875,6 +2875,15 @@ do -- Item tooltip lines (Tooltip.lua).
     check("vendor named", thread and thread:find("Sold by", 1, true), thread)
     check("many droppers: no line", T.SourceLine(2589) == nil, T.SourceLine(2589))
     check("Horde vendor not shown to Alliance", T.SourceLine(999) == nil, T.SourceLine(999))
+    -- AtlasLoot dungeon loot: a boss by name; trash loot (a "boss" called Trash) as trash mobs.
+    local rfk = { name = "Razorfen Kraul" }
+    AskBot.Loot.byItem[77701] = { { boss = { name = "Trash", instance = rfk } } }
+    AskBot.Loot.byItem[77702] = { { boss = { name = "Charlga Razorflank", instance = rfk }, rate = 15 } }
+    local trash, boss = T.SourceLine(77701), T.SourceLine(77702)
+    check("trash drop", trash and trash:find("Drops from trash mobs in Razorfen Kraul", 1, true), trash)
+    check("boss drop", boss and boss:find("Drops from Charlga Razorflank", 1, true) and boss:find("(Razorfen Kraul)", 1, true)
+        and boss:find("15%", 1, true), boss)
+    AskBot.Loot.byItem[77701], AskBot.Loot.byItem[77702] = nil, nil
     local legs = T.UpgradeLine(link(9001))
     check("upgrade line", legs and legs:find("AskBot:", 1, true) and legs:find("upgrade", 1, true), legs)
     check("non-gear: no upgrade line", T.UpgradeLine("|cffffffff|Hitem:2589::|h[Linen Cloth]|h|r") == nil)

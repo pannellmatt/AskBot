@@ -88,7 +88,14 @@ function Tip.SourceLine(id)
     local bosses = L and L.byItem and L.byItem[id]
     if bosses and #bosses > 0 and #bosses <= MAX_SOURCES then
         local s = bosses[1]
-        line = "Drops from " .. s.boss.name .. GREY .. " (" .. (s.boss.instance and s.boss.instance.name or "?") .. ")|r"
+        local where = s.boss.instance and s.boss.instance.name or "?"
+        -- AtlasLoot lists trash loot as a boss called "Trash" (or "Trash Mobs").
+        if s.boss.name:lower():match("^trash") then
+            line = "Drops from trash mobs in " .. where
+        else
+            line = "Drops from " .. s.boss.name .. GREY .. " (" .. where .. ")|r"
+        end
+        line = line
             .. AskBot.Out.formatRate(s.rate) .. (#bosses > 1 and (GREY .. " +" .. (#bosses - 1) .. " more|r") or "")
     end
     if not line then
