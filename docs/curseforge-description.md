@@ -6,7 +6,7 @@
 
 AskBot answers the questions you'd normally alt-tab to a database site for. Type a question and get the nearest answer for *your* character, with a pin you can click for a waypoint. Or click the spyglass by the minimap and pick a question.
 
-![Item tooltip: upgrade, +45% for Feral; drops from trash mobs in Razorfen Kraul](https://raw.githubusercontent.com/pannellmatt/AskBot/main/media/screenshots/tooltip-dungeon-upgrade.png)
+![The Ask window: a question box and example questions by topic](https://raw.githubusercontent.com/pannellmatt/AskBot/main/media/screenshots/ask-window.png)
 
 ```
 /ab where is my nearest skinning trainer
@@ -49,7 +49,7 @@ AskBot: Nearest Skinning trainer:
 
 ## Screenshots
 
-![The Ask window](https://raw.githubusercontent.com/pannellmatt/AskBot/main/media/screenshots/ask-window.png)
+![Item tooltip: upgrade, +45% for Feral; drops from trash mobs in Razorfen Kraul](https://raw.githubusercontent.com/pannellmatt/AskBot/main/media/screenshots/tooltip-dungeon-upgrade.png)
 
 ![Gear tooltip with AskBot's lines](https://raw.githubusercontent.com/pannellmatt/AskBot/main/media/screenshots/tooltip-lines.png)
 

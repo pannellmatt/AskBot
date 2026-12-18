@@ -16,11 +16,9 @@ Built for **World of Warcraft: Forever**.
 
 **Or don't type at all:** click the spyglass by the minimap (or type `/ab` on its own) for the Ask window. It has a question box (shift-click an item or quest into it) and clickable example questions by topic. Answers still appear in chat.
 
-![The Ask window: a question box, topics, and your recent questions](media/screenshots/ask-window.png)
+![The Ask window: a question box and example questions by topic](media/screenshots/ask-window.png)
 
-**And on every item tooltip:** whether it's an upgrade for your spec, and where it drops or who sells it.
-
-![An item tooltip with AskBot's lines: upgrade, +45% for Feral; drops from trash mobs in Razorfen Kraul](media/screenshots/tooltip-dungeon-upgrade.png)
+**And on every item tooltip:** whether it's an upgrade for your spec, and where it drops or who sells it (see [Item tooltips](#item-tooltips)).
 
 ---
 
@@ -95,7 +93,7 @@ Mouse over any item for up to two AskBot lines (switch them off in `/ab options`
 
 AskBot doesn't add a price line: Auctionator already does.
 
-![Gear tooltip with AskBot's lines](media/screenshots/tooltip-lines.png)
+![An item tooltip with AskBot's lines: upgrade, +45% for Feral; drops from trash mobs in Razorfen Kraul](media/screenshots/tooltip-dungeon-upgrade.png)
 
 ### Gear upgrades
 AskBot compares what you're wearing with gear you can get soon: rewards from quests in your log or that you can take within two levels, dungeon drops near your level *(with AtlasLoot)*, and gear on the auction house *(with Auctionator)*. It shows the best upgrade for each slot and where to get it.
