@@ -88,14 +88,24 @@ end
 local BEAST_WORDS = {}
 for w in ([[wolf wolves worg bear boar raptor spider crocolisk lion panther tiger leopard lynx prowler stalker
     moonstalker hyena kodo strider plainstrider tallstrider basilisk scorpid serpent stag gorilla ape yeti hawk
-    thunderhawk lizard threshadon ravager bat vulture buzzard condor crawler turtle tortoise shardtooth coyote jackal
+    thunderhawk lizard threshadon ravager bat vulture buzzard condor turtle tortoise shardtooth coyote jackal
     mastiff giraffe zhevra gazelle cat moose mammoth rhino chimaera hippogryph owl snapjaw cougar screecher carrion
     tarantula sabercat nightsaber frostsaber tusker bloodfang bonepaw boars bears raptors spiders crocolisks lions
     panthers tigers hyenas kodos striders basilisks scorpids serpents stags gorillas apes yetis hawks lizards bats
-    vultures buzzards condors crawlers turtles cats owls]]):gmatch("%a+") do BEAST_WORDS[w] = true end
+    vultures buzzards condors turtles cats owls]]):gmatch("%a+") do BEAST_WORDS[w] = true end
 local NOT_BEAST = { rider = true, druid = true, shaman = true, warrior = true, mage = true, priest = true,
     trapper = true, hunter = true, master = true, keeper = true, tamer = true, handler = true, guard = true,
     elemental = true, spirit = true, totem = true, trainer = true, defias = true, murloc = true, gnoll = true }
+-- Beasts in the game that can't be skinned: crabs ("Reef Crawler"). Checked even when the game
+-- says a mob is a beast (AskBotDB.creatureTypes), as crabs are.
+local NOT_SKINNABLE = { crawler = true, crawlers = true, crab = true, crabs = true }
+
+function AskBot.IsUnskinnableName(name)
+    for w in name:lower():gsub("'", ""):gmatch("%a+") do
+        if NOT_SKINNABLE[w] then return true end
+    end
+    return false
+end
 
 --- Is this NPC name a (probably skinnable) beast?
 function AskBot.IsBeastName(name)

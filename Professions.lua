@@ -820,7 +820,7 @@ local function answerSkillUp(prof, withProfit, nearMe, here)
             if seen[id] ~= 0 then ids[#ids + 1] = id end
         end
         for id, v in pairs(seen) do
-            if v == 1 and not inList[id] and NpcDB.name(id) then ids[#ids + 1] = id end
+            if v == 1 and not inList[id] and NpcDB.name(id) and not AskBot.IsUnskinnableName(NpcDB.name(id)) then ids[#ids + 1] = id end
         end
         -- A beast whose middle level is in range is a good one ("core"); one that only reaches the
         -- range at its top level (13-15 when it starts at 15) counts a quarter, isn't pinned and is
