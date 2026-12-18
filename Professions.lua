@@ -772,7 +772,7 @@ local function matsLabel(e)
         .. (e.unknown and e.cost > 0 and "+" or "") .. (e.inBags and " |cff40ff40(in bags)|r" or "")
 end
 
-local function answerSkillUp(prof, withProfit)
+local function answerSkillUp(prof, withProfit, nearMe)
     if prof == "Mining" or prof == "Herbalism" then return answerGatherBest(prof) end
     local rank = professionSkill(prof)
     if prof == "Skinning" then
@@ -813,12 +813,29 @@ local function answerSkillUp(prof, withProfit)
         local list = {}
         for _, z in pairs(zones) do list[#list + 1] = z end
         table.sort(list, function(a, b) return a.count > b.count end)
+        -- "near me": among zones with a fair share of beasts (a quarter of the best zone's, and 3+),
+        -- the quickest to reach first.
+        if nearMe and #list > 0 then
+            local floor, keep = math.max(3, list[1].count / 4), {}
+            for _, z in ipairs(list) do
+                if z.count >= floor then
+                    z.best = D.Rank({ { kind = "beasts", name = z.nameList[1], spawns = z.spawns } })[1]
+                    keep[#keep + 1] = z
+                end
+            end
+            table.sort(keep, function(a, b)
+                local ta, tb = a.best and a.best.time or math.huge, b.best and b.best.time or math.huge
+                if ta ~= tb then return ta < tb end
+                return a.count > b.count
+            end)
+            list = keep
+        end
         say("Skinning " .. rank .. ": you can skin beasts up to level " .. top .. ". Most skill-ups from level " .. lo .. "-" .. top
-            .. (#list > 0 and ":" or "."))
+            .. (#list > 0 and (nearMe and ", nearest first:" or ":") or "."))
         local firstBest
         for i = 1, math.min(3, #list) do
             local z = list[i]
-            local best = D.Rank({ { kind = "beasts", name = z.nameList[1], spawns = z.spawns } })[1]
+            local best = z.best or D.Rank({ { kind = "beasts", name = z.nameList[1], spawns = z.spawns } })[1]
             firstBest = firstBest or best
             say("  " .. i .. ". " .. GOLD .. D.ZoneName(z.mapId) .. "|r: " .. table.concat(z.nameList, ", ", 1, math.min(3, #z.nameList))
                 .. (#z.nameList > 3 and GREY .. " +" .. (#z.nameList - 3) .. "|r" or "")
@@ -1132,7 +1149,13 @@ local function professionQuestion(q, isServiceQuestion)
     if forProfit then answerProfit(forProfit); return true end
     -- Skill-ups need a profession named.
     local skillUp = skillUpProfession(q)
-    if skillUp then answerSkillUp(skillUp); return true end
+    if skillUp then
+        local padded = " " .. q .. " "
+        local near = padded:find(" near me ", 1, true) or padded:find(" near here ", 1, true) or padded:find(" nearby ", 1, true)
+            or padded:find(" closest ", 1, true) or padded:find(" nearest ", 1, true)
+        answerSkillUp(skillUp, nil, near and true)
+        return true
+    end
     if q == "what should i craft" then
         local any, done = false, {}
         for prof in pairs(recordedProfessions()) do any = true; done[prof] = true; answerSkillUp(prof) end

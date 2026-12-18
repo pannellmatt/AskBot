@@ -1472,6 +1472,8 @@ do
     function GetProfessionInfo(i) return "Skinning", "icon", 60, 75 end
     ask("how do i level skinning", { "Skinning 60: you can skin beasts up to level 16. Most skill-ups from level 12-16:",
         "1. |cffffd100Westfall|r: Coyote - ", "2. |cffffd100Redridge Mountains|r: Black Bear" }, { "Pathstalker", "Elder Wolf" })
+    ask("where can i level skinning near me", { "Most skill-ups from level 12-16, nearest first:", "|cffffd100Westfall|r: Coyote - " },
+        { "Pathstalker", "Elder Wolf" })
     GetProfessions, GetProfessionInfo = nil, nil
     GetSkillLineInfo, GetNumSkillLines = getInfo, getNum
 end
