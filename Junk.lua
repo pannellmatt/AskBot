@@ -92,7 +92,8 @@ end
 
 --- Utility gear is never sold, whatever the settings: a "Use:" line (engineering gadgets), an
 --- "Equip:" effect that isn't for fighting (fishing hats, Carrot on a Stick, riding gloves), or no
---- stat any spec in the game scores (charms whose effects are text).
+--- stat any spec in the game scores (charms whose effects are text). Outgrown gear with a
+--- resistance on it is kept the same way (junkReason).
 --- Every class's weights, not just yours: a mage's specs give weapon DPS no weight.
 local function isUtility(id, link)
     local G = AskBot.Gear
@@ -130,6 +131,8 @@ local function junkReason(id, quality, ctx, link)
     if not quality or quality >= EPIC or not isGear(id) or not AskBot.Option("junkGear") then return nil end
     local reason = gearReason(id, ctx)
     if reason and isUtility(id, link) then return nil, "utility" end
+    -- Outgrown resistance gear is a set kept for a fight, not junk (gear you can't wear still sells).
+    if reason == "outgrown" and AskBot.Gear.HasResistance(link or id) then return nil, "utility" end
     return reason
 end
 

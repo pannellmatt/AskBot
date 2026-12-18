@@ -2013,6 +2013,25 @@ do
     if utilText:find("Rocket Helm", 1, true) then failures = failures + 1; print("   !! FAIL: upgrade listed as kept utility gear") end
     C_Container.GetContainerItemInfo = function(_, slot) return slots[slot] and { stackCount = 1, isLocked = false } end
     gear[9198], gear[9199], gear[9186], gear[9187], tooltips[9199], tooltips[9186], tooltips[9187] = nil, nil, nil, nil, nil, nil, nil
+    -- Outgrown resistance gear is kept and listed, whether the game reports the resistance as a
+    -- stat (the robe) or only on the tooltip (the leggings); plain outgrown gear still sells.
+    gear[9188] = { "Fireward Robe", "INVTYPE_CHEST", 4, 1, 5, 8, { RESISTANCE0_NAME = 10, RESISTANCE2_NAME = 10 }, true }
+    gear[9189] = { "Frostward Leggings", "INVTYPE_LEGS", 4, 1, 5, 8, { RESISTANCE0_NAME = 10 }, true }
+    itemCache[9188], itemCache[9189] = "Fireward Robe", "Frostward Leggings"
+    junkInfo[9188], junkInfo[9189] = { 2, 40 }, { 2, 40 }
+    tooltips[9189] = { "Frostward Leggings", "+8 Frost Resistance" }
+    C_Container.GetContainerItemInfo = function(_, slot) return slots[slot] and { stackCount = 1, isLocked = false, isBound = true } end
+    slots, soldIds = { 9188, 9189, 9016 }, {}
+    local resFrom = #output + 1
+    fire("MERCHANT_SHOW")
+    advance(1)
+    local resText = table.concat(output, "\n", resFrom)
+    if soldIds[1] ~= 9016 or soldIds[2] then failures = failures + 1; print("   !! FAIL: resistance gear: sold " .. table.concat(soldIds, ",")) end
+    if not (resText:find("Fireward Robe", 1, true) and resText:find("Frostward Leggings", 1, true)) then
+        failures = failures + 1; print("   !! FAIL: resistance gear not listed as kept: " .. resText)
+    end
+    C_Container.GetContainerItemInfo = function(_, slot) return slots[slot] and { stackCount = 1, isLocked = false } end
+    gear[9188], gear[9189], tooltips[9189] = nil, nil, nil
     -- Saved autoVendor = true from an older version, no junkGear yet: gear still sells after login.
     do
         local saved = AskBotDB

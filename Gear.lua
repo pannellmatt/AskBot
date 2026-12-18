@@ -420,6 +420,23 @@ function Gear.HasUse(item)
     return false
 end
 
+--- True when the item has fire, frost, nature, shadow, arcane or holy resistance on it (a set kept
+--- for a raid or a dungeon, whatever its other stats score).
+function Gear.HasResistance(item)
+    local link = type(item) == "string" and item or select(2, getInfo(item))
+    if not link then return false end
+    for i = 1, 6 do
+        if (itemStats(link)["RESISTANCE" .. i .. "_NAME"] or 0) > 0 then return true end
+    end
+    for _, text in ipairs(tooltipLines(link)) do
+        if text:find("^%+%d+ %a+ Resistance") or text:find("^%+%d+ All Resistances")
+            or text:find("^Equip: %+%d+ %a+ Resistance") or text:find("^Equip: Increases %a+ [Rr]esistance") then
+            return true
+        end
+    end
+    return false
+end
+
 --- Score an item (link or ID) with spec weights; `ranged` uses the ranged-DPS weight.
 function Gear.Score(item, weights, ranged)
     local link = type(item) == "string" and item or select(2, getInfo(item))
