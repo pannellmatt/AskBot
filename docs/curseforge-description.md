@@ -2,7 +2,7 @@
 
 # AskBot
 
-**Ask where anything is, right from chat.** Built for **World of Warcraft: Forever**.
+**Ask it instead of alt-tabbing: where things are, what to do next, what to sell.** Built for **World of Warcraft: Forever**.
 
 AskBot answers the questions you'd normally alt-tab to a database site for. Type a question and get the nearest answer for *your* character, with a pin you can click for a waypoint. Or click the spyglass by the minimap and pick a question.
 

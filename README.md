@@ -2,7 +2,7 @@
 
 [![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell)
 
-**Ask where anything is, right from chat.**
+**Ask it instead of alt-tabbing: where things are, what to do next, what to sell.**
 
 AskBot answers the questions you'd normally alt-tab to a database site for, without leaving the game. Type a question, get the nearest answer for *your* character, and click once to put a waypoint on it.
 
