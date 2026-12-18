@@ -818,31 +818,77 @@ local function answerSkillUp(prof, withProfit, nearMe)
         for id, v in pairs(seen) do
             if v == 1 and not inList[id] and NpcDB.name(id) then ids[#ids + 1] = id end
         end
+        -- A beast whose middle level is in range is a good one ("core"); one that only reaches the
+        -- range at its top level (13-15 when it starts at 15) counts a quarter, isn't pinned and is
+        -- named last. Each zone's pin is the nearest spot dense with core beasts, not the nearest
+        -- single spawn (a straggler at the zone edge among lower mobs).
         for _, id in ipairs(ids) do
             local minL, maxL = NpcDB.minLevel(id) or 0, NpcDB.maxLevel(id) or NpcDB.minLevel(id) or 0
             if maxL >= lo and minL <= top then
                 local place = D.NpcPlace(id)
+                local core = (minL + maxL) / 2 >= lo
                 for _, s in ipairs(place and place.spawns or {}) do
                     if s.uiMapId and s.wx then
                         local z = zones[s.uiMapId]
-                        if not z then z = { mapId = s.uiMapId, count = 0, names = {}, nameList = {}, spawns = {} }; zones[s.uiMapId] = z end
-                        z.count = z.count + 1
-                        z.spawns[#z.spawns + 1] = s
-                        if not z.names[place.name] then z.names[place.name] = true; z.nameList[#z.nameList + 1] = place.name end
+                        if not z then
+                            z = { mapId = s.uiMapId, count = 0, names = {}, nameList = {}, spawns = {}, core = {} }
+                            zones[s.uiMapId] = z
+                        end
+                        z.count = z.count + (core and 1 or 0.25)
+                        z.spawns[#z.spawns + 1] = { s = s, name = place.name }
+                        if core then z.core[#z.core + 1] = z.spawns[#z.spawns] end
+                        local n = z.names[place.name]
+                        if not n then
+                            n = { name = place.name, maxL = maxL, core = core }
+                            z.names[place.name] = n
+                            z.nameList[#z.nameList + 1] = n
+                        end
                     end
                 end
             end
         end
         local list = {}
-        for _, z in pairs(zones) do list[#list + 1] = z end
+        for _, z in pairs(zones) do
+            table.sort(z.nameList, function(a, b)
+                if a.core ~= b.core then return a.core end
+                if a.maxL ~= b.maxL then return a.maxL > b.maxL end
+                return a.name < b.name
+            end)
+            for i, n in ipairs(z.nameList) do z.nameList[i] = n.name end
+            list[#list + 1] = z
+        end
         table.sort(list, function(a, b) return a.count > b.count end)
+        -- The zone's pin: among core spawns (all, if none), those with at least half the best
+        -- density (others within 6% of the map), the quickest to reach.
+        local function zoneBest(z)
+            local pool = #z.core > 0 and z.core or z.spawns
+            local dens, most = {}, 0
+            for i, a in ipairs(pool) do
+                local n = 0
+                for _, b in ipairs(pool) do
+                    local dx, dy = a.s.x - b.s.x, a.s.y - b.s.y
+                    if dx * dx + dy * dy <= 36 then n = n + 1 end
+                end
+                dens[i] = n
+                if n > most then most = n end
+            end
+            local byName, places = {}, {}
+            for i, e in ipairs(pool) do
+                if dens[i] * 2 >= most then
+                    local p = byName[e.name]
+                    if not p then p = { kind = "beasts", name = e.name, spawns = {} }; byName[e.name] = p; places[#places + 1] = p end
+                    p.spawns[#p.spawns + 1] = e.s
+                end
+            end
+            return D.Rank(places)[1]
+        end
         -- "near me": among zones with a fair share of beasts (a quarter of the best zone's, and 3+),
         -- the quickest to reach first.
         if nearMe and #list > 0 then
             local floor, keep = math.max(3, list[1].count / 4), {}
             for _, z in ipairs(list) do
                 if z.count >= floor then
-                    z.best = D.Rank({ { kind = "beasts", name = z.nameList[1], spawns = z.spawns } })[1]
+                    z.best = zoneBest(z)
                     keep[#keep + 1] = z
                 end
             end
@@ -858,7 +904,7 @@ local function answerSkillUp(prof, withProfit, nearMe)
         local firstBest
         for i = 1, math.min(3, #list) do
             local z = list[i]
-            local best = z.best or D.Rank({ { kind = "beasts", name = z.nameList[1], spawns = z.spawns } })[1]
+            local best = z.best or zoneBest(z)
             firstBest = firstBest or best
             say("  " .. i .. ". " .. GOLD .. D.ZoneName(z.mapId) .. "|r: " .. table.concat(z.nameList, ", ", 1, math.min(3, #z.nameList))
                 .. (#z.nameList > 3 and GREY .. " +" .. (#z.nameList - 3) .. "|r" or "")

@@ -1474,6 +1474,12 @@ do
         "1. |cffffd100Westfall|r: Coyote - ", "2. |cffffd100Redridge Mountains|r: Black Bear" }, { "Pathstalker", "Elder Wolf" })
     ask("where can i level skinning near me", { "Most skill-ups from level 12-16, nearest first:", "|cffffd100Westfall|r: Coyote - " },
         { "Pathstalker", "Elder Wolf" })
+    -- A beast only reaching the range at its top level (8-12 for 12-16), right beside you, isn't
+    -- pinned: the pin is the dense group of in-range Coyotes, and the Runt Boar is named last.
+    npcs[90001] = { "Runt Boar", nil, 0, nil, { [W] = { { 51, 51 } } }, 8, 12 }
+    AskBotDB.creatureTypes = { [90001] = 1 }
+    ask("how do i level skinning", "|cffffd100Westfall|r: Coyote, Runt Boar - 295 yds")
+    npcs[90001], AskBotDB.creatureTypes = nil, nil
     GetProfessions, GetProfessionInfo = nil, nil
     GetSkillLineInfo, GetNumSkillLines = getInfo, getNum
 end
@@ -1611,7 +1617,7 @@ table.remove(skillLines)
 -- The real baked data (ForeverRecipes): Forever's numbers, not Classic's.
 do
     local C = AskBot.Crafts
-    local fixture = { bySpell = C.bySpell, byProf = C.byProf, list = C.list, version = C.version }
+    local fixture = { bySpell = C.bySpell, byProf = C.byProf, list = C.list, byItem = C.byItem, version = C.version }
     C.Build(realRecipeData)
     local function check(ok, what) if not ok then failures = failures + 1; print("   !! FAIL: real recipe data: " .. what) end end
     check(C.status == "ready" and #C.list > 2000, "status " .. C.status .. ", " .. #C.list .. " recipes")
@@ -1622,7 +1628,7 @@ do
     local boots = C.bySpell[1252232] -- Sterling Silver Boots: Forever plans, no trainer
     check(boots and boots.recipe == 251335 and boots.trainCost == nil and #boots.reagents == 4, "Sterling Silver Boots")
     check(C.bySpell[10630] and C.bySpell[10630].spec == 10658, "Gauntlets of the Sea specialisation")
-    C.bySpell, C.byProf, C.list, C.version = fixture.bySpell, fixture.byProf, fixture.list, fixture.version
+    C.bySpell, C.byProf, C.list, C.byItem, C.version = fixture.bySpell, fixture.byProf, fixture.list, fixture.byItem, fixture.version
 end
 
 -- Beasts you meet: the game says "Coyote" isn't one here, and "Grey Thing" is
