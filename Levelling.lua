@@ -1961,6 +1961,7 @@ Levelling.answerQuestsHere, Levelling.currentZoneMap = answerQuestsHere, current
 Levelling.answerZones, Levelling.answerWhereToQuest = answerZones, answerWhereToQuest
 Levelling.answerDungeons, Levelling.answerPlan, Levelling.answerTidy = answerDungeons, answerPlan, answerTidy
 Levelling.answerHandInRoute, Levelling.answerRares = answerHandInRoute, answerRares
+Levelling.rankZones, Levelling.questIsGrey = rankZones, questIsGrey -- for Hints.lua
 Levelling.answerGroup, Levelling.answerPerson = answerGroup, answerPerson
 Levelling.HEARTH_QUESTIONS, Levelling.answerHearth = HEARTH_QUESTIONS, answerHearth
 Levelling.trainingQuestion, Levelling.answerTraining = trainingQuestion, answerTraining

@@ -2893,5 +2893,31 @@ do -- Item tooltip lines (Tooltip.lua).
     GameTooltip = nil
 end
 
+do -- Hints (Hints.lua): off by default; each one line, said once per change.
+    local H = AskBot.Hints
+    local function said(fn, ...)
+        output = {}
+        fn(...)
+        return table.concat(output, "\n")
+    end
+    local function check(label, ok, got) if not ok then failures = failures + 1; print("   !! FAIL: hints: " .. label .. " got " .. tostring(got)) end end
+    check("off by default", said(H.Tidy) == "" and said(H.LevelUp, 14) == "")
+    local t = said(SlashCmdList.ASKBOT, "hints on")
+    check("/ab hints on", t:find("best zone on level up |cff66cc33on", 1, true) and AskBot.Option("hintTidy"), t)
+    t = said(H.Tidy)
+    check("grey quest named", t:find("1 quest in your log is grey (little XP): ", 1, true) and t:find("which quests should I abandon", 1, true), t)
+    check("grey: once per count", said(H.Tidy) == "")
+    t = said(H.LevelUp, 14)
+    check("level up: best zone", t:find("Level 14: best zone now |cffffd100Westfall|r.", 1, true) and t:find("where should I level", 1, true), t)
+    AskBotCharDB.skinTop = nil
+    check("skinning: first reading only stored", said(H.Skinning, 60) == "" and AskBotCharDB.skinTop == 16)
+    check("skinning: same level, nothing", said(H.Skinning, 65) == "")
+    t = said(H.Skinning, 70)
+    check("skinning: higher level", t:find("Skinning 70: you can skin level 17 beasts now.", 1, true) and t:find("skinning here", 1, true), t)
+    said(SlashCmdList.ASKBOT, "hints off")
+    check("off: still tracked, not said", said(H.Skinning, 80) == "" and AskBotCharDB.skinTop == 18)
+    AskBotCharDB.skinTop = nil
+end
+
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))
 os.exit(failures == 0 and 0 or 1)

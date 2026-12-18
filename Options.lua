@@ -19,6 +19,9 @@ local DEFAULTS = {
     salesLog = true,      -- record your auction house history (Sales.lua)
     minimapButton = true, -- the spyglass button by the minimap that opens the Ask window (AskPanel.lua)
     tooltipLines = true,  -- item tooltips: upgrade or not, and where it comes from (Tooltip.lua)
+    hintLevelUp = false,  -- hints (Hints.lua): best zone on level up
+    hintTidy = false,     -- ...grey quests in your log, on entering a zone
+    hintSkinning = false, -- ...when your Skinning reaches a higher beast level
 }
 AskBot.DEFAULTS = DEFAULTS
 
@@ -95,6 +98,14 @@ local function registerPanel()
         "Sell weapons and armour your class can't use, or 5+ levels below you and no upgrade. Gear with a Use: effect or no stats is always kept.")
     checkbox("junkOffSpec", "Keep gear for other specs",
         "When selling gear, keep anything that's an upgrade for any of your class's specs (a two-hander while you tank).")
+
+    header("Hints")
+    checkbox("hintLevelUp", "Best zone on level up",
+        "When you level up, say which zone is best to quest in now, with links to the full answers.")
+    checkbox("hintTidy", "Grey quests in your log",
+        "When you enter a zone and quests in your log have gone grey (little XP), say so with a link to tidy up.")
+    checkbox("hintSkinning", "Skinning range",
+        "When your Skinning lets you skin higher-level beasts, say so with a link to 'skinning here'.")
 
     header("Auction history")
     checkbox("salesLog", "Record auction history",

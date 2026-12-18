@@ -266,11 +266,11 @@ local HELP_TOPICS = {
     { "group", "Group and friends", { "where is my party", "where is <name>", "who has [quest]",
         "share guild on (friends ask with !ask)" } },
     { "commands", "Commands", { "clear", "again", "history", "hearth", "show all skinning trainers", "status", "options",
-        "version", "forget flights", "forget prices", "debug item [item]" } },
+        "version", "hints", "hints on", "forget flights", "forget prices", "debug item [item]" } },
 }
 -- Examples that change something: shown, never run by a click.
 local HELP_NO_CLICK = { clear = true, ["forget flights"] = true, ["forget prices"] = true, ["refresh prices"] = true,
-    ["sales tips on"] = true }
+    ["sales tips on"] = true, ["hints on"] = true }
 AskBot.HELP_TOPICS, AskBot.HELP_NO_CLICK = HELP_TOPICS, HELP_NO_CLICK -- the Ask window (AskPanel.lua) lists them too
 
 local function helpTopic(topic)
@@ -490,6 +490,8 @@ local function onSlash(msg, editBox)
         AskBot.SetOption("minimapButton", on)
         if AskBot.UpdateMinimapButton then AskBot.UpdateMinimapButton() end
         say("Minimap button " .. (on and "on." or "off. Open the Ask window with /ab."))
+    elseif cmd == "hints" or cmd == "hints on" or cmd == "hints off" then
+        AskBot.Hints.Command(cmd:match("(%a+)$") ~= "hints" and cmd:match("(%a+)$") or nil)
     elseif cmd:match("^share") then
         shareCommand(cmd)
     elseif cmd == "debug share" then

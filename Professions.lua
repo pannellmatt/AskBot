@@ -610,6 +610,8 @@ local function skinLevelFor(skill)
     return math.floor(skill / 5)
 end
 
+AskBot.SkinLevelFor = skinLevelFor -- for Hints.lua
+
 local DIFF_LABEL = { optimal = "|cffff8040orange|r", medium = "|cffffff00yellow|r", easy = "|cff40c040green|r" }
 
 --- What one craft's mats are worth (AH or vendor price, whether or not you have them),
