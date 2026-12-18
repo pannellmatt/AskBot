@@ -153,7 +153,7 @@ AskBot.Crafts = Crafts
 --- it, 0 = free or automatic), spec (specialisation spell it needs), name }
 --- (skill colours: orange from `learn`, yellow from `yellow`, green from `green`, grey from `grey`).
 function Crafts.Build(data)
-    Crafts.bySpell, Crafts.byProf, Crafts.list = {}, {}, {}
+    Crafts.bySpell, Crafts.byProf, Crafts.list, Crafts.byItem = {}, {}, {}, {}
     Crafts.status, Crafts.why, Crafts.version = "absent", "RecipeData.lua is missing", nil
     if not (data and data.crafts) then return end
     local spells = {}
@@ -171,6 +171,20 @@ function Crafts.Build(data)
         local l = Crafts.byProf[c.prof]
         if not l then l = {}; Crafts.byProf[c.prof] = l end
         l[#l + 1] = c
+        if c.item then
+            local m = Crafts.byItem[c.item]
+            if not m then m = {}; Crafts.byItem[c.item] = m end
+            m[#m + 1] = c
+        end
+    end
+    -- Easiest to learn first: a recipe you can get, then the lowest skill.
+    for _, m in pairs(Crafts.byItem) do
+        table.sort(m, function(a, b)
+            local la, lb = (a.trainCost or a.recipe) and 0 or 1, (b.trainCost or b.recipe) and 0 or 1
+            if la ~= lb then return la < lb end
+            if a.learn ~= b.learn then return a.learn < b.learn end
+            return a.spell < b.spell
+        end)
     end
     Crafts.status, Crafts.why, Crafts.version = "ready", nil, data.version
 end

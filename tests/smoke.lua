@@ -1484,6 +1484,18 @@ for id, name in pairs({ [2302] = "Handstitched Leather Boots", [2303] = "Handsti
 end
 if AskBot.Crafts.status ~= "ready" then failures = failures + 1; print("   !! FAIL: crafts " .. AskBot.Crafts.status) end
 skillLines[#skillLines + 1] = { "Leatherworking", false, 35 }
+-- Crafted items: a linked item that only a profession makes says how, not "Questie doesn't know".
+do
+    local boots = "|cffffffff|Hitem:2302::|h[Handstitched Leather Boots]|h|r"
+    ask("where can i get " .. boots, { "Handstitched Leather Boots|r is made with ", "Leatherworking 1|r", "(you have 35)",
+        "Leatherworking trainer", "mats" }, { "Questie doesn't know" })
+    ask("|cffffffff|Hitem:2307::|h[Fine Leather Boots]|h|r", { "is made with ", "Leatherworking 90|r", "55 to go", "Pattern: Fine Leather Boots" },
+        { "Questie doesn't know" })
+    local tip = AskBot.Tooltip.SourceLine(2302)
+    if not (tip and tip:find("Made with Leatherworking 1", 1, true)) then
+        failures = failures + 1; print("   !! FAIL: tooltip crafted line, got " .. tostring(tip))
+    end
+end
 -- Training costs join the ranking (Pants 50c beats Boots 5s).
 ask("how do i level leatherworking", { "Leatherworking 35: cheapest skill-ups:",
     "[Handstitched Leather Pants]|r |cffff8040orange|r - mats 10c+ learn: ", "[Leatherworking trainer]", " 50c ", " 5s ",

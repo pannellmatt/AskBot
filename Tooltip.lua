@@ -1,5 +1,5 @@
 -- Tooltip.lua
--- Item tooltips get up to two AskBot lines (option tooltipLines):
+-- Item tooltips get up to two AskBot lines (option tooltipLines; the second may also be "Made with Alchemy 90"):
 --   "AskBot: upgrade, +12% for Arms"  /  "AskBot: not an upgrade (-5%)"   (gear only)
 --   "Drops from Defias Pillager (Westfall)"  /  "Sold by Tharynn Bouden (Elwynn Forest)"
 -- The second only when an item comes from 1-3 places (else it's noise: Linen Cloth drops from
@@ -115,6 +115,10 @@ function Tip.SourceLine(id)
                 if label then line = "Sold by " .. label .. (#ok > 1 and (GREY .. " +" .. (#ok - 1) .. " more|r") or "") end
             end
         end
+    end
+    if not line then
+        local crafts = AskBot.Crafts and AskBot.Crafts.byItem and AskBot.Crafts.byItem[id]
+        if crafts then line = "Made with " .. crafts[1].prof .. " " .. crafts[1].learn end
     end
     if line then line = PREFIX .. line end
     if D.status == "ready" then sourceCache[id] = line end -- before the index is ready, names may be missing

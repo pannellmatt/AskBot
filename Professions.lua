@@ -508,6 +508,29 @@ local function learnFrom(c)
     return trainerLink(c.prof)
 end
 
+--- "X is made with Alchemy 90 (you have 120), from [Alchemy trainer]. [mats]": up to 2 crafts
+--- that make item `id`. Returns true if it said anything. (Quests.lua's item answer calls it.)
+function AskBot.CraftedLines(id, name)
+    local list = AskBot.Crafts.byItem and AskBot.Crafts.byItem[id]
+    if not list then return false end
+    for i = 1, math.min(2, #list) do
+        local c = list[i]
+        local rank = professionSkill(c.prof)
+        local note = ""
+        if rank and rank >= c.learn then note = GREY .. " (you have " .. rank .. ")|r"
+        elseif rank then note = GREY .. " (you have " .. rank .. ", " .. (c.learn - rank) .. " to go)|r" end
+        local from = (c.recipe or c.trainCost) and (", from " .. learnFrom(c)) or (GREY .. ", recipe source unknown|r")
+        if c.spec and not (IsPlayerSpell and IsPlayerSpell(c.spec)) then
+            local getSpell = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
+            from = from .. " |cffff8040(needs " .. tostring(getSpell and getSpell(c.spec) or "a specialisation") .. ")|r"
+        end
+        local made = (c.made and c.made > 1) and (" (makes " .. c.made .. ")") or ""
+        say((i == 1 and (GOLD .. (name or itemName(id) or "It") .. "|r is made with ") or "  or ") .. GOLD .. c.prof .. " " .. c.learn .. "|r"
+            .. note .. from .. made .. ". " .. makeLink("mats", function() answerMats(craftAsRecipe(c), c.prof, 1) end))
+    end
+    return true
+end
+
 --- Where to get the recipe for `name`: recipe item sources, or the trainer.
 local function answerRecipe(name)
     local known, prof

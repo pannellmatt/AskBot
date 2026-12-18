@@ -496,7 +496,8 @@ local function answerItem(query, mode, hits, others)
             local npc, obj = has("npcDrops"), has("objectDrops")
             accept = function(e) return npc(e) or obj(e) or bossLoot(e) end
         else
-            local sources = { has("vendors"), has("npcDrops"), has("objectDrops"), has("questRewards"), has("itemDrops"), bossLoot }
+            local function crafted(e) return AskBot.Crafts.byItem and AskBot.Crafts.byItem[e[2]] ~= nil end
+            local sources = { has("vendors"), has("npcDrops"), has("objectDrops"), has("questRewards"), has("itemDrops"), bossLoot, crafted }
             accept = function(e)
                 for _, f in ipairs(sources) do if f(e) then return true end end
                 return false
@@ -604,6 +605,7 @@ local function answerItem(query, mode, hits, others)
         end
     end
 
+    if mode == "get" and AskBot.CraftedLines and AskBot.CraftedLines(hits[1][2], name) then anything = true end
     if not anything and mode ~= "buy" and mode ~= "drop" then
         say("Questie doesn't know where to get " .. GOLD .. name .. "|r.")
     end
