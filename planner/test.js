@@ -26,10 +26,10 @@ assert.strictEqual(L({ listHours: 24 }, { chance: 0.1 }, 700, 689).n, 0);
 // relisting costs time: with a high cost per relist, list once
 assert.strictEqual(L({ relistCost: 5000 }, { chance: 0.5 }, 1000, 100).n, 1);
 // Products a later step uses up aren't sold: the cards count only what's left at the end.
-// Tailoring 1-300 makes bolts and reuses them (it said 200.79g, really about 208.6g).
+// Tailoring 1-300 makes bolts and reuses them (it said 200.79g, really about 208.6g) when making
+// beats buying them.
 for (const [prof, mode] of [["Tailoring", "skillup"], ["Engineering", "skillup"], ["Alchemy", "skillup"], ["Engineering", "profit"]]) {
   const r = P.plan(D, { prof, from: 1, to: 300, mode });
-  assert(r.reused > 0, prof + ": the route reuses something it made");
   // Worked out apart from the engine's own sum: what the shopping list, the recipes and the
   // training cost, less the products the sell table says are left. Skill-up values them at the
   // vendor; profit mode at what they're expected to fetch, which the sell table doesn't give
@@ -42,7 +42,10 @@ for (const [prof, mode] of [["Tailoring", "skillup"], ["Engineering", "skillup"]
     assert(Math.abs(r.net - (shopping + r.recipeCost + r.training - left)) < 1, prof + ": net = shopping + recipes + training - products left");
   }
   const stepsValue = r.steps.reduce((t, s) => t + (s.value || 0), 0);
-  assert(r.value < stepsValue - 1, prof + ": less is left than was made (" + g(r.value) + " of " + g(stepsValue) + ")");
+  // Whether a route reuses anything depends on today's AH prices (buying a bolt can beat making
+  // it), so the check follows what the route did rather than demanding reuse.
+  if (r.reused > 0) assert(r.value < stepsValue - 1, prof + ": less is left than was made (" + g(r.value) + " of " + g(stepsValue) + ")");
+  else assert(Math.abs(r.value - stepsValue) < 1, prof + ": nothing reused, so all that was made is left (" + g(r.value) + " of " + g(stepsValue) + ")");
   console.log(`${prof} ${mode}: net ${g(r.net)}, value left ${g(r.value)}, used up ${g(r.reused)}`);
 }
 // Recipes taking turns (A B A B A) are one step; a recipe before or after that doesn't come back
