@@ -13,6 +13,8 @@ AskBot is easier to find your way round: a window to ask from, and answers on it
 - Skinning pins go to a spot thick with beasts in your range, not to the nearest stray one among lower mobs; beasts that only reach your range at their top level count for less and are listed last.
 - Skinning no longer sends you to crabs (crawlers can't be skinned), or to "Cat 7-30", a placeholder in Questie's data.
 
+Recipe data: ForeverRecipes 2.12.0 (unchanged).
+
 ---
 
 [![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell) Enjoying AskBot? You can [support it on Ko-fi](https://ko-fi.com/mpannell).
