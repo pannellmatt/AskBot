@@ -140,8 +140,10 @@ function Sales.OnTake(index, what)
             end
             if not count and latest then count, how = latest.q, "latest posting" end
         end
-        return add({ k = "sold", id = id, name = itemName, q = count, qs = how, price = bid, deposit = deposit or 0, cut = cut or 0,
+        local e = add({ k = "sold", id = id, name = itemName, q = count, qs = how, price = bid, deposit = deposit or 0, cut = cut or 0,
             net = (money or 0) > 0 and money or ((bid or 0) - (cut or 0) + (deposit or 0)), buyer = buyer })
+        Sales.TakeSold(e)
+        return e
     elseif invoiceType == "buyer" and what == "item" and hasItem then
         if not firstTake(index, "item") then return end
         local name, itemID, n = attached(index)
@@ -213,7 +215,16 @@ local function takeLots(id, n)
     if not next(l) then store().lots[id] = nil end
     return paid, got
 end
---- Builds the purchases from the history once: what was bought, less what crafts have used since.
+--- A sale takes what sold out of what you had, oldest first: Kingsblood bought cheap and resold
+--- (2026-12-17) stayed in the list, and the next week's elixirs were costed at its 2s 90c.
+function Sales.TakeSold(e)
+    if not (e and recording()) then return end
+    local id = e.id or idForName(e.name)
+    if not (id and (e.q or 0) > 0) then return end
+    if not store().lots then return seedLots() end -- the history already holds this sale
+    takeLots(id, e.q)
+end
+--- Builds the purchases from the history once: what was bought, less what crafts and sales have used since.
 function seedLots()
     local s = store()
     if s.lots then return end
@@ -221,6 +232,9 @@ function seedLots()
     local bySpell = AskBot.Crafts.bySpell or {}
     for _, e in ipairs(s.log) do
         if e.k == "bought" then Sales.AddLot(e)
+        elseif e.k == "sold" then
+            local id = e.id or idForName(e.name)
+            if id and (e.q or 0) > 0 then takeLots(id, e.q) end
         elseif e.k == "crafted" and e.spell and bySpell[e.spell] then
             local c = bySpell[e.spell]
             local casts = math.floor((e.q or 0) / math.max(1, c.made or 1) + 0.5)

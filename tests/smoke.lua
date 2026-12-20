@@ -2851,6 +2851,17 @@ do
         assert(log[#log].name == "Test Blade" and log[#log].cost == 200 and not log[#log].missing, "blade at the bar's cost: " .. tostring(log[#log].cost))
         table.remove(log); table.remove(log); B[999010], B[999011] = nil, nil
     end
+    do -- Mats bought and then resold leave the list: the next craft doesn't pay for them (Kingsblood, 2026-12-20).
+        local B = AskBot.Crafts.bySpell
+        B[999012] = { spell = 999012, item = 50004, made = 1, name = "Test Elixir", reagents = { { id = 50005, count = 1 } } }
+        AskBot.Sales.AddLot({ id = 50005, q = 2, price = 600, t = time() }) -- 3s each, resold
+        AskBot.Sales.AddLot({ id = 50005, q = 1, price = 70, t = time() })
+        AskBot.Sales.TakeSold({ k = "sold", id = 50005, q = 2 })
+        fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-8", 999012)
+        assert(log[#log].name == "Test Elixir" and log[#log].cost == 70, "resold mats not charged: " .. tostring(log[#log].cost))
+        table.remove(log); B[999012] = nil
+        if AskBotDB.sales.lots then AskBotDB.sales.lots[50004] = nil end
+    end
     do -- Auction history off: nothing is recorded (posts, crafts, purchases, the Auctions tab).
         AskBot.SetOption("salesLog", false)
         local n, lots = #log, AskBotDB.sales.lots and AskBotDB.sales.lots[2840] and #AskBotDB.sales.lots[2840] or 0
