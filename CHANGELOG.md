@@ -1,3 +1,14 @@
+# AskBot 1.10.2
+
+**Fixed**
+- Quest rewards that Questie's data doesn't list (many of Forever's new ones, such as Replica Crescent Necklace) now get an answer. AskBot notes each quest's rewards as you see them, in a quest giver's window or your quest log, and remembers them for all your characters. Linking such an item then says which quest rewards it. A quest you've already handed in is only learned once you see it again, for example on an alt.
+
+Recipe data: ForeverRecipes 2.12.0 (unchanged).
+
+---
+
+[![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell) Enjoying AskBot? You can [support it on Ko-fi](https://ko-fi.com/mpannell).
+
 # AskBot 1.10.1
 
 **Changed**
