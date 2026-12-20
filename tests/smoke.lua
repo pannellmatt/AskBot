@@ -296,6 +296,7 @@ local items = {
     [2320] = { name = "Coarse Thread", vendors = { 12 } },
     [999] = { name = "Horde Goods", vendors = { 13 } },
     [3000] = { name = "Gryan's Medal", questRewards = { 100 } },
+    [281290] = { name = "Replica Crescent Necklace" },                    -- a Forever reward Questie doesn't list
     [15883] = { name = "Half Pendant of Aquatic Agility" },
     [15882] = { name = "Half Pendant of Aquatic Endurance", objectDrops = { 502 } },
     [15885] = { name = "Pendant of the Sea Lion", objectDrops = { 501 } },
@@ -760,6 +761,17 @@ end
 ask("where can i get gryans medal", "Gryan's Medal|r is a reward from quest")
 -- Typed with the apostrophe: "'s" is only "is" after a question word ("what's next"), never in a name.
 ask("where can i get gryan's medal", "Gryan's Medal|r is a reward from quest", { "Sorry", "couldn't find" })
+-- Quest rewards Questie doesn't list are learned from the quest dialog (the quest may be unknown too).
+local necklace = "|cff1eff00|Hitem:281290::|h[Replica Crescent Necklace]|h|r"
+ask(necklace, "Questie doesn't know where to get")
+GetQuestID = function() return 98099 end
+GetTitleText = function() return "A Forever Quest" end
+GetNumQuestRewards = function() return 0 end
+GetNumQuestChoices = function() return 2 end
+GetQuestItemLink = function(kind, i) return kind == "choice" and (i == 1 and "|cff1eff00|Hitem:2589::|h[x]|h|r" or necklace) or nil end
+AskBot.Data.LearnDialogRewards()
+ask(necklace, { "Replica Crescent Necklace|r is a reward from quest ", "A Forever Quest|r", "seen in game" }, { "doesn't know where" })
+ask("where can i get gryans medal", { "Gryan's Medal|r is a reward from quest" }, { "seen in game" })
 ask("where does corsair's overshirt drop", "Edwin VanCleef", { "Sorry", "couldn't find" })
 ask("price of corsair's overshirt", "Corsair's Overshirt", { "Sorry", "couldn't find", "Did you mean" })
 ask("what's next", nil, { "Sorry", "couldn't find" })

@@ -941,3 +941,118 @@ function D.Rank(places, origin)
     end)
     return results, origin ~= nil
 end
+
+--------------------------------------------------------------------------------------------
+-- Quest rewards Questie doesn't list (many of Forever's new quests): learned from quest
+-- dialogs and the quest log, account-wide in AskBotDB.questRewards[itemId][questId] = name.
+--------------------------------------------------------------------------------------------
+do
+    local function itemIdOf(link) return link and tonumber(link:match("|Hitem:(%d+)")) end
+
+    local function remember(questId, title, links)
+        if not questId or questId <= 0 then return end
+        for _, link in ipairs(links) do
+            local itemId = itemIdOf(link)
+            if itemId then
+                AskBotDB = AskBotDB or {}
+                AskBotDB.questRewards = AskBotDB.questRewards or {}
+                local quests = AskBotDB.questRewards[itemId] or {}
+                AskBotDB.questRewards[itemId] = quests
+                quests[questId] = title or quests[questId] or true
+            end
+        end
+    end
+
+    --- Rewards (fixed and choices) of the quest shown in the quest giver's dialog.
+    function D.LearnDialogRewards()
+        local questId = GetQuestID and GetQuestID()
+        if not questId or questId <= 0 then return end
+        local links = {}
+        for _, kind in ipairs({ "reward", "choice" }) do
+            local n = (kind == "reward" and GetNumQuestRewards or GetNumQuestChoices)
+            for i = 1, (n and n() or 0) do links[#links + 1] = GetQuestItemLink(kind, i) end
+        end
+        remember(questId, GetTitleText and GetTitleText(), links)
+        return #links
+    end
+
+    --- Rewards of every quest in the log. Selecting entries is how the classic API reads them,
+    --- so it's skipped while the quest log is open, and the selection is put back.
+    function D.LearnLogRewards()
+        if not GetQuestLogItemLink then return end
+        if (QuestLogFrame and QuestLogFrame:IsShown()) or (QuestMapFrame and QuestMapFrame:IsShown()) then return end
+        -- Classic API (select by log index) or the modern one (select by quest id).
+        local modern = not (GetQuestLogTitle and SelectQuestLogEntry)
+        if modern and not (C_QuestLog and C_QuestLog.GetInfo and C_QuestLog.SetSelectedQuest) then return end
+        local count = modern and C_QuestLog.GetNumQuestLogEntries() or GetNumQuestLogEntries()
+        local selected
+        if modern then selected = C_QuestLog.GetSelectedQuest and C_QuestLog.GetSelectedQuest()
+        else selected = GetQuestLogSelection and GetQuestLogSelection() end
+        for i = 1, count do
+            local title, isHeader, questId
+            if modern then
+                local info = C_QuestLog.GetInfo(i)
+                if info then title, isHeader, questId = info.title, info.isHeader, info.questID end
+            else
+                title, _, _, isHeader, _, _, _, questId = GetQuestLogTitle(i)
+            end
+            if not isHeader and questId and questId > 0 then
+                if modern then C_QuestLog.SetSelectedQuest(questId) else SelectQuestLogEntry(i) end
+                local links = {}
+                for _, kind in ipairs({ "reward", "choice" }) do
+                    local n = (kind == "reward" and GetNumQuestLogRewards or GetNumQuestLogChoices)
+                    for j = 1, (n and n() or 0) do links[#links + 1] = GetQuestLogItemLink(kind, j) end
+                end
+                remember(questId, title, links)
+            end
+        end
+        if selected and selected > 0 then
+            if modern then C_QuestLog.SetSelectedQuest(selected) else SelectQuestLogEntry(selected) end
+        end
+    end
+
+    --- Quests that reward an item: Questie's, then learned ones it doesn't list.
+    function D.QuestRewards(itemId)
+        local out, seen = {}, {}
+        for _, q in ipairs(ItemDB.questRewards and ItemDB.questRewards(itemId) or {}) do
+            if not seen[q] then seen[q] = true; out[#out + 1] = q end
+        end
+        local learned = AskBotDB and AskBotDB.questRewards and AskBotDB.questRewards[itemId]
+        local extra = {}
+        for q in pairs(learned or {}) do if not seen[q] then extra[#extra + 1] = q end end
+        table.sort(extra)
+        for _, q in ipairs(extra) do out[#out + 1] = q end
+        return out
+    end
+
+    --- A quest's name: Questie's, else the one seen with its rewards.
+    function D.QuestName(questId)
+        local name = QuestDB.name(questId)
+        if name then return name end
+        for _, quests in pairs(AskBotDB and AskBotDB.questRewards or {}) do
+            if type(quests[questId]) == "string" then return quests[questId] end
+        end
+    end
+
+    local frame = CreateFrame("Frame")
+    local pending
+    local function logSoon()
+        if pending then return end
+        pending = true
+        C_Timer.After(1, function() pending = false; pcall(D.LearnLogRewards) end)
+    end
+    for _, event in ipairs({ "PLAYER_LOGIN", "QUEST_DETAIL", "QUEST_COMPLETE", "QUEST_ACCEPTED", "QUESTLOG_CLOSED" }) do
+        pcall(frame.RegisterEvent, frame, event)
+    end
+    frame:SetScript("OnEvent", function(_, event)
+        if event == "QUEST_DETAIL" or event == "QUEST_COMPLETE" then
+            -- Reward links can be missing until the items are cached: look again shortly.
+            pcall(D.LearnDialogRewards)
+            C_Timer.After(1, function() pcall(D.LearnDialogRewards) end)
+        elseif event == "PLAYER_LOGIN" then
+            C_Timer.After(15, logSoon)
+        else
+            logSoon()
+        end
+    end)
+end

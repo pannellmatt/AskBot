@@ -153,7 +153,7 @@ end
 --- each copied with `via` text, e.g. "reward for The Symbol of Life".
 local function questNpcPlaces(questIds, field, viaText, out)
     for _, q in ipairs(questIds or {}) do
-        local who = QuestDB[field](q) or {}
+        local who = QuestDB.name(q) and QuestDB[field](q) or {} -- learned rewards: Questie may lack the quest
         for _, p in ipairs(placesForIds(who[1], who[2], true)) do
             local copy = {}
             for k, v in pairs(p) do copy[k] = v end
@@ -191,7 +191,7 @@ local function itemSources(itemId, questId)
     if #drops > 0 then return drops, false end
 
     -- Quest items: who rewards it, or hands it out (ask them again if you lost it).
-    questNpcPlaces(ItemDB.questRewards and ItemDB.questRewards(itemId), "finishedBy", "reward for", drops)
+    questNpcPlaces(D.QuestRewards(itemId), "finishedBy", "reward for", drops)
     questNpcPlaces(D.givenBy[itemId], "startedBy", "given with", drops)
     return drops, false
 end
@@ -497,7 +497,7 @@ local function answerItem(query, mode, hits, others)
             accept = function(e) return npc(e) or obj(e) or bossLoot(e) end
         else
             local function crafted(e) return AskBot.Crafts.byItem and AskBot.Crafts.byItem[e[2]] ~= nil end
-            local sources = { has("vendors"), has("npcDrops"), has("objectDrops"), has("questRewards"), has("itemDrops"), bossLoot, crafted }
+            local sources = { has("vendors"), has("npcDrops"), has("objectDrops"), function(e) return #D.QuestRewards(e[2]) > 0 end, has("itemDrops"), bossLoot, crafted }
             accept = function(e)
                 for _, f in ipairs(sources) do if f(e) then return true end end
                 return false
@@ -592,11 +592,22 @@ local function answerItem(query, mode, hits, others)
     end
 
     if mode ~= "buy" then
-        local rewards = collectItem(hits, "questRewards")
+        local rewards, seenQuest = {}, {}
+        for _, e in ipairs(hits) do
+            for _, q in ipairs(D.QuestRewards(e[2])) do
+                if not seenQuest[q] then seenQuest[q] = true; rewards[#rewards + 1] = q end
+            end
+        end
         for i = 1, math.min(2, #rewards) do
             anything = true
-            say(GOLD .. name .. "|r is a reward from quest " .. GOLD .. (QuestDB.name(rewards[i]) or rewards[i]) .. "|r " ..
-                GREY .. "(/askbot who gives " .. (QuestDB.name(rewards[i]) or "") .. ")|r")
+            local questName = D.QuestName(rewards[i])
+            local line = GOLD .. name .. "|r is a reward from quest " .. GOLD .. (questName or rewards[i]) .. "|r"
+            if QuestDB.name(rewards[i]) then
+                line = line .. " " .. GREY .. "(/askbot who gives " .. questName .. ")|r"
+            else
+                line = line .. " " .. GREY .. "(seen in game; Questie doesn't have this quest)|r"
+            end
+            say(line)
         end
         local containers = collectItem(hits, "itemDrops")
         for i = 1, math.min(2, #containers) do
