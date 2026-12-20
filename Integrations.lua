@@ -367,9 +367,30 @@ local function call(fn, id)
     return ok and v or nil
 end
 
--- Items AskBot just refreshed through Auctionator (item id -> server time): its price is then
--- newer than any AHDB scan from before.
+-- When Auctionator last stored each item's price (item id -> server time): its price is then
+-- newer than any AHDB scan from before. Auctionator only keeps the day, so AskBot notes the time
+-- itself as Auctionator stores a price: the Sell tab's check of an item, a search, its own scans,
+-- and /ab refresh prices. Kept for a day in AskBotDB.ahSeen, so a /reload doesn't lose it.
+local SEEN_SECONDS = 86400
 local refreshedAt = {}
+local hookedDB
+--- Hooks Auctionator's price database (once per instance; it's made when Auctionator loads).
+function Prices.WatchAuctionator()
+    local db = Prices.Available() and Auctionator.Database
+    if type(db) ~= "table" or type(db.SetPrice) ~= "function" or hookedDB == db or not hooksecurefunc then return end
+    AskBotDB = AskBotDB or {}
+    local seen = AskBotDB.ahSeen
+    if type(seen) ~= "table" then seen = {}; AskBotDB.ahSeen = seen end
+    local now = GetServerTime and GetServerTime() or 0
+    for id, t in pairs(refreshedAt) do if t > (seen[id] or 0) then seen[id] = t end end
+    for id, t in pairs(seen) do if now - t > SEEN_SECONDS then seen[id] = nil end end
+    refreshedAt = seen
+    hookedDB = db
+    hooksecurefunc(db, "SetPrice", function(_, key, price)
+        local id = type(key) == "string" and key:match("^%d+$") and tonumber(key)
+        if id and price and price > 0 and GetServerTime then refreshedAt[id] = GetServerTime() end
+    end)
+end
 
 --- AHDB's last scan of the item at your faction's AH: lowest buyout, server time; nil if none.
 local function lastScan(id)

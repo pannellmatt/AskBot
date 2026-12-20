@@ -875,6 +875,24 @@ AuctionDB = { PlayerHouse = function() return "Alliance" end,
 ask("cost to complete westfall stew", "x 9s |cffff8040usually 5s|r = 36s")
 ask("ah quests", "x 9s |cffff8040usually 5s|r = 36s")
 AuctionDB = nil
+do -- A price Auctionator stores after AHDB's scan (its Sell tab check) is the newer one, though both are "today".
+    local P, gst, hsf = AskBot.Prices, GetServerTime, hooksecurefunc
+    local T = os.time() + 100000
+    GetServerTime = function() return T end
+    hooksecurefunc = function(t, k, post) local orig = t[k]; t[k] = function(...) local r = { orig(...) }; post(...); return unpack(r) end end
+    local keepPrice, keepAge = ahPrices[2589], ahAges[2589]
+    ahPrices[2589], ahAges[2589] = 400, 0
+    AuctionDB = { PlayerHouse = function() return "Alliance" end, LastPrice = function() return { T - 600, 900 } end }
+    assert(P.Auction(2589) == 900, "AHDB's newer scan first: " .. tostring(P.Auction(2589)))
+    Auctionator.Database = { SetPrice = function(_, key, price) ahPrices[tonumber(key)] = price end }
+    P.WatchAuctionator()
+    P.WatchAuctionator() -- hooks once
+    Auctionator.Database:SetPrice("2589", 650)
+    assert(P.Auction(2589) == 650, "Auctionator's later check wins: " .. tostring(P.Auction(2589)))
+    assert(AskBotDB.ahSeen[2589] == T, "check time kept")
+    Auctionator.Database, AuctionDB, GetServerTime, hooksecurefunc = nil, nil, gst, hsf
+    ahPrices[2589], ahAges[2589] = keepPrice, keepAge
+end
 bags[2589] = nil
 -- Quest names are links: clicking one asks about that quest.
 do

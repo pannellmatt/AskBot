@@ -160,6 +160,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         waitForData()
         pcall(AskBot.Lockpicking.HookTooltip)
         pcall(AskBot.Sales.Hook)
+        pcall(AskBot.Prices.WatchAuctionator)
         C_Timer.After(20, function() pcall(AskBot.Crafts.RecordItemInfo) end)
         C_Timer.After(12, function() pcall(AskBot.Sales.LoginTips) end)
     elseif event == "TAXIMAP_OPENED" then
@@ -232,6 +233,7 @@ events:SetScript("OnEvent", function(_, event, ...)
             if not ok and geterrorhandler then geterrorhandler()(err) end
         end)
     elseif event == "AUCTION_HOUSE_SHOW" then
+        pcall(AskBot.Prices.WatchAuctionator)
         -- A refresh was asked for away from the AH; give Auctionator a moment to set up.
         if AskBotCharDB and AskBotCharDB.refreshPending then
             C_Timer.After(1.5, function() refreshPrices(true) end)
