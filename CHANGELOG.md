@@ -1,3 +1,17 @@
+# AskBot 1.10.3
+
+**Fixed**
+- Craft costs on the My sales page no longer count mats you bought and then sold again. Herbs bought cheaply and resold stayed on AskBot's list of what you'd paid for, so later crafts were charged for them at old prices (Elixir of Ogre Strength showed 2s 14c each instead of about 1s 35c). A sale now takes those mats off the list, oldest first. Costs AskBot has already recorded aren't changed.
+
+**Changed**
+- A price check in Auctionator (putting an item in its Sell tab, or a search) now counts as the newest price when it's later than your last AuctionDB scan. Before, a scan earlier the same day won, because Auctionator only keeps the day of a price. This affects tips, price answers, the junk check and tooltips; the My sales page still uses AuctionDB's scans.
+
+Recipe data: ForeverRecipes 2.12.0 (unchanged).
+
+---
+
+[![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell) Enjoying AskBot? You can [support it on Ko-fi](https://ko-fi.com/mpannell).
+
 # AskBot 1.10.2
 
 **Fixed**
