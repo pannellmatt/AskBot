@@ -1,3 +1,14 @@
+# AskBot 1.10.4
+
+**Changed**
+- Recipe data updated from ForeverRecipes 2.12.0 to 2.15.4: one new recipe (Centaur Hoofwarmers, Leatherworking) and 42 changed, mostly high-level Alchemy elixirs, potions and flasks, plus some Blacksmithing, Engineering, First Aid and Cooking.
+
+Recipe data: ForeverRecipes 2.15.4.
+
+---
+
+[![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell) Enjoying AskBot? You can [support it on Ko-fi](https://ko-fi.com/mpannell).
+
 # AskBot 1.10.3
 
 **Fixed**
