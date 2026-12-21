@@ -1711,7 +1711,8 @@ local ROUTE_PATTERNS = {
     "^quickest route to (.+)$", "^fastest route to (.+)$", "^best route to (.+)$", "^route to (.+)$",
     "^quickest way to (.+)$", "^fastest way to (.+)$", "^best way to (.+)$", "^how do i get to (.+)$",
     "^how to get to (.+)$", "^how do i go to (.+)$", "^how do i travel to (.+)$", "^directions to (.+)$",
-    "^take me to (.+)$", "^travel to (.+)$", "^way to (.+)$", "^go to (.+)$",
+    "^take me to (.+)$", "^travel to (.+)$", "^way to (.+)$", "^go to (.+)$", "^get to (.+)$",
+    "^how can i get to (.+)$", "^how do i reach (.+)$", "^path to (.+)$",
 }
 
 --- Where to aim for in a zone: its friendly flight masters (the town), else its innkeepers,
@@ -1761,13 +1762,28 @@ local function routeSubject(q)
         local s = q:match(pattern)
         if s then
             s = s:gsub("^get to ", ""):gsub("^go to ", ""):gsub("^the ", ""):gsub(" from here$", ""):gsub(" now$", "")
+            -- A dungeon by its whole or short name ("wailing caverns", "wc"): its entrance.
+            local d = AskBot.Quests.findDungeon(s, true)
+            if d and D.DungeonEntranceSpawns(d.areaId) then return s, d end
             if zoneDestinations(D.NameKey(s)) then return s end
             return nil
         end
     end
 end
 
-local function answerRouteTo(subject)
+local function answerRouteTo(subject, dungeon)
+    if dungeon then
+        local spawns = D.DungeonEntranceSpawns(dungeon.areaId)
+        local r = D.Rank({ { kind = "entrance", name = dungeon.name .. " entrance", spawns = spawns } })[1]
+        if not r or not r.time then
+            return say("I can't work out a way to " .. GOLD .. dungeon.name .. "|r from here.")
+        end
+        local steps = r.steps or {}
+        local route = #steps > 0 and D.RouteText(steps) or (r.dist and ("ride " .. formatTime(r.time))) or ""
+        say("Quickest way to " .. GOLD .. dungeon.name .. "|r, " .. formatTime(r.time) .. ":")
+        say("  " .. (route ~= "" and (route .. " - ") or "") .. "the entrance " .. pinLink(r.place, r.spawn, dungeon.name))
+        return autoPin(r.place, r.spawn, dungeon.name)
+    end
     local places, map, kind = zoneDestinations(D.NameKey(subject))
     local zoneName = D.ZoneName(map)
     local r = D.Rank(places)[1]

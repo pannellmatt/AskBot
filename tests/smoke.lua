@@ -1028,6 +1028,10 @@ ask("quickest route to redridge", { "Quickest way to |cffffd100Redridge Mountain
 ask("how do i get to darkshore", { "Quickest way to |cffffd100Darkshore|r", "boat" })
 ask("route to hand in", "Hand-in route", { "Quickest way" })
 ask("how do i get to the defias brotherhood", "Defias Brotherhood", { "Quickest way" })
+-- A dungeon by name or short name: the way to its entrance, not an item search.
+for _, q in ipairs({ "get to the deadmines", "get to deadmines", "how do i get to vc", "route to the deadmines" }) do
+    ask(q, { "Quickest way to |cffffd100The Deadmines|r", "the entrance" }, { "couldn't find" })
+end
 ask("where should i quest next?", { "Where to quest at level 20:", "Redridge Mountains", "Quests you can pick up",
     "Wanted Poster" })
 ask("dungeons", { "Dungeons for level 20:", "The Deadmines|r (10-26)", "[loot]", "entrance Westfall 42.6, 71.8" },
