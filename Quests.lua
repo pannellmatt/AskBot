@@ -1131,6 +1131,7 @@ local DUNGEON_ALIASES = {
     ulda = { "uldaman" }, zf = { "zulfarrak" }, mara = { "maraudon" }, st = { "sunken temple", "atalhakkar" },
     ["sunken temple"] = { "sunken temple", "atalhakkar" }, brd = { "blackrock depths" }, lbrs = { "blackrock spire" },
     ubrs = { "blackrock spire" }, strat = { "stratholme" }, scholo = { "scholomance" },
+    rol = { "ruins of lordaeron" },
 }
 
 --- A dungeon from Questie's table by name or short name. `exactOnly`: the whole name

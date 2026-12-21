@@ -1712,7 +1712,8 @@ local ROUTE_PATTERNS = {
     "^quickest way to (.+)$", "^fastest way to (.+)$", "^best way to (.+)$", "^how do i get to (.+)$",
     "^how to get to (.+)$", "^how do i go to (.+)$", "^how do i travel to (.+)$", "^directions to (.+)$",
     "^take me to (.+)$", "^travel to (.+)$", "^way to (.+)$", "^go to (.+)$", "^get to (.+)$",
-    "^how can i get to (.+)$", "^how do i reach (.+)$", "^path to (.+)$",
+    "^how can i get to (.+)$", "^how do i reach (.+)$", "^path to (.+)$", "^getting to (.+)$",
+    "^get me to (.+)$", "^going to (.+)$", "^directions for (.+)$",
 }
 
 --- Where to aim for in a zone: its friendly flight masters (the town), else its innkeepers,
