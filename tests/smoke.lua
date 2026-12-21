@@ -1033,6 +1033,9 @@ ask("where should i quest next?", { "Where to quest at level 20:", "Redridge Mou
 ask("dungeons", { "Dungeons for level 20:", "The Deadmines|r (10-26)", "[loot]", "entrance Westfall 42.6, 71.8" },
     { "Blackrock Depths" })
 ask("dungeons for level 55", "Blackrock Depths|r (48-60)", { "Deadmines" })
+for _, q in ipairs({ "what is my next dungeon", "my next dungeon", "next dungeon", "what's my next dungeon" }) do
+    ask(q, "Dungeons for level 20:")
+end
 
 -- Dungeon prep: the Deadmines' quests for a level 20 warrior. 142 to pick up, 143 after it,
 -- 144 at level 22, the warrior quest (objective inside) yes, the paladin one no.

@@ -161,7 +161,7 @@ local SPECIAL = {
     { "dungeons", {
         "^dungeons? for level (%d+)$", "^dungeons? at level (%d+)$", "^level (%d+) dungeons?$",
         "^dungeons?$", "^dungeons? for me$", "^dungeons? for my level$", "^what dungeons?", "^which dungeons?",
-        "^recommend a dungeon", "^suggest a dungeon", "^any dungeons" } },
+        "^recommend a dungeon", "^suggest a dungeon", "^any dungeons", "next dungeons?$" } },
     { "rares", {
         "^rares?$", "^rares? here$", "^rares? nearby$", "^rares? near me$", "^rares? around", "^nearby rares$",
         "^any rares", "^where are the rares", "^rare mobs?" } },
