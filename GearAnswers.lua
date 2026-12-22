@@ -217,10 +217,10 @@ local function answerUpgrades(slots, words)
             return a.gain > b.gain
         end)
         local function dungeonText(e)
-            local lr = e.inst.levelRange
+            local lo, hi = AskBot.Loot.Levels(e.inst)
             local entrance = AskBot.Loot.EntrancePlace(e.inst)
             local r = entrance and D.Rank({ entrance })[1]
-            return GOLD .. e.inst.name .. "|r" .. (lr and (" lvl " .. lr[1] .. "-" .. (lr[3] or lr[2])) or "") .. ": "
+            return GOLD .. e.inst.name .. "|r" .. (lo and (" lvl " .. lo .. "-" .. hi) or "") .. ": "
                 .. #e.labels .. " upgrade" .. (#e.labels == 1 and "" or "s") .. " (" .. table.concat(e.labels, ", ") .. ")"
                 .. (r and (" - " .. shortHow(r) .. " " .. pinLink(r.place, r.spawn, e.inst.name)) or "")
         end

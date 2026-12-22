@@ -328,6 +328,20 @@ function Crafts.Colour(c, skill)
     return "grey"
 end
 
+--- An instance's levels: low, high, or nil. Its quests' levels (D.DungeonLevels) when it has
+--- quests, as they follow Forever's changes; else AtlasLoot's recommended range. AtlasLoot's
+--- LevelRange is { minEnter, recMin, recMax }, and the minimum to enter isn't a level to go at.
+function Loot.Levels(instance)
+    if instance.areaId then
+        local lo, hi = D.DungeonLevels(instance.areaId)
+        if lo then return lo, hi end
+    end
+    local r = instance.levelRange
+    if not (r and r[1]) then return nil end
+    if #r >= 3 then return r[2], r[3] end
+    return r[1], r[#r]
+end
+
 --- A place for the instance's entrance(s), from QuestieDB's dungeon table, or nil.
 function Loot.EntrancePlace(instance)
     if instance.entrance ~= nil then return instance.entrance or nil end

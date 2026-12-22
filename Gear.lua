@@ -543,8 +543,7 @@ function Gear.Candidates(opts)
     local L = AskBot.Loot
     if L and L.status == "ready" then
         for _, inst in ipairs(L.instances) do
-            local lr = inst.levelRange
-            local lo, hi = lr and lr[1], lr and (lr[3] or lr[2])
+            local lo, hi = L.Levels(inst)
             if lo and hi and lo <= level + Gear.LEVEL_AHEAD and hi >= level then
                 for _, boss in ipairs(inst.bosses) do
                     for _, id in ipairs(boss.items) do

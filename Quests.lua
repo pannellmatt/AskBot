@@ -701,8 +701,8 @@ local function answerBossLoot(boss)
 end
 
 local function answerInstanceLoot(instance)
-    local range = instance.levelRange
-    local levels = range and (" (levels " .. range[1] .. "-" .. range[#range] .. ")") or ""
+    local lo, hi = AskBot.Loot.Levels(instance)
+    local levels = lo and (" (levels " .. lo .. "-" .. hi .. ")") or ""
     say(GOLD .. instance.name .. "|r" .. levels .. ", bosses:")
     local parts = {}
     for _, boss in ipairs(instance.bosses) do
@@ -1227,8 +1227,9 @@ local function answerDungeonPrep(d)
             end
         end
     end
-    local range = inst and inst.levelRange
-    local heading = GOLD .. d.name .. "|r" .. (range and range[1] and (" (lvl " .. range[1] .. "-" .. range[#range] .. ")") or "")
+    local lo, hi = D.DungeonLevels(d.areaId)
+    if not lo and inst then lo, hi = AskBot.Loot.Levels(inst) end
+    local heading = GOLD .. d.name .. "|r" .. (lo and (" (lvl " .. lo .. "-" .. hi .. ")") or "")
     local spawns = D.DungeonEntranceSpawns(d.areaId)
     local entrance = spawns and D.Rank({ { kind = "entrance", name = d.name .. " entrance", spawns = spawns } })[1]
     if entrance then

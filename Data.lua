@@ -228,6 +228,28 @@ function D.DungeonNames()
     return dungeonNames
 end
 
+--- A dungeon's levels, from its quests as Questie's Journey shows them: the narrowest band
+--- holding three quarters of their levels, so a stray high quest doesn't stretch it. These
+--- follow Forever's changes (Scarlet Monastery is 33-38 there; AtlasLoot still says 26-45).
+--- Returns low, high, or nil for an area that isn't a dungeon with quests.
+local DUNGEON_LEVEL_SHARE = 0.75
+function D.DungeonLevels(areaId)
+    local d = dungeonFor(areaId)
+    local levels = d and d.questLevels
+    if not levels or #levels == 0 then return nil end
+    if not d.levels then
+        table.sort(levels)
+        local count = math.ceil(#levels * DUNGEON_LEVEL_SHARE)
+        local low, high = levels[1], levels[count]
+        for first = 2, #levels - count + 1 do
+            local last = first + count - 1
+            if levels[last] - levels[first] < high - low then low, high = levels[first], levels[last] end
+        end
+        d.levels = { low, high }
+    end
+    return d.levels[1], d.levels[2]
+end
+
 --- Spawns at a dungeon's entrance(s), each marked with the dungeon's name; nil if the area
 --- isn't a dungeon Questie knows the entrance of.
 function D.DungeonEntranceSpawns(areaId)
@@ -514,8 +536,17 @@ function D.BuildIndex()
     end
 
     -- Quest givers and level ranges, for "quests near me"
+    loadDungeons()
     for i = 1, #questIds do
         local id = questIds[i]
+        -- A dungeon's quests give its levels (D.DungeonLevels).
+        local zone = QuestDB.zoneOrSort and QuestDB.zoneOrSort(id)
+        local dungeon = zone and zone > 0 and dungeonByArea[zone]
+        local qLevel = dungeon and QuestDB.questLevel(id)
+        if qLevel and qLevel > 0 then
+            dungeon.questLevels = dungeon.questLevels or {}
+            table.insert(dungeon.questLevels, qLevel)
+        end
         local by = QuestDB.startedBy(id)
         local npcs, objects = by and by[1], by and by[2]
         if (npcs and #npcs > 0) or (objects and #objects > 0) then

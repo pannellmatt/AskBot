@@ -691,7 +691,7 @@ ask("where do linen cloths drop", "Defias Thug")
 -- AtlasLoot: boss loot, instance loot, gear drops; Auctionator: prices
 ask("what does vancleef drop", { "Edwin VanCleef|r (The Deadmines) drops:", "Cape of the Brotherhood", "23%",
     "Entrance: Westfall 42.6, 71.8" })
-ask("deadmines loot", { "The Deadmines|r (levels 10-26), bosses:", "[Rhahk'Zor]", "[Edwin VanCleef]", "Entrance:" })
+ask("deadmines loot", { "The Deadmines|r (levels 17-24), bosses:", "[Rhahk'Zor]", "[Edwin VanCleef]", "Entrance:" })
 ask("vancleef", "Edwin VanCleef|r (The Deadmines) drops:")
 ask("where does rockslicer drop", { "Rhahk'Zor|r", "3.9%", "The Deadmines, entrance Westfall 42.6, 71.8" })
 ask("what does hogger drop", "AtlasLoot has no loot table")
@@ -1035,9 +1035,9 @@ for _, q in ipairs({ "get to the deadmines", "get to deadmines", "how do i get t
 end
 ask("where should i quest next?", { "Where to quest at level 20:", "Redridge Mountains", "Quests you can pick up",
     "Wanted Poster" })
-ask("dungeons", { "Dungeons for level 20:", "The Deadmines|r (10-26)", "[loot]", "entrance Westfall 42.6, 71.8" },
+ask("dungeons", { "Dungeons for level 20:", "The Deadmines|r (17-24)", "[loot]", "entrance Westfall 42.6, 71.8" },
     { "Blackrock Depths" })
-ask("dungeons for level 55", "Blackrock Depths|r (48-60)", { "Deadmines" })
+ask("dungeons for level 55", "Blackrock Depths|r (52-60)", { "Deadmines" })
 for _, q in ipairs({ "what is my next dungeon", "my next dungeon", "next dungeon", "what's my next dungeon" }) do
     ask(q, "Dungeons for level 20:")
 end
@@ -1045,11 +1045,11 @@ end
 -- Dungeon prep: the Deadmines' quests for a level 20 warrior. 142 to pick up, 143 after it,
 -- 144 at level 22, the warrior quest (objective inside) yes, the paladin one no.
 doable[142], doable[146] = true, true
-ask("what do i need before deadmines", { "The Deadmines|r (lvl 10-26): entrance 230 yds", "[loot]",
+ask("what do i need before deadmines", { "The Deadmines|r (lvl 17-24): entrance 230 yds", "[loot]",
     "Pick up from |cffffd100Ander Germaine|r, ~2 min flying", "Red Silk Bandanas",
     "[20] Warrior Errand", "Later: ", "Underground Assault|r|cffaaaaaa (needs 22)",
     "Not available yet: |cff71d5ff|Haddon:askbot:" }, { "Test of Righteousness", "Bounty on Murlocs" })
-ask("vc quests", "The Deadmines|r (lvl 10-26)")
+ask("vc quests", "The Deadmines|r (lvl 17-24)")
 ask("prep for the deadmines", "Red Silk Bandanas")
 ask("what do i need before oh brother", { "Red Silk Bandanas" }, { "entrance" }) -- a quest, not the dungeon
 doable[142], doable[146] = nil, nil
@@ -1213,7 +1213,7 @@ do
         "Chest: ", "Blackened Defias Armor", "(at 21)", "The Deadmines",
         "Back: ", "Cape of the Brotherhood", "empty slot", "Edwin VanCleef|r |cff66cc3323%",
         "Ring: ", "Silver Ring", "AH ",
-        "Best dungeon:|r |cffffd100The Deadmines|r lvl 10-26: 3 upgrades (" }) do
+        "Best dungeon:|r |cffffd100The Deadmines|r lvl 17-24: 3 upgrades (" }) do
         if not text:find(e, 1, true) then failures = failures + 1; print("   !! FAIL: expected " .. e) end
     end
     for _, r in ipairs({ "Apprentice Wand", "Guessing", "Checking" }) do
@@ -1228,7 +1228,7 @@ ask("upgrades chest", "Upgrades for", { "Blackened Defias Armor" })
 gear[10399][5] = 21
 -- Dungeon drops only, with the dungeons ranked
 ask("what boss drops are good for me?", { "Upgrades from dungeons for Arms Warrior", "Chest: ", "Blackened Defias Armor",
-    "Back: ", "Two-hander: ", "By dungeon:", "The Deadmines|r lvl 10-26: 3 upgrades (" },
+    "Back: ", "Two-hander: ", "By dungeon:", "The Deadmines|r lvl 17-24: 3 upgrades (" },
     { "Silver Ring", "Militia", "Market Tunic", "Sorry" })
 ask("upgrades from quests", { "Upgrades from quests for", "Militia Leggings" }, { "Rockslicer", "Silver Ring" })
 ask("what does vancleef drop", "Edwin VanCleef", { "Upgrades" })

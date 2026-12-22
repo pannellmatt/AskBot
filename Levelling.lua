@@ -441,11 +441,9 @@ end
 local function dungeonsFor(level)
     local fits = {}
     for _, inst in ipairs(AskBot.Loot.instances) do
-        local range = inst.levelRange
-        if range and range[1] then
-            local lo, hi = range[1], range[#range]
-            local best = #range >= 3 and range[2] or (lo + hi) / 2
-            if level >= lo and level <= hi then fits[#fits + 1] = { inst = inst, lo = lo, hi = hi, best = best } end
+        local lo, hi = AskBot.Loot.Levels(inst)
+        if lo and level >= lo and level <= hi then
+            fits[#fits + 1] = { inst = inst, lo = lo, hi = hi, best = (lo + hi) / 2 }
         end
     end
     table.sort(fits, function(a, b) return math.abs(a.best - level) < math.abs(b.best - level) end)
