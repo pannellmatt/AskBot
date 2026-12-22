@@ -1,3 +1,19 @@
+# AskBot 1.11.0
+
+**New**
+- Ask the way to a dungeon: "get to Wailing Caverns", "how do I get to WC", "getting to Ruins of Lordaeron" (or "RoL"). You get the quickest route to the entrance, with a pin. It takes the dungeon's full name or its usual short name.
+- "What is my next dungeon" (or "next dungeon") lists the dungeons for your level, the same as "dungeons".
+- More ways to ask for a route: "get to", "getting to", "get me to", "going to", "how can I get to", "how do I reach", "path to", "directions for".
+
+**Fixed**
+- Routes take a boat or zeppelin on your own continent when it's quicker, such as Menethil Harbor to Southshore or Grom'gol to Undercity. Before, a place on the same continent was always a straight ride or flight.
+
+Recipe data: ForeverRecipes 2.15.5 (no recipe changes from 2.15.4).
+
+---
+
+[![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell) Enjoying AskBot? You can [support it on Ko-fi](https://ko-fi.com/mpannell).
+
 # AskBot 1.10.4
 
 **Changed**
