@@ -91,7 +91,7 @@ local maps = {
     [1454] = { "Orgrimmar", 0, 0, 1 },
     [1434] = { "Stranglethorn Vale", 2000, 2000, 0 }, [1411] = { "Durotar", 1000, 0, 1 },
     [1439] = { "Darkshore", 3000, 0, 1 }, [1438] = { "Teldrassil", 3000, -2000, 1 },
-    [1413] = { "The Barrens", 3000, 2000, 1 },
+    [1413] = { "The Barrens", 3000, 2000, 1 }, [1420] = { "Tirisfal Glades", 2000, 30000, 0 },
 }
 -- The game's map pin (one at a time) and its chat link
 local userWaypoint
@@ -1062,6 +1062,25 @@ ask("where is jannok breezesong", { "Jannok Breezesong", "boat Stormwind Harbor 
 faction = "Horde"
 ask("skinner please", { "Horde Skinner", "Orc Skinner|r <Skinning Trainer> - Orgrimmar", "zeppelin Grom'gol > Orgrimmar" },
     { "Helene", "other continent" })
+-- Same continent, but the zeppelin beats the long ride: Grom'gol > Undercity (Tirisfal far north).
+do
+    local pos = hbd.GetPlayerWorldPosition
+    hbd.GetPlayerWorldPosition = function() return 2310, 2295, 0 end -- at Grom'gol
+    local place = { kind = "entrance", name = "Test entrance", spawns = {
+        { uiMapId = 1420, x = 62, y = 60, wx = 2620, wy = 30600, inst = 0 } } }
+    local r = AskBot.Data.Rank({ place })[1]
+    local text = r and AskBot.Data.RouteText(r.steps) or ""
+    if not text:find("zeppelin Grom'gol > Undercity", 1, true) then
+        failures = failures + 1; print("   !! FAIL: expected the zeppelin on the same continent, got: " .. text)
+    end
+    -- Close by, it's a straight ride.
+    place.spawns[1] = { uiMapId = 1434, x = 40, y = 30, wx = 2400, wy = 2300, inst = 0 }
+    r = AskBot.Data.Rank({ place })[1]
+    if not (r and #r.steps == 0) then
+        failures = failures + 1; print("   !! FAIL: expected a straight ride, got: " .. AskBot.Data.RouteText(r and r.steps))
+    end
+    hbd.GetPlayerWorldPosition = pos
+end
 faction = "Alliance"
 
 -- Quest items Questie can't place, modelled as Questie has Trial of the Sea Lion: the objective

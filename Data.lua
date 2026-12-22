@@ -891,14 +891,16 @@ function D.Rank(places, origin)
                 spawn.point = spawn.point or { x = spawn.wx, y = spawn.wy, inst = spawn.inst }
                 local t, step = leg(ctx, origin, spawn.point)
                 best = { place = place, spawn = spawn, dist = dist, time = t, steps = withStep({}, step) }
-            else
-                -- Another continent: via the dock that gets there soonest.
+            end
+            -- Another continent, or a boat or zeppelin on this one (Grom'gol to Undercity):
+            -- via the dock that gets there soonest.
+            do
                 local cost, steps = docks()
                 local bestSpawn, bestDock, bestGuess
                 for _, s in ipairs(place.spawns) do
                     if s.wx then
                         for n, c in pairs(cost) do
-                            if n.inst == s.inst then
+                            if n.inst == s.inst and #steps[n] > 0 then
                                 local guess = c + HBD:GetWorldDistance(n.inst, n.x, n.y, s.wx, s.wy) / ctx.run
                                 if not bestGuess or guess < bestGuess then bestSpawn, bestDock, bestGuess = s, n, guess end
                             end
@@ -908,8 +910,11 @@ function D.Rank(places, origin)
                 if bestSpawn then
                     bestSpawn.point = bestSpawn.point or { x = bestSpawn.wx, y = bestSpawn.wy, inst = bestSpawn.inst }
                     local t, step = leg(ctx, bestDock, bestSpawn.point)
-                    best = { place = place, spawn = bestSpawn, time = cost[bestDock] + (t or 0),
-                        steps = withStep(steps[bestDock], step) }
+                    local time = cost[bestDock] + (t or 0)
+                    -- On this continent only when it beats going straight there by a minute.
+                    if not (best and best.time) or time < best.time - 60 then
+                        best = { place = place, spawn = bestSpawn, time = time, steps = withStep(steps[bestDock], step) }
+                    end
                 end
             end
         end
