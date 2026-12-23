@@ -47,6 +47,10 @@ about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: never
 - **Guessed** (all in `service/AskBot.Planner.Core/Guesses.cs`, and listed on the pages): the numbers above, a 300 s respawn where it isn't known
   (nearly everywhere), and one item per drop until you've looted the item yourself (forever-db has no quantities). XP neither you nor forever-db
   has recorded follows Classic's rule.
+- **In game**: after each rebuild the service writes the same farms to a small addon, `Interface\AddOns\AskBot_Data`, for `/ab where should I grind`,
+  `/ab best farm` and `/ab farm <item>`. Restart the game once after it first appears. The game reads it at login or `/reload`, but the service
+  rebuilds a few seconds after a `/reload`, so new AH prices show in game from the next one; your kill times are live. It counts 2 hours a day and
+  no elites. After uninstalling the service, delete that folder.
 - Left out: rares, bosses, dungeons, spots with fewer than 3 mobs, quest items, and mobs friendly to either side.
 
 Data used (`build.lua`):

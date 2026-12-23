@@ -3107,5 +3107,51 @@ do
     UnitExists, UnitGUID, UnitName, IsInGroup, CanLootUnit = realExists, realGUID, realName, realGroup, nil
 end
 
+-- Where to farm: AskBot_Data as the planner service writes it, ranked with your own kill times ----
+do
+    local savedFarm, savedMax = AskBotDB.farm, AskBotDB.maxResults
+    AskBotDB.farm, AskBotDB.maxResults = nil, 3
+    AskBotServiceData = nil
+    ask("where should I grind", "I need farm data for that.")
+    ask("best farm", "I need farm data for that.")
+    ask("farm linen cloth", "Linen Cloth", { "I need farm data", "an hour" }) -- as before: where it drops
+    local realTime = time
+    time = os.time
+    local t = time()
+    local function row(id, name, lo, hi, spawns, copper, skin, xp, drops)
+        return table.concat({ id, name, lo, hi, 1436, 50, 50, spawns, 5, 300, copper, skin, xp, "2589", "," .. drops .. "," }, "|")
+    end
+    AskBotServiceData = { version = 1, built = t, scan = t - 7200, house = "h", forever = "b", farms = {
+        row(1, "Rich Wolf", 18, 19, 20, 100, 0, "", "2589:1000"),
+        row(2, "Poor Wolf", 20, 21, 20, 50, 0, "20:300", "2589:5000,12589:9"),
+        row(3, "High Wolf", 30, 31, 20, 999, 0, "", "2589:9999"),
+        row(4, "Lone Wolf", 20, 20, 2, 999, 0, "", "2589:9999"),
+        row(5, "Few Wolves", 20, 20, 5, 90, 0, "", "12589:9999") } }
+    -- Guessed: 20 + 4 + 5 s a kill; Few Wolves by respawns, 300 / 5 s.
+    local text = ask("best farm", { "Best gold farms for level 20:", "Rich Wolf|r lvl 18-19: 1g 24s an hour", "Poor Wolf|r lvl 20-21: 62s 6c an hour",
+        "Few Wolves|r lvl 20: 54s an hour", "Guessing 20 s a fight", "AH prices are 2 h old.", "Westfall 50.0, 50.0", "Best drops: Linen Cloth" },
+        { "High Wolf", "Lone Wolf", "your pace" })
+    if not (text:find("Rich Wolf", 1, true) < text:find("Poor Wolf", 1, true)) then failures = failures + 1; print("   !! FAIL: farm order") end
+    if lastPinTitle ~= "Rich Wolf (farm)" then failures = failures + 1; print("   !! FAIL: best farm pinned: " .. tostring(lastPinTitle)) end
+    ask("where should I grind", { "Grinding for gold at level 20:", "Rich Wolf", "Grinding for XP at level 20 (pinned):", "Poor Wolf|r lvl 20-21: 37,241 XP an hour, 62s 6c an hour" }, { "Few Wolves" })
+    if lastPinTitle ~= "Poor Wolf (farm)" then failures = failures + 1; print("   !! FAIL: XP grind pinned: " .. tostring(lastPinTitle)) end
+    ask("farm linen cloth", { "Farming |cffffd100Linen Cloth|r at level 20:", "Poor Wolf|r lvl 20-21: 62 an hour, 62s 6c an hour in all", "Rich Wolf|r lvl 18-19: 12 an hour",
+        "[what drops Linen Cloth]" }, { "Few Wolves", "High Wolf" })
+    ask("where can I farm |cffffffff|Hitem:2589::|h[Linen Cloth]|h|r", "Farming |cffffd100Linen Cloth|r")
+    ask("what drops linen cloth", "Linen Cloth", { "Farming" })
+    ask("farm coarse thread", nil, { "Farming" }) -- no mob here drops it
+    -- Your own times: 10 s fights, 25 s from kill to kill.
+    AskBotDB.farm = { v = 1, loot = {}, skin = {}, chars = { [AskBot.Farm.CharKey()] = { kills = {
+        [1] = { [20] = { n = 100, f = 1000, p = 100, s = 2500, x = 0, xs = 0 }, [10] = { n = 99, f = 9999, p = 0, s = 0, x = 0, xs = 0 } } } } } }
+    ask("best farm", { "Rich Wolf|r lvl 18-19: 1g 44s an hour |cff66cc33(your pace)", "Poor Wolf|r lvl 20-21: 72s an hour -", "Your pace: 10.0 s a fight over 100 kills" })
+    AskBotServiceData = { version = 1, built = t, scan = t - 5 * 86400, farms = {} }
+    ask("best farm", "I don't know a farm for level 20.")
+    AskBotServiceData = { version = 2, farms = {} }
+    ask("best farm", "different version")
+    if not AskBot.IsPersonalQuestion("where should I farm") then failures = failures + 1; print("   !! FAIL: farms are personal") end
+    time = realTime
+    AskBotServiceData, AskBotDB.farm, AskBotDB.maxResults = nil, savedFarm, savedMax
+end
+
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))
 os.exit(failures == 0 and 0 or 1)

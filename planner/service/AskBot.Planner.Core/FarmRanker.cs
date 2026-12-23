@@ -14,8 +14,8 @@ public sealed record Pace(double FightSeconds, double OtherSeconds, int Fights, 
 public sealed record DropValue(int ItemId, string Name, int Quality, double Chance, string ChanceSource, double UnitsPerHour,
     double CopperPerHour, string PriceSource, bool Crowded, bool Skinned);
 
-public sealed record FarmResult(int NpcId, string Name, int MinLevel, int MaxLevel, bool Elite, string Zone, double MapX, double MapY,
-    double Spawns, double KillsPerHour, double CopperPerHour, double CoinPerHour, double XpPerKill, bool XpConfirmed, double XpPerHour,
+public sealed record FarmResult(int NpcId, string Name, int MinLevel, int MaxLevel, bool Elite, int ZoneId, string Zone, double MapX, double MapY,
+    double Spawns, double WalkSeconds, double KillsPerHour, double CopperPerHour, double CoinPerHour, double XpPerKill, bool XpConfirmed, double XpPerHour,
     int TimedKills, double? YourSeconds, int YourCorpses, bool Crowded, IReadOnlyList<DropValue> Drops, IReadOnlyList<string> Warnings);
 
 /// <summary>One drop of a farm, ready to value.</summary>
@@ -97,6 +97,16 @@ public sealed class FarmRanker(World world, Market market)
         Rank(request with { IncludeElites = false }, house, m => m.MinLevel >= request.Level && m.MaxLevel <= request.Level + 2 && m.Type != "Critter",
             MinGrindSpawns, r => r.XpPerHour, count);
 
+    /// <summary>Every normal mob worth killing, whatever its level, with all its drops.</summary>
+    public IEnumerable<(Mob Mob, FarmResult Farm)> AllFarms(FarmRequest request, House house)
+    {
+        var pace = PaceOf(request);
+        foreach (var mob in world.Mobs.Where(m => m.Rank == 0 && m.Type != "Critter"))
+        {
+            if (Evaluate(mob, request, pace, house, Guesses.MinSpawns, int.MaxValue) is { } farm) yield return (mob, farm);
+        }
+    }
+
     private List<FarmResult> Rank(FarmRequest request, House house, Func<Mob, bool> fits, double minSpawns, Func<FarmResult, double> by, int count)
     {
         var pace = PaceOf(request);
@@ -112,7 +122,7 @@ public sealed class FarmRanker(World world, Market market)
             .ToList();
     }
 
-    private FarmResult? Evaluate(Mob mob, FarmRequest request, Pace pace, House house, double minSpawns)
+    private FarmResult? Evaluate(Mob mob, FarmRequest request, Pace pace, House house, double minSpawns, int shownDrops = 8)
     {
         // Your own times and loot of this very mob, unless a what-if is typed.
         var played = market.Played;
@@ -144,7 +154,7 @@ public sealed class FarmRanker(World world, Market market)
         var drops = valued.Select(v => v.Value with { Crowded = FarmMath.Crowded(v.Outcome, total) })
             .OrderByDescending(d => d.CopperPerHour).ToList();
         var crowded = drops.Any(d => d.Crowded);
-        var shown = drops.Take(8).ToList();
+        var shown = drops.Take(shownDrops).ToList();
         if (request.ItemId is { } wanted && shown.All(d => d.ItemId != wanted) && drops.Find(d => d.ItemId == wanted) is { } extra) shown.Add(extra);
 
         var confirmed = mob.Xp.TryGetValue(request.Level, out var xp);
@@ -161,8 +171,8 @@ public sealed class FarmRanker(World world, Market market)
         var missing = valued.Count(v => v.NoVendor);
         if (missing > 0) warnings.Add($"drops with no known vendor price, counted as 0: {missing}");
 
-        return new FarmResult(mob.Id, mob.Name, mob.MinLevel, mob.MaxLevel, mob.Rank == 1, world.Zones.GetValueOrDefault(spot.Zone, "?"),
-            Math.Round(spot.MapX, 1), Math.Round(spot.MapY, 1), Math.Round(spot.Count, 1), kph, total / request.HoursPerDay,
+        return new FarmResult(mob.Id, mob.Name, mob.MinLevel, mob.MaxLevel, mob.Rank == 1, spot.Zone, world.Zones.GetValueOrDefault(spot.Zone, "?"),
+            Math.Round(spot.MapX, 1), Math.Round(spot.MapY, 1), Math.Round(spot.Count, 1), spot.Spacing / Guesses.YardsPerSecond, kph, total / request.HoursPerDay,
             coin / request.HoursPerDay, xp, confirmed, xp * kph,
             mine?.Gaps ?? 0, mine is { Gaps: > 0 } ? mine.GapSeconds / mine.Gaps : null, myLoot?.Corpses ?? 0, crowded, shown, warnings);
 

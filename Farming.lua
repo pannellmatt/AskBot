@@ -41,10 +41,13 @@ local function store()
     return f
 end
 
-local function record(npc)
+function Farm.CharKey()
     local realm = GetRealmName and GetRealmName() or ""
-    local key = (UnitName("player") or "?") .. (realm ~= "" and ("-" .. realm) or "")
-    local chars, level = store().chars, UnitLevel("player") or 0
+    return (UnitName("player") or "?") .. (realm ~= "" and ("-" .. realm) or "")
+end
+
+local function record(npc)
+    local key, chars, level = Farm.CharKey(), store().chars, UnitLevel("player") or 0
     local c = chars[key] or { kills = {} }
     chars[key] = c
     c.class, c.level, c.t = select(2, UnitClass("player")), level, time and time() or 0

@@ -8,7 +8,7 @@
 ## X-License: GPL-3.0-or-later
 ## X-Curse-Project-ID: 1862021
 ## Dependencies: QuestieDB, HereBeDragons
-## OptionalDeps: Questie, TomTom, AtlasLootClassic, Auctionator
+## OptionalDeps: Questie, TomTom, AtlasLootClassic, Auctionator, AskBot_Data
 ## SavedVariables: AskBotDB
 ## SavedVariablesPerCharacter: AskBotCharDB
 
@@ -40,3 +40,4 @@ AskPanel.lua
 Tooltip.lua
 Hints.lua
 Farming.lua
+FarmFinder.lua

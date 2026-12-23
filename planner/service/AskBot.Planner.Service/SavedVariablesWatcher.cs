@@ -13,6 +13,7 @@ public sealed class SavedVariablesWatcher(
     SourceFiles sources,
     BuildService builds,
     WorldService world,
+    AddonExporter exporter,
     TimeProvider time,
     ILogger<SavedVariablesWatcher> log) : BackgroundService
 {
@@ -43,6 +44,7 @@ public sealed class SavedVariablesWatcher(
                 {
                     await builds.BuildAsync(stoppingToken);
                     tracker.Attempted(fingerprint);
+                    await exporter.WriteAsync(stoppingToken);
                     continue; // Look again at once: the files may have changed during the build.
                 }
 
@@ -53,6 +55,7 @@ public sealed class SavedVariablesWatcher(
                 {
                     await world.UpdateAsync(addon, stoppingToken);
                     worldTracker.Attempted(addon);
+                    await exporter.WriteAsync(stoppingToken);
                 }
                 else if (worldAction == ChangeAction.Wait)
                 {

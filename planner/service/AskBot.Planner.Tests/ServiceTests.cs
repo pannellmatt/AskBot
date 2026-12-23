@@ -221,9 +221,16 @@ public sealed class FarmEndpointTests : ServiceFixture
             f:write('{"build":"b1","zones":{"1":"Zone"},"items":{"10":["Ten",1,7,0,5,9]},"mobs":[{"id":1,"name":"Mob","min":20,"max":20,"rank":0,"type":null,"coin":10,"coinKills":50,"respawn":null,"unknown":0,"xp":[],"spawns":[{{spawns}}],"drops":[10,5000,0],"skin":[]}]}')
             f:close()
             """);
+        var addon = Path.Combine(_root, "wow", "Interface", "AddOns", "AskBot_Data");
+        Directory.CreateDirectory(Path.GetDirectoryName(addon)!);
         // Noticed when the watcher next looks: a changed saved file makes it look now.
         await File.WriteAllTextAsync(Saved, "three");
         await WaitForAsync(async () => (await _http.GetAsync("/api/farms")).IsSuccessStatusCode);
+
+        await WaitForAsync(async () => (await StatusAsync()).GetProperty("addon").GetProperty("writtenAt").GetInt64() > 0);
+        Assert.Contains("\"1|Mob|20|20|1|", await File.ReadAllTextAsync(Path.Combine(addon, "Farms.lua")));
+        Assert.StartsWith("## Interface: 16001", await File.ReadAllTextAsync(Path.Combine(addon, "AskBot_Data.toc")));
+        Assert.Empty(Directory.GetFiles(addon, "*.new"));
 
         var farms = JsonDocument.Parse(await _http.GetStringAsync("/api/farms?level=20&killSeconds=20")).RootElement;
         Assert.Equal("Mob", farms.GetProperty("result").GetProperty("farms")[0].GetProperty("name").GetString());

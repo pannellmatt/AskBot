@@ -67,6 +67,7 @@ public static class PlannerApp
         builder.Services.AddSingleton<LuaRunner>();
         builder.Services.AddSingleton<BuildService>();
         builder.Services.AddSingleton<WorldService>();
+        builder.Services.AddSingleton<AddonExporter>();
         builder.Services.AddHostedService<SavedVariablesWatcher>();
 
         var app = builder.Build();
@@ -118,7 +119,7 @@ public static class PlannerApp
         app.MapGet("/data.js", (HttpContext c, BuildService b) => Data(c, b.Current?.DataJs));
         app.MapGet("/sales.js", (HttpContext c, BuildService b) => Data(c, b.Current?.SalesJs));
 
-        app.MapGet("/api/status", (HttpContext c, BuildService b, WorldService w, SourceFiles s) =>
+        app.MapGet("/api/status", (HttpContext c, BuildService b, WorldService w, SourceFiles s, AddonExporter e) =>
         {
             c.Response.Headers.CacheControl = "no-store";
             return Results.Ok(new
@@ -129,6 +130,7 @@ public static class PlannerApp
                 data = b.Current is { } d ? new { builtAt = d.BuiltAt, savedAt = b.LastGood?.SavedAt } : null,
                 lastBuild = b.Last,
                 world = new { build = w.Current?.Build, error = w.Error },
+                addon = new { writtenAt = e.WrittenAt, error = e.Error },
                 filesSavedAt = s.Read().SavedAt,
             });
         });

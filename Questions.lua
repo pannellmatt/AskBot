@@ -359,6 +359,7 @@ local function answer(question)
         local rest = wordsOutsideLinks(question)
         if asksUpgrade(rest) and isGear(id) and not AskBot.asker then return answerIsUpgrade(id, wordSet(rest)) end
         if intent == "price" then return answerPrice(nil, hits) end
+        if intent == "drop" and q:find("farm ") and AskBot.FarmFinder.answerItem(id, itemName(id)) then return end
         local mode = (intent == "buy" or intent == "drop") and intent or "get"
         answerItem(nil, mode, hits)
         -- A bare shift-clicked piece of gear also says whether it's an upgrade.
@@ -391,6 +392,8 @@ local function answer(question)
     local tips = AskBot.Sales.tipsQuestion(q)
     if tips then return AskBot.Sales.answerTipsQuestion(tips) end
     if AskBot.Sales.question(q) then return AskBot.Sales.answer() end
+    local farmKind = AskBot.FarmFinder.question(q)
+    if farmKind then return AskBot.FarmFinder.answer(farmKind) end
     local isPet, petFamily = AskBot.PetPlanner.question(q)
     if isPet then return AskBot.PetPlanner.answer(petFamily) end
     local gearSlots, gearWords = gearQuestion(q)
@@ -449,6 +452,10 @@ local function answer(question)
     elseif intent == "questStart" or intent == "questEnd" then
         return answerQuest(subject, intent == "questEnd" and "end" or "start")
     elseif intent == "buy" or intent == "drop" then
+        if intent == "drop" and q:find("farm ") then -- "farm Linen Cloth": the quickest, where the planner's data has it
+            local hits = exactHits(D.itemNames, subject)
+            if hits and AskBot.FarmFinder.answerItem(hits[1][2], itemName(hits[1][2])) then return end
+        end
         return answerItem(subject, intent)
     elseif intent == "get" then
         -- "where can I get X": an item with exactly that name, else a service, else anything.
@@ -525,6 +532,7 @@ function AskBot.IsPersonalQuestion(question)
     if question:find("|Hquest") and AskBot.Levelling.costWords(wordsOutsideLinks(question)) then return true end
     if personalProfession(q) then return true end
     if AskBot.Sales.question(q) or AskBot.Sales.tipsQuestion(q) then return true end -- the owner's auction income
+    if AskBot.FarmFinder.question(q) then return true end -- their level and kill times
     if HEARTH_QUESTIONS[q] then return true end
     if STARTER_QUESTIONS[q] then return true end
     if question:find("|Hitem:") and asksUpgrade(wordsOutsideLinks(question)) then return true end
