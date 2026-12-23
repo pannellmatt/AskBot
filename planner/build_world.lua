@@ -11,6 +11,9 @@
 --   kxp[npc] = {[player level] = XP per kill}                  resp["c"..npc] = respawn seconds (few mobs)
 --   spw["c"..npc] = {{continent, x, y, x, y, ...}}             world yards
 --   spz["c"..npc] = {[uiMap] = {x, y, ...}}                    thousandths of the zone map
+--                                                     under every zone map the point falls on: maps are rectangles that overlap
+--   agrid[continent] = {o = origin, c = cell yards, z = {[row] = "area*cells,area*cells,..."}}   which area each cell is
+--   area[id] = {name, continent, parent area (0 = a zone), ...}
 --   umaa[..] = {uiMap, continent, area, -, -, -, -, x min, y min, z min, x max, y max, z max}
 --   iprice[item] = {buy, sell}; iinfo[item][1] = binding (1 on pickup, 4 quest); item[id] = {name, quality, level, item level, class}
 -- It has no quantity per drop and no mob health.
@@ -43,6 +46,7 @@ local function tbl(name)
 end
 local npc, nfac, nsvc, drop, seen, skin = tbl("npc"), tbl("nfac"), tbl("nsvc"), tbl("drop"), tbl("seen"), tbl("skin")
 local gold, kxp, resp, spw, spz, umaa, umap = tbl("gold"), tbl("kxp"), tbl("resp"), tbl("spw"), tbl("spz"), tbl("umaa"), tbl("umap")
+local agrid, area = tbl("agrid"), tbl("area")
 local item, iinfo, iprice, ctype = tbl("item"), tbl("iinfo"), tbl("iprice"), tbl("ctype")
 
 -- Zephras Isle is a paid area (as in build.lua).
@@ -51,8 +55,34 @@ local SKIP_ZONES = { [2521] = true, [2665] = true }
 local function str(s) return '"' .. tostring(s):gsub('[%c"\\]', function(c) return string.format("\\u%04x", c:byte()) end) .. '"' end
 local function num(n) return n == math.floor(n) and string.format("%d", n) or string.format("%.3f", n) end
 
-local bounds = {}
-for _, b in pairs(umaa) do bounds[b[1]] = { cont = b[2], x0 = b[8], y0 = b[9], x1 = b[11], y1 = b[12] } end
+local bounds, mapOf = {}, {}
+for _, b in pairs(umaa) do
+    mapOf[b[3]] = b[1]
+    bounds[b[1]] = { cont = b[2], x0 = b[8], y0 = b[9], x1 = b[11], y1 = b[12] }
+end
+
+-- The zone map of a world point, from the area grid; nil where the grid is blank or the zone has no map.
+local gridRows = {}
+local function zoneAt(cont, x, y)
+    local g = agrid[cont]
+    if not g then return nil end
+    local key = cont .. ":" .. math.floor((g.o - x) / g.c)
+    local row = gridRows[key]
+    if not row then
+        row = {}
+        for id, n in (g.z[math.floor((g.o - x) / g.c)] or ""):gmatch("(%d+)%*(%d+)") do
+            for _ = 1, tonumber(n) do row[#row + 1] = tonumber(id) end
+        end
+        gridRows[key] = row
+    end
+    local id = row[math.floor((g.o - y) / g.c) + 1]
+    for _ = 1, 9 do
+        local a = area[id]
+        if not a then return nil end
+        if a[3] == 0 then return mapOf[id] end
+        id = a[3]
+    end
+end
 
 -- A database spawn point listed for several mobs holds one of them at a time: each gets a share of it.
 local atPoint = {}
@@ -69,7 +99,7 @@ local function eachSpawn(id, f)
 end
 for id in pairs(npc) do eachSpawn(id, function(_, _, _, key) atPoint[key] = (atPoint[key] or 0) + 1 end) end
 
--- Each spawn's zone: that of the nearest of the mob's own zone-map points, turned into world yards.
+-- Each spawn's zone: from the area grid, else that of the nearest of the mob's own zone-map points, turned into world yards.
 local function spawnsOf(id)
     local marks = {}
     for zone, pts in pairs(spz["c" .. id] or {}) do
@@ -82,9 +112,11 @@ local function spawnsOf(id)
     end
     local out = {}
     eachSpawn(id, function(cont, x, y, key)
-        local best, zone = math.huge, 0
+        local best, zone = math.huge, zoneAt(cont, x, y)
+        local known = zone ~= nil
+        zone = zone or 0
         for _, m in ipairs(marks) do
-            if m[2] == cont then
+            if not known and m[2] == cont then
                 local d = (m[3] - x) ^ 2 + (m[4] - y) ^ 2
                 if d < best then best, zone = d, m[1] end
             end

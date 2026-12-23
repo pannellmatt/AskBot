@@ -14,7 +14,7 @@
   const pct = (x) => (x >= 0.1 ? (x * 100).toFixed(0) : x >= 0.001 ? (x * 100).toFixed(1) : (x * 100).toFixed(2)) + "%";
   const when = (ts) => new Date(ts * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-  const FIELDS = ["character", "level", "killSeconds", "hoursPerDay", "skinning", "elites", "zone", "house"];
+  const FIELDS = ["character", "level", "killSeconds", "hoursPerDay", "skinning", "elites", "zone", "house", "enemyZones"];
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem("farmState2") || "{}"); } catch (e) {}
   const value = (el) => el.type === "checkbox" ? el.checked : el.value;
@@ -66,6 +66,8 @@
         : "<b>No timed kills near level " + body.level + " yet, so these are guesses.</b> Farm solo with AskBot on (10 kills or more), then /reload.";
       options($("house"), body.houses.map((h) => ({ id: h, name: h })));
       $("house").value = body.house;
+      $("enemyLabel").textContent = "Include " + (body.side === "H" ? "Alliance" : "Horde") + " home zones";
+      $("enemyZones").parentElement.hidden = !body.side;
       $("dataline").textContent = body.house + " · AH scan " + when(body.scan) + " · forever-db " + body.worldBuild
         + (body.worldError ? " · couldn't read the newer forever-db: " + body.worldError : "");
       show(body.result);

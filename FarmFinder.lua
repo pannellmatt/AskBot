@@ -7,7 +7,7 @@
 -- date), farms = one string per mob, its best spot, with | between:
 --   npcId|name|min level|max level|uiMapId|x|y|mobs there|seconds' run to the next|respawn seconds|copper a kill|
 --   copper a kill from skinning|XP seen, "level:xp,..."|best drops, "item,.."|drops of 1% or more, ",item:number per 10,000 kills,.."
--- Only normal mobs. The numbers below match planner/service/AskBot.Planner.Core/Guesses.cs and FarmRanker.cs.
+-- Only normal mobs. One with a different best spot for each side has a row for each. The numbers below match planner/service/AskBot.Planner.Core/Guesses.cs and FarmRanker.cs.
 
 local _, AskBot = ...
 local D, Out = AskBot.Data, AskBot.Out
@@ -19,6 +19,12 @@ local KILL_SECONDS, OTHER_SECONDS = 20, 4 -- guesses, until enough of your kills
 local PACE_LEVELS, MIN_TIMED, PACE_WEIGHT = 3, 10, 10
 local MIN_SPAWNS, MIN_GRIND_SPAWNS = 3, 12
 local STALE_DAYS = 3
+
+-- The other side's home zones (guards, towns and flights are your enemies): left out. As in the service's Territory.cs.
+local HOME = {
+    Alliance = { [1429] = true, [1426] = true, [1438] = true, [1436] = true, [1432] = true, [1439] = true, [1453] = true, [1455] = true, [1457] = true },
+    Horde = { [1411] = true, [1412] = true, [1420] = true, [1421] = true, [1413] = true, [1454] = true, [1456] = true, [1458] = true },
+}
 
 local GRIND = { "^where should i grind", "^where can i grind", "^where do i grind", "^where to grind", "^what should i grind",
     "^best grind", "^grind$", "^grinding$", "^grind spots?$", "^grinding spots?$", "^best place to grind", "^best places to grind",
@@ -72,9 +78,11 @@ end
 function Finder.Pace(level)
     local n, f, p, between = 0, 0, 0, 0
     local kills = myKills()
+    local counted = {}
     for _, mob in ipairs(farms() or {}) do
-        local k = kills[mob.id] and near(kills[mob.id], level)
+        local k = kills[mob.id] and not counted[mob.id] and near(kills[mob.id], level)
         if k then
+            counted[mob.id] = true
             n, f = n + k.n, f + k.f
             if k.n > 0 and k.p > 0 then p, between = p + k.p, between + k.s - k.p * (k.f / k.n + mob.walk) end
         end
@@ -93,8 +101,9 @@ end
 --- The mobs `fits` accepts, best `by` first, each with your kills, gold and XP an hour.
 local function rank(level, minSpawns, fits, by)
     local pace, kills, skin, out = Finder.Pace(level), myKills(), skinLevel(), {}
+    local hostile = HOME[UnitFactionGroup("player") == "Alliance" and "Horde" or "Alliance"]
     for _, m in ipairs(farms()) do
-        if m.spawns >= minSpawns and fits(m) then
+        if m.spawns >= minSpawns and not hostile[m.map] and fits(m) then
             local own = near(kills[m.id], level)
             local fight = own.n > 0 and blend(pace.fight, PACE_WEIGHT, own.f / own.n, own.n) or pace.fight
             local cycle = math.max(fight + pace.other + m.walk, m.respawn / m.spawns)
@@ -110,7 +119,11 @@ local function rank(level, minSpawns, fits, by)
         end
     end
     table.sort(out, function(a, b) return a.by > b.by end)
-    return out, pace
+    local best, had = {}, {}
+    for _, r in ipairs(out) do
+        if not had[r.mob.id] then had[r.mob.id] = true; best[#best + 1] = r end
+    end
+    return best, pace
 end
 Finder.Rank = rank
 

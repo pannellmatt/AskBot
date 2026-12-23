@@ -3140,6 +3140,17 @@ do
     ask("where can I farm |cffffffff|Hitem:2589::|h[Linen Cloth]|h|r", "Farming |cffffd100Linen Cloth|r")
     ask("what drops linen cloth", "Linen Cloth", { "Farming" })
     ask("farm coarse thread", nil, { "Farming" }) -- no mob here drops it
+    -- The other side's home zones are left out; a mob with a spot elsewhere is ranked there, once.
+    local data = AskBotServiceData.farms
+    data[6] = (row(6, "Barrens Boar", 20, 20, 20, 500, 0, "", ""):gsub("|1436|", "|1413|"))
+    data[7] = (row(1, "Rich Wolf", 18, 19, 20, 400, 0, "", "2589:1000"):gsub("|1436|", "|1411|"))
+    AskBotServiceData = { version = 1, built = t, scan = t - 7200, farms = data }
+    ask("best farm", { "Rich Wolf|r lvl 18-19: 1g 24s an hour", "Westfall" }, { "Barrens Boar", "Durotar" })
+    faction = "Horde"
+    ask("best farm", { "Barrens Boar", "The Barrens 50.0, 50.0", "Durotar" }, { "Westfall" })
+    faction = "Alliance"
+    data[6], data[7] = nil, nil
+    AskBotServiceData = { version = 1, built = t, scan = t - 7200, farms = data }
     -- Your own times: 10 s fights, 25 s from kill to kill.
     AskBotDB.farm = { v = 1, loot = {}, skin = {}, chars = { [AskBot.Farm.CharKey()] = { kills = {
         [1] = { [20] = { n = 100, f = 1000, p = 100, s = 2500, x = 0, xs = 0 }, [10] = { n = 99, f = 9999, p = 0, s = 0, x = 0, xs = 0 } } } } } }

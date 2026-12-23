@@ -52,6 +52,8 @@ about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: never
   `/ab best farm` and `/ab farm <item>`. Restart the game once after it first appears. The game reads it at login or `/reload`, but the service
   rebuilds a few seconds after a `/reload`, so new AH prices show in game from the next one; your kill times are live. It counts 2 hours a day and
   no elites. After uninstalling the service, delete that folder.
+- The other side's home zones are left out (for Alliance: Durotar, Mulgore, Tirisfal Glades, Silverpine Forest and the Barrens); the pages have a
+  box for including them, and picking such a zone works too. Your side is your auction house's, and in game your character's.
 - Left out: rares, bosses, dungeons, spots with fewer than 3 mobs, quest items, and mobs friendly to either side.
 
 Data used (`build.lua`):

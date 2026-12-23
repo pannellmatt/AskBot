@@ -90,6 +90,7 @@
     <label class="f"><span>What if a kill took this many seconds?</span><input type="number" id="killSeconds" min="1" max="600"></label>
     <div class="small muted" id="pace" style="margin:-4px 0 10px"></div>
     <label class="chk"><input type="checkbox" id="skinning"> I can skin</label>
+    <label class="chk"><input type="checkbox" id="enemyZones"> <span id="enemyLabel">Include the other side's home zones</span></label>
     <label class="f"><span>Zone</span><select id="zone"></select></label>
     <label class="f"><span>Auction house</span><select id="house"></select></label>
     <details><summary>What's guessed</summary><ul class="small muted guesses" style="padding-left:16px">
@@ -101,7 +102,7 @@
       <li>Items with little AH history are priced at the vendor.</li>
       <li>Chances from few corpses are pulled towards the item's usual chance. Unbelievable ones are left out.</li>
       <li>Random-suffix gear is priced at the middle of its suffixes.</li>
-      <li>Rares, bosses, dungeons and mobs friendly to either side are left out. Other players aren't counted.</li>
+      <li>Rares, bosses, dungeons and mobs friendly to either side are left out. So are the other side's home zones (Horde: Durotar, Mulgore, Tirisfal, Silverpine and the Barrens), unless you tick the box or pick the zone. Your side is your auction house's. Other players aren't counted.</li>
       <li>XP where nobody has recorded it: Classic's rule, not confirmed for Forever. Rested XP isn't counted.</li>
     </ul></details>
     <div class="small muted">Mobs, drops and spawns: <a href="https://github.com/foreverfraddons/forever-db" style="color:var(--accent)">forever-db</a> by Fatedfr (GPL-3.0; loot counts by Drop Tables contributors, CC BY-SA 4.0), read from your addons folder.</div>

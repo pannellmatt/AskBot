@@ -1,9 +1,9 @@
 namespace AskBot.Planner.Core;
 
-/// <summary>Mobs friendly to either side are left out of the world data, so there is no faction here.</summary>
+/// <param name="Side">'A' or 'H': spots in the other side's home zones are left out, unless ZoneId asks for one. Null: none are.</param>
 /// <param name="KillSeconds">A what-if, used for every mob; null: your own times, as AskBot recorded them.</param>
 public sealed record FarmRequest(int Level, double? KillSeconds, double HoursPerDay, bool Skinning, bool IncludeElites,
-    int? ItemId = null, int? ZoneId = null, string? Character = null);
+    int? ItemId = null, int? ZoneId = null, string? Character = null, char? Side = null);
 
 /// <summary>How fast you kill at a level.</summary>
 /// <param name="OtherSeconds">Between fights besides the run to the next mob: looting, resting.</param>
@@ -136,6 +136,7 @@ public sealed class FarmRanker(World world, Market market)
         foreach (var c in mob.Clusters)
         {
             if (c.Count < minSpawns || (request.ZoneId is { } z && c.Zone != z)) continue;
+            if (request.ZoneId is null && Territory.IsHostile(c.Zone, request.Side)) continue;
             var k = FarmMath.KillsPerHour(fight, c.Spacing / Guesses.YardsPerSecond, c.Count, mob.Respawn ?? Guesses.RespawnSeconds, pace.OtherSeconds);
             if (k > kph) (spot, kph) = (c, k);
         }

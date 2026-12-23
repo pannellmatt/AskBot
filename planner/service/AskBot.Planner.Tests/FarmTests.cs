@@ -297,3 +297,44 @@ public class PlayedTests
         Assert.Contains("\"2|m2|20|20|1|50|50|20|2.86|300|60|0||10|,10:5000,\",", lua);
     }
 }
+
+public class TerritoryTests
+{
+    // A mob in the Barrens (20 there) and in Ashenvale (15), and one only in Westfall.
+    private static readonly World World = World.Parse(Encoding.UTF8.GetBytes(
+        "{\"build\":\"b\",\"zones\":{\"1413\":\"The Barrens\",\"1440\":\"Ashenvale\",\"1436\":\"Westfall\"},\"items\":{},\"mobs\":["
+        + Mob(1, Spot(1413, 0, 20) + "," + Spot(1440, 9000, 15)) + "," + Mob(2, Spot(1436, 0, 20)) + "]}"));
+
+    private static readonly FarmRanker Ranker = new(World, Market.Parse("""{"houses":{},"askbot":{},"auctionator":{}}"""u8));
+    private static readonly House House = new("eu Alliance", 1000, new Dictionary<string, string>());
+
+    private static string Spot(int zone, int at, int count) =>
+        string.Join(',', Enumerable.Range(0, count).Select(i => $"[{zone},1,{at + i * 20},0,50,50,1]"));
+
+    private static string Mob(int id, string spawns) =>
+        $$"""{"id":{{id}},"name":"m","min":20,"max":20,"rank":0,"type":null,"coin":10,"coinKills":90,"respawn":3000,"unknown":0,"xp":[],"spawns":[{{spawns}}],"drops":[],"skin":[]}""";
+
+    [Theory]
+    [InlineData(null, null, "The Barrens,Westfall")]
+    [InlineData('A', null, "Ashenvale,Westfall")] // its other spot, not left out altogether
+    [InlineData('H', null, "The Barrens")]
+    [InlineData('A', 1413, "The Barrens")] // asked for by name
+    public void The_other_sides_home_zones_are_left_out(char? side, int? zone, string zones)
+    {
+        var request = new FarmRequest(20, null, 2, false, false, ZoneId: zone, Side: side);
+        Assert.Equal(zones, string.Join(',', Ranker.Farms(request, House, 10).Select(f => f.Zone).Order(StringComparer.Ordinal).OrderBy(z => z == "Westfall")));
+        Assert.All(Ranker.XpGrind(request, House, 10), f => Assert.Contains(f.Zone, zones));
+    }
+
+    [Fact]
+    public void The_side_is_the_auction_houses() =>
+        Assert.Equal(['A', 'H', null], new[] { "eu-forever-pve Alliance", "eu-forever-pve Horde", "h" }.Select(Territory.SideOf));
+
+    [Fact]
+    public void The_game_gets_each_sides_spot()
+    {
+        var lua = FarmExport.Lua(World, Market.Parse("""{"houses":{},"askbot":{},"auctionator":{}}"""u8), House, 1);
+        Assert.Equal(["1|m|20|20|1440|", "2|m|20|20|1436|", "1|m|20|20|1413|"],
+            lua.Split('\n').Where(l => l.StartsWith("\"")).Select(l => l[1..16]));
+    }
+}
