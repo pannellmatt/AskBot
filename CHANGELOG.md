@@ -1,3 +1,14 @@
+# AskBot 1.11.1
+
+**Fixed**
+- Dungeon levels match Forever. They now come from each dungeon's quests, the way Questie's Journey shows them: Scarlet Monastery is 33-38, not 20-36. Before, they came from AtlasLoot, which has the original game's levels and showed the minimum level to enter as the bottom of the range. This affects "dungeons", "next dungeon", "what do I need before <dungeon>", "<dungeon> loot" and gear upgrades from dungeons. Dungeons with no quests use AtlasLoot's recommended range.
+
+Recipe data: ForeverRecipes 2.15.5 (unchanged).
+
+---
+
+[![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell) Enjoying AskBot? You can [support it on Ko-fi](https://ko-fi.com/mpannell).
+
 # AskBot 1.11.0
 
 **New**
