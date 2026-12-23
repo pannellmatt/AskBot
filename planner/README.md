@@ -38,7 +38,7 @@ about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: never
 - **Your own times and loot**: AskBot (`Farming.lua`) times your kills while you're solo in the open world and counts what each corpse gives. Saved on
   `/reload` or logout. On a mob you've farmed, your kill-to-kill time and your drops take over as they add up. Other mobs use your average fight and
   the looting and resting between fights, from kills within 3 levels, plus the run to the nearest mob (7 yards a second) or what respawns if that's less.
-  Until 10 kills are timed: 20 s a fight and 4 s between, both guessed. A gap over 3 minutes is a break, and gaps count from 5 kills in a row.
+  Elites don't count towards the average. Until 5 kills are timed: 20 s a fight and 4 s between, both guessed. A gap over 3 minutes is a break, and gaps count from 5 kills in a row.
   The "What if" box replaces your times for every mob.
   Spawns within 60 yards of each other are one spot; a spawn point shared by several kinds of mob counts in part for each.
 - Drops: the AH takes 30% of an item's daily sales, at a price falling to 70%, less the 5% cut; a vendor gets the rest. Items with little AH
@@ -47,7 +47,7 @@ about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: never
 - Drop chances counted on few corpses are pulled towards the item's usual chance, and unbelievable ones are left out.
 - **Guessed** (all in `service/AskBot.Planner.Core/Guesses.cs`, and listed on the pages): the numbers above, a 300 s respawn where it isn't known
   (nearly everywhere), and one item per drop until you've looted the item yourself (forever-db has no quantities). XP neither you nor forever-db
-  has recorded follows Classic's rule.
+  has recorded follows Classic's rule, and so does recorded XP over 1.3 times it: forever-db's has the rested bonus in it now and then.
 - **In game**: after each rebuild the service writes the same farms to a small addon, `Interface\AddOns\AskBot_Data`, for `/ab where should I grind`,
   `/ab best farm` and `/ab farm <item>`. Restart the game once after it first appears. The game reads it at login or `/reload`, but the service
   rebuilds a few seconds after a `/reload`, so new AH prices show in game from the next one; your kill times are live. It counts 2 hours a day and

@@ -16,7 +16,7 @@ local Finder = {}
 AskBot.FarmFinder = Finder
 
 local KILL_SECONDS, OTHER_SECONDS = 20, 4 -- guesses, until enough of your kills are timed
-local PACE_LEVELS, MIN_TIMED, PACE_WEIGHT = 3, 10, 10
+local PACE_LEVELS, MIN_TIMED, PACE_WEIGHT = 3, 5, 10
 local MIN_SPAWNS, MIN_GRIND_SPAWNS = 3, 12
 local STALE_DAYS = 3
 
@@ -98,6 +98,8 @@ local function skinLevel()
     return type(skill) == "number" and AskBot.SkinLevelFor(skill) or nil
 end
 
+local classicXp
+
 --- The mobs `fits` accepts, best `by` first, each with your kills, gold and XP an hour.
 local function rank(level, minSpawns, fits, by)
     local pace, kills, skin, out = Finder.Pace(level), myKills(), skinLevel(), {}
@@ -113,7 +115,7 @@ local function rank(level, minSpawns, fits, by)
             local xp = seen and seen.x > 0 and seen.xs / seen.x or tonumber((("," .. m.xp):match("," .. level .. ":([%d%.]+)")))
             local r = { mob = m, kph = 3600 / cycle, timed = own.p, xpKnown = xp ~= nil }
             r.copper = r.kph * (m.copper + (skin and m.max <= skin and m.skin or 0))
-            r.xp = r.kph * (xp or (5 * level + 45) * (1 + 0.05 * math.max(0, (m.min + m.max) / 2 - level))) -- Classic's rule
+            r.xp = r.kph * (xp or classicXp(level, (m.min + m.max) / 2))
             r.by = by(r)
             if r.by > 0 then out[#out + 1] = r end
         end
@@ -126,6 +128,15 @@ local function rank(level, minSpawns, fits, by)
     return best, pace
 end
 Finder.Rank = rank
+
+--- Classic's XP for a normal mob, which most XP recorded in Forever agrees with.
+local ZERO_AT = { { 8, 5 }, { 10, 6 }, { 12, 7 }, { 16, 8 }, { 20, 9 }, { 30, 11 }, { 40, 12 }, { 45, 13 }, { 50, 14 }, { 55, 15 }, { 60, 16 } }
+function classicXp(level, mobLevel)
+    local base, below, zero = 5 * level + 45, level - mobLevel, 17
+    if below <= 0 then return base * (1 - 0.05 * below) end
+    for i = #ZERO_AT, 1, -1 do if level < ZERO_AT[i][1] then zero = ZERO_AT[i][2] end end
+    return base * math.max(0, 1 - below / zero)
+end
 
 local function goldFits(level) return function(m) return m.min >= level - 10 and m.max <= level + 2 end end
 local function xpFits(level) return function(m) return m.min >= level and m.max <= level + 2 end end
@@ -166,8 +177,8 @@ end
 local function footer(pace)
     local data = AskBotServiceData
     local old = (time and time() or 0) - (data.scan or 0) > STALE_DAYS * 86400
-    say(GREY .. "  " .. (pace.fights > 0 and string.format("Your pace: %.1f s a fight over %d kills. ", pace.fight, pace.fights)
-        or string.format("Guessing %d s a fight until %d of your kills near this level are timed. ", KILL_SECONDS, MIN_TIMED))
+    say(GREY .. "  " .. (pace.fights > 0 and string.format("Your pace: %.1f s a fight over %d normal mobs. ", pace.fight, pace.fights)
+        or string.format("Guessing %d s a fight until %d normal mobs near this level are timed. ", KILL_SECONDS, MIN_TIMED))
         .. "|r" .. (old and "|cffff8040" or GREY) .. "AH prices are " .. age(data.scan) .. " old" .. (old and ": scan and /reload." or ".") .. "|r")
 end
 

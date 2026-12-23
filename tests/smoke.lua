@@ -3070,6 +3070,23 @@ do
     kill(5, "died") -- a pet's kill: told only as a death
     check("pace once 5 in a row, all gaps", e.n == 5 and e.p == 4 and math.abs(e.s - 100) < 0.01, e.n .. "/" .. e.p .. "/" .. e.s .. "/" .. e.f)
     check("xp without the rested bonus", e.x == 5 and e.xs == 300, e.xs)
+    local function xp(text, rested)
+        GetXPExhaustion = function() return rested end
+        local before = e.xs
+        fire("CHAT_MSG_COMBAT_XP_GAIN", "Young Wolf dies, you gain 90 experience." .. text)
+        GetXPExhaustion = nil
+        e.x = e.x - 1
+        local got = e.xs - before
+        e.xs = before
+        return got
+    end
+    check("bonus without a plus", xp(" (45 exp Rested bonus)", 900) == 45)
+    check("rested, bonus not told", xp("", 900) == 45)
+    check("not rested", xp("") == 90)
+    check("last XP message kept", said("debug farm"):find("you gain 90 experience. [rested 0]", 1, true))
+    AskBotDB.farm.v = 1
+    fire("CHAT_MSG_COMBAT_XP_GAIN", "Young Wolf dies, you gain 60 experience.")
+    check("XP from before the fix forgotten", AskBotDB.farm.v == 2 and e.x == 1 and e.xs == 60 and e.n == 5, e.xs)
     local loot = AskBotDB.farm.loot[299]
     check("each corpse once, the empty one too", loot.n == 5 and loot.c == 420, loot.n .. "/" .. loot.c)
     check("times and count of an item", loot.i[2589][1] == 4 and loot.i[2589][2] == 8)
@@ -3129,7 +3146,7 @@ do
         row(5, "Few Wolves", 20, 20, 5, 90, 0, "", "12589:9999") } }
     -- Guessed: 20 + 4 + 5 s a kill; Few Wolves by respawns, 300 / 5 s.
     local text = ask("best farm", { "Best gold farms for level 20:", "Rich Wolf|r lvl 18-19: 1g 24s an hour", "Poor Wolf|r lvl 20-21: 62s 6c an hour",
-        "Few Wolves|r lvl 20: 54s an hour", "Guessing 20 s a fight", "AH prices are 2 h old.", "Westfall 50.0, 50.0", "Best drops: Linen Cloth" },
+        "Few Wolves|r lvl 20: 54s an hour", "Guessing 20 s a fight until 5 normal mobs", "AH prices are 2 h old.", "Westfall 50.0, 50.0", "Best drops: Linen Cloth" },
         { "High Wolf", "Lone Wolf", "your pace" })
     if not (text:find("Rich Wolf", 1, true) < text:find("Poor Wolf", 1, true)) then failures = failures + 1; print("   !! FAIL: farm order") end
     if lastPinTitle ~= "Rich Wolf (farm)" then failures = failures + 1; print("   !! FAIL: best farm pinned: " .. tostring(lastPinTitle)) end
@@ -3154,7 +3171,7 @@ do
     -- Your own times: 10 s fights, 25 s from kill to kill.
     AskBotDB.farm = { v = 1, loot = {}, skin = {}, chars = { [AskBot.Farm.CharKey()] = { kills = {
         [1] = { [20] = { n = 100, f = 1000, p = 100, s = 2500, x = 0, xs = 0 }, [10] = { n = 99, f = 9999, p = 0, s = 0, x = 0, xs = 0 } } } } } }
-    ask("best farm", { "Rich Wolf|r lvl 18-19: 1g 44s an hour |cff66cc33(your pace)", "Poor Wolf|r lvl 20-21: 72s an hour -", "Your pace: 10.0 s a fight over 100 kills" })
+    ask("best farm", { "Rich Wolf|r lvl 18-19: 1g 44s an hour |cff66cc33(your pace)", "Poor Wolf|r lvl 20-21: 72s an hour -", "Your pace: 10.0 s a fight over 100 normal mobs" })
     AskBotServiceData = { version = 1, built = t, scan = t - 5 * 86400, farms = {} }
     ask("best farm", "I don't know a farm for level 20.")
     AskBotServiceData = { version = 2, farms = {} }

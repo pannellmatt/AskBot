@@ -48,9 +48,22 @@ public static class FarmMath
     public static bool Crowded(DropOutcome drop, double farmValue) =>
         drop.Absorb > 0 && drop.Units > drop.Absorb && drop.Copper > 0.2 * farmValue;
 
-    /// <summary>Classic's rule for a mob at or above your level. Not confirmed for Forever.</summary>
-    public static double ClassicXp(int level, double mobLevel) =>
-        (5 * level + 45) * (1 + 0.05 * Math.Max(0, mobLevel - level));
+    /// <summary>Classic's rule for a normal mob. The middle of the XP recorded in Forever agrees with it.</summary>
+    public static double ClassicXp(int level, double mobLevel)
+    {
+        var full = 5 * level + 45;
+        var below = level - mobLevel;
+        if (below <= 0) return full * (1 - 0.05 * below);
+        var zeroAt = level switch
+        {
+            < 8 => 5, < 10 => 6, < 12 => 7, < 16 => 8, < 20 => 9, < 30 => 11,
+            < 40 => 12, < 45 => 13, < 50 => 14, < 55 => 15, < 60 => 16, _ => 17,
+        };
+        return full * Math.Max(0, 1 - below / zeroAt);
+    }
+
+    /// <summary>Is XP recorded for a normal mob believable, or is a rested bonus in it?</summary>
+    public static bool Believable(double xp, int level, int maxMobLevel) => xp <= Guesses.MaxXpOverRule * ClassicXp(level, maxMobLevel);
 }
 
 /// <summary>Ranks every open-world mob by gold or XP an hour.</summary>
@@ -158,10 +171,11 @@ public sealed class FarmRanker(World world, Market market)
         var shown = drops.Take(shownDrops).ToList();
         if (request.ItemId is { } wanted && shown.All(d => d.ItemId != wanted) && drops.Find(d => d.ItemId == wanted) is { } extra) shown.Add(extra);
 
-        var confirmed = mob.Xp.TryGetValue(request.Level, out var xp);
+        var confirmed = mob.Xp.TryGetValue(request.Level, out var xp)
+            && (mob.Rank != 0 || FarmMath.Believable(xp, request.Level, mob.MaxLevel));
         if (mine is { XpKills: > 0 } && market.Played.Find(request.Character)!.Kills.FirstOrDefault(k =>
                 k.Npc == mob.Id && k.Level == request.Level && k.XpKills > 0) is { } seen) (confirmed, xp) = (true, seen.Xp / seen.XpKills);
-        if (!confirmed) xp = FarmMath.ClassicXp(request.Level, (mob.MinLevel + mob.MaxLevel) / 2.0);
+        if (!confirmed) xp = FarmMath.ClassicXp(request.Level, (mob.MinLevel + mob.MaxLevel) / 2.0) * (mob.Rank == 0 ? 1 : 2);
 
         var warnings = new List<string>();
         if (mob.Respawn is null && mine is not { Gaps: >= 30 }) warnings.Add($"respawn time not known, {Guesses.RespawnSeconds:0} s used");

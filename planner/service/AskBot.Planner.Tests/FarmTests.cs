@@ -35,6 +35,20 @@ public class FarmMathTests
     public void An_unknown_vendor_price_counts_as_nothing() =>
         Assert.Equal(0, FarmMath.ValueDrop(10, new DropInput(1, null, null)).Copper);
 
+    [Theory]
+    [InlineData(18, 18, 135)]
+    [InlineData(18, 20, 148.5)]
+    [InlineData(18, 17, 120)]
+    [InlineData(19, 10, 0)]
+    public void Classics_xp_rule(int level, double mob, double xp) => Assert.Equal(xp, FarmMath.ClassicXp(level, mob), 6);
+
+    [Fact]
+    public void Xp_with_a_rested_bonus_in_it_is_not_believed()
+    {
+        Assert.True(FarmMath.Believable(150, 20, 21));
+        Assert.False(FarmMath.Believable(290, 20, 20));
+    }
+
     [Fact]
     public void Respawns_limit_kills() => Assert.Equal(36, FarmMath.KillsPerHour(5, 1, 3, 300), 6);
 }
@@ -222,7 +236,7 @@ public class PlayedTests
     public void Guesses_until_there_are_kills()
     {
         Assert.Equal(new Pace(20, 4, 0, 0), Ranker("null").PaceOf(Request));
-        Assert.Equal(new Pace(20, 4, 0, 0), Ranker(Me("[1,20,9,90,8,200,0,0]")).PaceOf(Request)); // too few
+        Assert.Equal(new Pace(20, 4, 0, 0), Ranker(Me("[1,20,4,40,4,100,0,0]")).PaceOf(Request)); // too few
         Assert.Equal(new Pace(20, 4, 0, 0), Ranker(Me("[1,12,90,900,80,2000,0,0]")).PaceOf(Request)); // too long ago
     }
 

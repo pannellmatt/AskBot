@@ -22,7 +22,13 @@ public static class Guesses
     public const int PaceLevels = 3;
 
     /// <summary>Your average fight is used from this many timed kills.</summary>
-    public const int MinTimedKills = 10;
+    public const int MinTimedKills = 5;
+
+    /// <summary>
+    /// Recorded XP per kill follows Classic's rule, but a tenth of forever-db's is double: the rested bonus left in. More
+    /// than this many times the rule isn't believed.
+    /// </summary>
+    public const double MaxXpOverRule = 1.3;
 
     /// <summary>The estimate for a mob counts as this many of your own timed kills of it.</summary>
     public const double PaceWeight = 10;

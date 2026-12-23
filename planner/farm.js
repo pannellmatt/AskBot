@@ -61,9 +61,9 @@
       $("level").placeholder = body.level;
       $("killSeconds").placeholder = p.fights ? "yours: " + p.fightSeconds.toFixed(1) : "guess: " + p.fightSeconds;
       $("pace").innerHTML = $("killSeconds").value ? "Using your typed time for every mob. Clear it to use your own kills."
-        : p.fights ? "<b>Timed in game:</b> " + secs(p.fightSeconds) + " a fight over " + p.fights + " kills near level " + body.level
+        : p.fights ? "<b>Timed in game:</b> " + secs(p.fightSeconds) + " a fight over " + p.fights + " normal mobs near level " + body.level
           + (p.gaps ? ", and " + secs(p.otherSeconds) + " looting and resting between them." : ". Not yet enough kills in a row to time what's between them.")
-        : "<b>No timed kills near level " + body.level + " yet, so these are guesses.</b> Farm solo with AskBot on (10 kills or more), then /reload.";
+        : "<b>No timed kills near level " + body.level + " yet, so these are guesses.</b> Farm solo with AskBot on (5 normal mobs or more; elites don't count), then /reload.";
       options($("house"), body.houses.map((h) => ({ id: h, name: h })));
       $("house").value = body.house;
       $("enemyLabel").textContent = "Include " + (body.side === "H" ? "Alliance" : "Horde") + " home zones";

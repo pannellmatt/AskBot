@@ -33,7 +33,7 @@ public static class FarmExport
             var best = farm.Drops.Where(d => !d.Skinned && d.CopperPerHour > 0).Take(3).Select(d => d.ItemId);
             var drops = farm.Drops.Where(d => !d.Skinned && d.Chance >= 0.01)
                 .Select(d => string.Create(CultureInfo.InvariantCulture, $"{d.ItemId}:{d.UnitsPerHour * perKill * 10000:0}"));
-            var xp = mob.Xp.OrderBy(x => x.Key).Select(x => string.Create(CultureInfo.InvariantCulture, $"{x.Key}:{x.Value:0.#}"));
+            var xp = mob.Xp.Where(x => FarmMath.Believable(x.Value, x.Key, mob.MaxLevel)).OrderBy(x => x.Key).Select(x => string.Create(CultureInfo.InvariantCulture, $"{x.Key}:{x.Value:0.#}"));
             s.Append(Quote(string.Create(CultureInfo.InvariantCulture,
                 $"{mob.Id}|{mob.Name.Replace('|', ' ')}|{mob.MinLevel}|{mob.MaxLevel}|{farm.ZoneId}|{farm.MapX}|{farm.MapY}|{farm.Spawns}|{farm.WalkSeconds:0.##}|{mob.Respawn ?? Guesses.RespawnSeconds:0}|{farm.CopperPerHour * perKill - skin:0.##}|{skin:0.##}|{string.Join(',', xp)}|{string.Join(',', best)}|,{string.Join(',', drops)},")))
                 .Append(",\n");

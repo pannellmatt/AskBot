@@ -36,8 +36,14 @@ end
 local function store()
     AskBotDB = AskBotDB or {}
     local f = AskBotDB.farm
-    if type(f) ~= "table" then f = { v = 1 }; AskBotDB.farm = f end
+    if type(f) ~= "table" then f = { v = 2 }; AskBotDB.farm = f end
     f.chars, f.loot, f.skin = f.chars or {}, f.loot or {}, f.skin or {}
+    if (f.v or 1) < 2 then -- version 1 kept the rested bonus in the XP
+        for _, c in pairs(f.chars) do
+            for _, levels in pairs(c.kills) do for _, e in pairs(levels) do e.x, e.xs = 0, 0 end end
+        end
+        f.v = 2
+    end
     return f
 end
 
@@ -184,7 +190,8 @@ function Farm.OnLoot()
     end
 end
 
--- "Young Wolf dies, you gain 45 experience.", from the client's own text; "(+22 exp Rested bonus)" may follow.
+-- "Young Wolf dies, you gain 45 experience.", from the client's own text; "(+22 exp Rested bonus)" may follow, counted in
+-- the 45. Solo, a number in brackets can only be that bonus. Without one, rested XP left over means the kill was doubled.
 local xpPattern
 function Farm.OnXP(text)
     text = readable(text)
@@ -199,7 +206,11 @@ function Farm.OnXP(text)
     if not npc or not xp then return end
     seen.xp = seen.xp + 1
     local e = record(npc)
-    e.x, e.xs = e.x + 1, e.xs + xp - (tonumber(text:match("%(%+(%d+)")) or 0)
+    local bonus = tonumber(text:match("%(%D-(%d+)"))
+    local rested = tonumber(readable(GetXPExhaustion and GetXPExhaustion())) or 0
+    if not bonus or bonus >= xp then bonus = rested > 0 and xp / 2 or 0 end
+    e.x, e.xs = e.x + 1, e.xs + xp - bonus
+    store().xpText = text .. " [rested " .. rested .. "]" -- the last one, to check the reading against
 end
 
 --- What this session's loot is worth: the AH's price after its cut, or a vendor's if that's more.
@@ -235,6 +246,7 @@ function Farm.Debug()
     say(string.format("Farm events: %d kills counted, %d unreadable, %d corpses, %d XP messages; corpse check %s; %s.",
         seen.kills, seen.secret, seen.loot, seen.xp, CanLootUnit and "yes" or "missing",
         recording() and "recording" or "not recording (off, in a group or in an instance)"))
+    if store().xpText then say(GREY .. "  Last XP message: " .. store().xpText .. "|r") end
 end
 
 local handlers = {
