@@ -11,8 +11,9 @@ public sealed record FarmRequest(int Level, double? KillSeconds, double HoursPer
 /// <param name="Fights">How many timed kills the fight time is from; 0: guessed or typed.</param>
 /// <param name="Gaps">How many kill-to-kill times OtherSeconds is from; 0: guessed.</param>
 /// <param name="Buffed">Which kills these are: with extra buffs on, without, or null for all.</param>
+/// <param name="OtherFromAll">OtherSeconds is from all kills, as too few of this kind were in a row.</param>
 /// <param name="BuffedFights">How many kills with extra buffs on are timed near the level.</param>
-public sealed record Pace(double FightSeconds, double OtherSeconds, int Fights, int Gaps, bool? Buffed = null, int BuffedFights = 0);
+public sealed record Pace(double FightSeconds, double OtherSeconds, int Fights, int Gaps, bool? Buffed = null, int BuffedFights = 0, bool OtherFromAll = false);
 
 public sealed record DropValue(int ItemId, string Name, int Quality, double Chance, string ChanceSource, double UnitsPerHour,
     double CopperPerHour, string PriceSource, bool Crowded, bool Skinned);
@@ -83,7 +84,13 @@ public sealed class FarmRanker(World world, Market market)
         // All kills together while there are too few of the kind asked for: better than a guess.
         var buffed = PaceOf(request, true);
         var pace = request.Buffed ? buffed : PaceOf(request, false);
-        return (pace.Fights > 0 ? pace : PaceOf(request, null)) with { BuffedFights = buffed.Fights };
+        if (pace.Fights == 0 || pace.Gaps == 0)
+        {
+            var all = PaceOf(request, null);
+            pace = pace.Fights == 0 ? all : pace with { OtherSeconds = all.OtherSeconds, Gaps = all.Gaps, OtherFromAll = all.Gaps > 0 };
+        }
+
+        return pace with { BuffedFights = buffed.Fights };
     }
 
     private Pace PaceOf(FarmRequest request, bool? buffed)

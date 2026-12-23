@@ -3172,7 +3172,8 @@ do
     -- Guessed: 20 + 4 + 5 s a kill; Few Wolves by respawns, 300 / 5 s.
     local text = ask("best farm", { "Best gold farms for level 20:", "Rich Wolf|r lvl 18-19: 1g 24s an hour", "Poor Wolf|r lvl 20-21: 62s 6c an hour",
         "Few Wolves|r lvl 20: 54s an hour", "Guessing 20 s a fight until 5 normal mobs", "AH prices are 2 h old.", "Westfall 50.0, 50.0", "Best drops: Linen Cloth" },
-        { "High Wolf", "Lone Wolf", "your pace" })
+        { "High Wolf", "Lone Wolf", "your pace", "other continent" })
+    if not text:find("Westfall 50.0, 50.0 %([%d,]+ yds, ") then failures = failures + 1; print("   !! FAIL: farm without a distance") end
     if not (text:find("Rich Wolf", 1, true) < text:find("Poor Wolf", 1, true)) then failures = failures + 1; print("   !! FAIL: farm order") end
     if lastPinTitle ~= "Rich Wolf (farm)" then failures = failures + 1; print("   !! FAIL: best farm pinned: " .. tostring(lastPinTitle)) end
     ask("where should I grind", { "Grinding for gold at level 20:", "Rich Wolf", "Grinding for XP at level 20 (pinned):", "Poor Wolf|r lvl 20-21: 37,241 XP an hour, 62s 6c an hour" }, { "Few Wolves" })
@@ -3204,6 +3205,10 @@ do
     ask("best farm", "Your pace: 9.8 s a fight over 104 normal mobs.")
     kills[1][20].b = { n = 50, f = 250, p = 50, s = 1000, x = 0, xs = 0 }
     ask("best farm", { "Rich Wolf|r lvl 18-19: 1g 80s an hour |cff66cc33(your pace)", "Your pace: 5.0 s a fight over 50 normal mobs, with extra buffs like now." })
+    -- Enough buffed fights but few in a row: the time between them comes from all kills, not a guess.
+    kills[1][20].b = { n = 5, f = 25, p = 4, s = 100, x = 0, xs = 0 }
+    local pace = AskBot.FarmFinder.Pace(20)
+    if not (pace.fight == 5 and pace.buffed and pace.other > 9 and pace.other < 12) then failures = failures + 1; print("   !! FAIL: time between buffed fights", pace.fight, pace.other) end
     AskBot.Farm.ExtraBuffs = realBuffs
     ask("best farm", "Your pace: 10.0 s a fight over 100 normal mobs.")
     AskBotServiceData = { version = 1, built = t, scan = t - 5 * 86400, farms = {} }

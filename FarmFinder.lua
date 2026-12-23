@@ -90,14 +90,18 @@ local function paceOf(level, buffed)
         end
     end
     return { fight = n >= MIN_TIMED and f / n or KILL_SECONDS, other = p >= MIN_TIMED and math.max(0, between / p) or OTHER_SECONDS,
-        fights = n >= MIN_TIMED and n or 0, buffed = buffed }
+        fights = n >= MIN_TIMED and n or 0, gaps = p >= MIN_TIMED and p or 0, buffed = buffed }
 end
 
 --- Your average fight, and what's between fights besides the run to the next mob: with extra buffs if you have one on,
---- without if not, or from all kills while there are too few of those. fights = 0: guessed.
+--- without if not, or from all kills while there are too few of those (either part by itself). fights = 0: guessed.
 function Finder.Pace(level)
     local pace = paceOf(level, #AskBot.Farm.ExtraBuffs() > 0)
-    return pace.fights > 0 and pace or paceOf(level, nil)
+    if pace.fights > 0 and pace.gaps > 0 then return pace end
+    local all = paceOf(level, nil)
+    if pace.fights == 0 then return all end
+    pace.other = all.other
+    return pace
 end
 
 local function blend(usual, weight, seen, count) return (weight * usual + count * seen) / (weight + count) end
@@ -162,7 +166,7 @@ local function show(list, max, text)
     for i = 1, math.min(max, #list) do
         local r = list[i]
         local m = r.mob
-        local places = { { name = m.name, minLevel = m.min, maxLevel = m.max, spawns = { { uiMapId = m.map, x = m.x, y = m.y } } } }
+        local places = { { name = m.name, minLevel = m.min, maxLevel = m.max, spawns = D.SpawnsFromMapPoints({ { m.map, m.x, m.y } }) } }
         local at = D.Rank(places)[1]
         if at then
             say("  " .. Out.describe(at, "farm", true, function()

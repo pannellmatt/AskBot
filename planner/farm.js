@@ -62,7 +62,7 @@
       $("killSeconds").placeholder = p.fights ? "yours: " + p.fightSeconds.toFixed(1) : "guess: " + p.fightSeconds;
       $("pace").innerHTML = $("killSeconds").value ? "Using your typed time for every mob. Clear it to use your own kills."
         : p.fights ? "<b>Timed in game:</b> " + secs(p.fightSeconds) + " a fight over " + p.fights + " normal mobs near level " + body.level
-          + (p.buffed ? " with extra buffs on" : "") + (p.gaps ? ", and " + secs(p.otherSeconds) + " looting and resting between them." : ". Not yet enough kills in a row to time what's between them.")
+          + (p.buffed ? " with extra buffs on" : "") + (p.gaps ? ", and " + secs(p.otherSeconds) + " looting and resting between them" + (p.otherFromAll ? " (from all your kills)." : ".") : ". Not yet enough kills in a row to time what's between them.")
           + ($("buffed").checked && !p.buffed ? " <b>Too few kills with extra buffs on yet</b>, so this is all of them." : !p.buffed && p.buffedFights ? " (" + p.buffedFights + " more with extra buffs on: tick the box to use those.)" : "")
         : "<b>No timed kills near level " + body.level + " yet, so these are guesses.</b> Farm solo with AskBot on (5 normal mobs or more; elites don't count), then /reload.";
       options($("house"), body.houses.map((h) => ({ id: h, name: h })));

@@ -250,6 +250,12 @@ public class PlayedTests
         Assert.Equal([120, 180], new[] { false, true }.Select(b => ranker.XpGrind(Request with { Buffed = b }, House, 10).Single(f => f.NpcId == 1).XpPerKill));
         Assert.Equal([25, 20], new[] { false, true }.Select(b => ranker.Farms(Request with { Buffed = b }, House, 10).Single(f => f.NpcId == 1).YourSeconds!.Value));
 
+        // Enough fights but too few in a row: only the time between them is from all kills, not guessed.
+        var mixed = Ranker(Me("[1,20,50,500,50,1250,0,0,0],[1,20,5,25,4,100,0,0,1]")).PaceOf(Request with { Buffed = true });
+        Assert.Equal((5, 54, true), (mixed.FightSeconds, mixed.Gaps, mixed.OtherFromAll));
+        Assert.NotEqual(Guesses.LootSeconds, mixed.OtherSeconds);
+        Assert.False(ranker.PaceOf(Request with { Buffed = true }).OtherFromAll);
+
         // Too few of the kind asked for: all of them.
         ranker = Ranker(Me("[1,20,4,40,4,100,0,0,0],[1,20,4,20,4,80,0,0,1]"));
         Assert.Equal((7.5, 8, null, 0), Of(true));
