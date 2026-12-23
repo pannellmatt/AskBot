@@ -7,7 +7,7 @@ public static class FarmEndpoints
 {
     public sealed record Query(int? Level = null, double? KillSeconds = null, double HoursPerDay = 2, bool Skinning = false,
         bool Elites = false, int? Item = null, int? Zone = null, string? House = null, string? Character = null,
-        bool EnemyZones = false);
+        bool EnemyZones = false, bool Buffed = false);
 
     public static void Map(WebApplication app)
     {
@@ -44,7 +44,7 @@ public static class FarmEndpoints
         var me = market.Played.Find(q.Character);
         var level = q.Level ?? (me is { Level: >= 1 and <= 60 } ? me.Level : 20);
         var request = new FarmRequest(level, q.KillSeconds, q.HoursPerDay, q.Skinning, q.Elites, q.Item, q.Zone, me?.Name,
-            q.EnemyZones ? null : Territory.SideOf(house.Name));
+            q.EnemyZones ? null : Territory.SideOf(house.Name), q.Buffed);
         var ranker = new FarmRanker(world, market);
         return Results.Ok(new
         {

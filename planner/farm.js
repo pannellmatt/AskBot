@@ -14,7 +14,7 @@
   const pct = (x) => (x >= 0.1 ? (x * 100).toFixed(0) : x >= 0.001 ? (x * 100).toFixed(1) : (x * 100).toFixed(2)) + "%";
   const when = (ts) => new Date(ts * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-  const FIELDS = ["character", "level", "killSeconds", "hoursPerDay", "skinning", "elites", "zone", "house", "enemyZones"];
+  const FIELDS = ["character", "level", "killSeconds", "hoursPerDay", "skinning", "elites", "zone", "house", "enemyZones", "buffed"];
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem("farmState2") || "{}"); } catch (e) {}
   const value = (el) => el.type === "checkbox" ? el.checked : el.value;
@@ -62,7 +62,8 @@
       $("killSeconds").placeholder = p.fights ? "yours: " + p.fightSeconds.toFixed(1) : "guess: " + p.fightSeconds;
       $("pace").innerHTML = $("killSeconds").value ? "Using your typed time for every mob. Clear it to use your own kills."
         : p.fights ? "<b>Timed in game:</b> " + secs(p.fightSeconds) + " a fight over " + p.fights + " normal mobs near level " + body.level
-          + (p.gaps ? ", and " + secs(p.otherSeconds) + " looting and resting between them." : ". Not yet enough kills in a row to time what's between them.")
+          + (p.buffed ? " with extra buffs on" : "") + (p.gaps ? ", and " + secs(p.otherSeconds) + " looting and resting between them." : ". Not yet enough kills in a row to time what's between them.")
+          + ($("buffed").checked && !p.buffed ? " <b>Too few kills with extra buffs on yet</b>, so this is all of them." : !p.buffed && p.buffedFights ? " (" + p.buffedFights + " more with extra buffs on: tick the box to use those.)" : "")
         : "<b>No timed kills near level " + body.level + " yet, so these are guesses.</b> Farm solo with AskBot on (5 normal mobs or more; elites don't count), then /reload.";
       options($("house"), body.houses.map((h) => ({ id: h, name: h })));
       $("house").value = body.house;

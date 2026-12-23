@@ -241,6 +241,27 @@ public class PlayedTests
     }
 
     [Fact]
+    public void Kills_with_extra_buffs_are_kept_apart()
+    {
+        // 10 s fights and 120 XP; 5 s and 180 XP with extra buffs on.
+        var ranker = Ranker(Me("[1,20,50,500,50,1250,5,600,0],[1,20,50,250,50,1000,5,900,1]"));
+        Assert.Equal((10, 50, false, 50), Of(false));
+        Assert.Equal((5, 50, true, 50), Of(true));
+        Assert.Equal([120, 180], new[] { false, true }.Select(b => ranker.XpGrind(Request with { Buffed = b }, House, 10).Single(f => f.NpcId == 1).XpPerKill));
+        Assert.Equal([25, 20], new[] { false, true }.Select(b => ranker.Farms(Request with { Buffed = b }, House, 10).Single(f => f.NpcId == 1).YourSeconds!.Value));
+
+        // Too few of the kind asked for: all of them.
+        ranker = Ranker(Me("[1,20,4,40,4,100,0,0,0],[1,20,4,20,4,80,0,0,1]"));
+        Assert.Equal((7.5, 8, null, 0), Of(true));
+
+        (double, int, bool?, int) Of(bool buffed)
+        {
+            var pace = ranker.PaceOf(Request with { Buffed = buffed });
+            return (pace.FightSeconds, pace.Fights, pace.Buffed, pace.BuffedFights);
+        }
+    }
+
+    [Fact]
     public void Your_times_carry_over_to_mobs_you_have_not_fought()
     {
         // 10 s fights, 25 s from kill to kill.

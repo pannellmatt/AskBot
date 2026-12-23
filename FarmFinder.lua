@@ -63,24 +63,26 @@ local function myKills()
     return c and c.kills or {}
 end
 
---- Your kills of one mob within a few levels of yours, added up.
-local function near(kills, level)
+--- Your kills of one mob within a few levels of yours, added up. buffed: true for those with extra buffs on, false for
+--- those without, nil for all.
+local function near(kills, level, buffed)
     local s = { n = 0, f = 0, p = 0, s = 0 }
     for l, e in pairs(kills or {}) do
         if math.abs(l - level) <= PACE_LEVELS then
-            s.n, s.f, s.p, s.s = s.n + e.n, s.f + e.f, s.p + e.p, s.s + e.s
+            for _, k in ipairs({ buffed ~= true and e or false, buffed ~= false and e.b or false }) do
+                if k then s.n, s.f, s.p, s.s = s.n + k.n, s.f + k.f, s.p + k.p, s.s + k.s end
+            end
         end
     end
     return s
 end
 
---- Your average fight, and what's between fights besides the run to the next mob. fights = 0: guessed.
-function Finder.Pace(level)
+local function paceOf(level, buffed)
     local n, f, p, between = 0, 0, 0, 0
     local kills = myKills()
     local counted = {}
     for _, mob in ipairs(farms() or {}) do
-        local k = kills[mob.id] and not counted[mob.id] and near(kills[mob.id], level)
+        local k = kills[mob.id] and not counted[mob.id] and near(kills[mob.id], level, buffed)
         if k then
             counted[mob.id] = true
             n, f = n + k.n, f + k.f
@@ -88,7 +90,14 @@ function Finder.Pace(level)
         end
     end
     return { fight = n >= MIN_TIMED and f / n or KILL_SECONDS, other = p >= MIN_TIMED and math.max(0, between / p) or OTHER_SECONDS,
-        fights = n >= MIN_TIMED and n or 0 }
+        fights = n >= MIN_TIMED and n or 0, buffed = buffed }
+end
+
+--- Your average fight, and what's between fights besides the run to the next mob: with extra buffs if you have one on,
+--- without if not, or from all kills while there are too few of those. fights = 0: guessed.
+function Finder.Pace(level)
+    local pace = paceOf(level, #AskBot.Farm.ExtraBuffs() > 0)
+    return pace.fights > 0 and pace or paceOf(level, nil)
 end
 
 local function blend(usual, weight, seen, count) return (weight * usual + count * seen) / (weight + count) end
@@ -106,7 +115,7 @@ local function rank(level, minSpawns, fits, by)
     local hostile = HOME[UnitFactionGroup("player") == "Alliance" and "Horde" or "Alliance"]
     for _, m in ipairs(farms()) do
         if m.spawns >= minSpawns and not hostile[m.map] and fits(m) then
-            local own = near(kills[m.id], level)
+            local own = near(kills[m.id], level, pace.buffed)
             local fight = own.n > 0 and blend(pace.fight, PACE_WEIGHT, own.f / own.n, own.n) or pace.fight
             local cycle = math.max(fight + pace.other + m.walk, m.respawn / m.spawns)
             -- Your real pace there has the respawns and the running in it.
@@ -177,7 +186,8 @@ end
 local function footer(pace)
     local data = AskBotServiceData
     local old = (time and time() or 0) - (data.scan or 0) > STALE_DAYS * 86400
-    say(GREY .. "  " .. (pace.fights > 0 and string.format("Your pace: %.1f s a fight over %d normal mobs. ", pace.fight, pace.fights)
+    say(GREY .. "  " .. (pace.fights > 0 and string.format("Your pace: %.1f s a fight over %d normal mobs%s. ", pace.fight, pace.fights,
+            pace.buffed and ", with extra buffs like now" or "")
         or string.format("Guessing %d s a fight until %d normal mobs near this level are timed. ", KILL_SECONDS, MIN_TIMED))
         .. "|r" .. (old and "|cffff8040" or GREY) .. "AH prices are " .. age(data.scan) .. " old" .. (old and ": scan and /reload." or ".") .. "|r")
 end

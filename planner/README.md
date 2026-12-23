@@ -39,6 +39,8 @@ about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: never
   `/reload` or logout. On a mob you've farmed, your kill-to-kill time and your drops take over as they add up. Other mobs use your average fight and
   the looting and resting between fights, from kills within 3 levels, plus the run to the nearest mob (7 yards a second) or what respawns if that's less.
   Elites don't count towards the average. Until 5 kills are timed: 20 s a fight and 4 s between, both guessed. A gap over 3 minutes is a break, and gaps count from 5 kills in a row.
+  Kills with an extra buff on (5 minutes or longer and not your own spell: food, elixirs, other players', world buffs) are kept apart, XP too:
+  tick "With extra buffs" to rank by those. In game, the pace that matches your buffs right now is used. With under 5 of a kind, all count.
   The "What if" box replaces your times for every mob.
   Spawns within 60 yards of each other are one spot; a spawn point shared by several kinds of mob counts in part for each.
 - Drops: the AH takes 30% of an item's daily sales, at a price falling to 70%, less the 5% cut; a vendor gets the rest. Items with little AH

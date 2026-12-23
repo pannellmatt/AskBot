@@ -1,15 +1,18 @@
 namespace AskBot.Planner.Core;
 
+/// <param name="Buffed">Use your kills with extra buffs on; otherwise those without.</param>
 /// <param name="Side">'A' or 'H': spots in the other side's home zones are left out, unless ZoneId asks for one. Null: none are.</param>
 /// <param name="KillSeconds">A what-if, used for every mob; null: your own times, as AskBot recorded them.</param>
 public sealed record FarmRequest(int Level, double? KillSeconds, double HoursPerDay, bool Skinning, bool IncludeElites,
-    int? ItemId = null, int? ZoneId = null, string? Character = null, char? Side = null);
+    int? ItemId = null, int? ZoneId = null, string? Character = null, char? Side = null, bool Buffed = false);
 
 /// <summary>How fast you kill at a level.</summary>
 /// <param name="OtherSeconds">Between fights besides the run to the next mob: looting, resting.</param>
 /// <param name="Fights">How many timed kills the fight time is from; 0: guessed or typed.</param>
 /// <param name="Gaps">How many kill-to-kill times OtherSeconds is from; 0: guessed.</param>
-public sealed record Pace(double FightSeconds, double OtherSeconds, int Fights, int Gaps);
+/// <param name="Buffed">Which kills these are: with extra buffs on, without, or null for all.</param>
+/// <param name="BuffedFights">How many kills with extra buffs on are timed near the level.</param>
+public sealed record Pace(double FightSeconds, double OtherSeconds, int Fights, int Gaps, bool? Buffed = null, int BuffedFights = 0);
 
 public sealed record DropValue(int ItemId, string Name, int Quality, double Chance, string ChanceSource, double UnitsPerHour,
     double CopperPerHour, string PriceSource, bool Crowded, bool Skinned);
@@ -77,10 +80,19 @@ public sealed class FarmRanker(World world, Market market)
     public Pace PaceOf(FarmRequest request)
     {
         if (request.KillSeconds is { } typed) return new Pace(typed, Guesses.LootSeconds, 0, 0);
+        // All kills together while there are too few of the kind asked for: better than a guess.
+        var buffed = PaceOf(request, true);
+        var pace = request.Buffed ? buffed : PaceOf(request, false);
+        return (pace.Fights > 0 ? pace : PaceOf(request, null)) with { BuffedFights = buffed.Fights };
+    }
+
+    private Pace PaceOf(FarmRequest request, bool? buffed)
+    {
         double fight = 0, between = 0;
         int fights = 0, gaps = 0;
         foreach (var k in market.Played.Find(request.Character)?.Kills ?? [])
         {
+            if (buffed is { } b && k.Buffed != b) continue;
             if (Math.Abs(k.Level - request.Level) > Guesses.PaceLevels || !_mobs.TryGetValue(k.Npc, out var mob) || mob.Rank != 0) continue;
             fights += k.Fights;
             fight += k.FightSeconds;
@@ -92,7 +104,7 @@ public sealed class FarmRanker(World world, Market market)
 
         return new Pace(fights >= Guesses.MinTimedKills ? fight / fights : Guesses.KillSeconds,
             gaps >= Guesses.MinTimedKills ? Math.Max(0, between / gaps) : Guesses.LootSeconds,
-            fights >= Guesses.MinTimedKills ? fights : 0, gaps >= Guesses.MinTimedKills ? gaps : 0);
+            fights >= Guesses.MinTimedKills ? fights : 0, gaps >= Guesses.MinTimedKills ? gaps : 0, buffed);
     }
 
     /// <summary>Best gold an hour first.</summary>
@@ -139,7 +151,7 @@ public sealed class FarmRanker(World world, Market market)
     {
         // Your own times and loot of this very mob, unless a what-if is typed.
         var played = market.Played;
-        var mine = request.KillSeconds is null ? played.Find(request.Character)?.Near(request.Level, mob.Id) : null;
+        var mine = request.KillSeconds is null ? played.Find(request.Character)?.Near(request.Level, mob.Id, pace.Buffed) : null;
         var fight = mine is { Fights: > 0 } ? World.Blend(pace.FightSeconds, Guesses.PaceWeight, mine.FightSeconds / mine.Fights, mine.Fights) : pace.FightSeconds;
         var myLoot = played.Loot.GetValueOrDefault(mob.Id);
         var mySkins = played.Skins.GetValueOrDefault(mob.Id);
@@ -173,8 +185,8 @@ public sealed class FarmRanker(World world, Market market)
 
         var confirmed = mob.Xp.TryGetValue(request.Level, out var xp)
             && (mob.Rank != 0 || FarmMath.Believable(xp, request.Level, mob.MaxLevel));
-        if (mine is { XpKills: > 0 } && market.Played.Find(request.Character)!.Kills.FirstOrDefault(k =>
-                k.Npc == mob.Id && k.Level == request.Level && k.XpKills > 0) is { } seen) (confirmed, xp) = (true, seen.Xp / seen.XpKills);
+        if (mine is { XpKills: > 0 } && market.Played.Find(request.Character)!.Kills.OrderBy(k => k.Buffed != request.Buffed).FirstOrDefault(k =>
+                k.Npc == mob.Id && k.Level == request.Level && k.XpKills > 0 && (pace.Buffed is null || k.Buffed == pace.Buffed)) is { } seen) (confirmed, xp) = (true, seen.Xp / seen.XpKills);
         if (!confirmed) xp = FarmMath.ClassicXp(request.Level, (mob.MinLevel + mob.MaxLevel) / 2.0) * (mob.Rank == 0 ? 1 : 2);
 
         var warnings = new List<string>();

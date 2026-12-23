@@ -3119,6 +3119,31 @@ do
     AskBot.SetOption("farmLog", false); kill(12)
     check("nothing when switched off", e.n == 6 and said("farm"):find("is off", 1, true))
     AskBot.SetOption("farmLog", true)
+    -- Extra buffs: long ones that aren't your own spells; not readable in combat.
+    local buffs, hidden, savedAuras, savedSecrets, savedSpellInfo = {}, false, C_UnitAuras, C_Secrets, GetSpellInfo
+    C_UnitAuras = { GetAuraDataByIndex = function(_, i) if hidden then error("secret") end return buffs[i] end }
+    C_Secrets = { ShouldAurasBeSecret = function() return hidden end }
+    GetSpellInfo = function(s) if s == "Lightning Shield" or type(s) == "number" then return "Lightning Shield" end end
+    local function buff(name, lasts, left) return { name = name, spellId = 1, duration = lasts, expirationTime = GetTime() + left } end
+    buffs = { buff("Lightning Shield", 600, 600), buff("Lucky Proc", 15, 15), buff("Mount", 0, 0) }
+    fire("UNIT_AURA", "player")
+    check("own and short buffs aren't extra", #AskBot.Farm.ExtraBuffs() == 0, table.concat(AskBot.Farm.ExtraBuffs(), ","))
+    advance(300)
+    local function usual() return char.kills[299][20].n end
+    local before = usual()
+    kill(20)
+    check("usual kill", usual() == before + 1 and not char.kills[299][20].b)
+    buffs[4] = buff("Well Fed", 900, 40)
+    fire("UNIT_AURA", "player")
+    check("named in debug", said("debug farm"):find("Extra buffs: Well Fed", 1, true))
+    hidden = true
+    kill(21)
+    local b = char.kills[299][20].b
+    check("buffed kill kept apart", usual() == before + 1 and b and b.n == 1 and b.x == 1 and b.xs == 60, b and b.xs)
+    advance(20); kill(22) -- it has run out by now, though the game still hides buffs
+    check("until it runs out", usual() == before + 2 and b.n == 1, usual())
+    C_UnitAuras, C_Secrets, GetSpellInfo = savedAuras, savedSecrets, savedSpellInfo
+    advance(3600)
     said("farm reset")
     check("reset", said("farm"):find("No kills timed yet", 1, true))
     UnitExists, UnitGUID, UnitName, IsInGroup, CanLootUnit = realExists, realGUID, realName, realGroup, nil
@@ -3172,6 +3197,15 @@ do
     AskBotDB.farm = { v = 1, loot = {}, skin = {}, chars = { [AskBot.Farm.CharKey()] = { kills = {
         [1] = { [20] = { n = 100, f = 1000, p = 100, s = 2500, x = 0, xs = 0 }, [10] = { n = 99, f = 9999, p = 0, s = 0, x = 0, xs = 0 } } } } } }
     ask("best farm", { "Rich Wolf|r lvl 18-19: 1g 44s an hour |cff66cc33(your pace)", "Poor Wolf|r lvl 20-21: 72s an hour -", "Your pace: 10.0 s a fight over 100 normal mobs" })
+    -- With an extra buff on now, the kills made with one count; without enough of them, all do.
+    local realBuffs, kills = AskBot.Farm.ExtraBuffs, AskBotDB.farm.chars[AskBot.Farm.CharKey()].kills
+    AskBot.Farm.ExtraBuffs = function() return { "Well Fed" } end
+    kills[1][20].b = { n = 4, f = 20, p = 0, s = 0, x = 0, xs = 0 }
+    ask("best farm", "Your pace: 9.8 s a fight over 104 normal mobs.")
+    kills[1][20].b = { n = 50, f = 250, p = 50, s = 1000, x = 0, xs = 0 }
+    ask("best farm", { "Rich Wolf|r lvl 18-19: 1g 80s an hour |cff66cc33(your pace)", "Your pace: 5.0 s a fight over 50 normal mobs, with extra buffs like now." })
+    AskBot.Farm.ExtraBuffs = realBuffs
+    ask("best farm", "Your pace: 10.0 s a fight over 100 normal mobs.")
     AskBotServiceData = { version = 1, built = t, scan = t - 5 * 86400, farms = {} }
     ask("best farm", "I don't know a farm for level 20.")
     AskBotServiceData = { version = 2, farms = {} }

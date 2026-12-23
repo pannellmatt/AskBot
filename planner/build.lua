@@ -302,7 +302,11 @@ if outDir ~= here then
     for name, c in pairs(farm.chars or {}) do
         local kills = {}
         for npc, levels in pairs(c.kills or {}) do
-            for level, e in pairs(levels) do kills[#kills + 1] = list({ npc, level, e.n, e.f, e.p, e.s, clean and e.x or 0, clean and e.xs or 0 }) end
+            for level, e in pairs(levels) do
+                kills[#kills + 1] = list({ npc, level, e.n, e.f, e.p, e.s, clean and e.x or 0, clean and e.xs or 0, 0 })
+                local b = e.b -- with extra buffs on
+                if b then kills[#kills + 1] = list({ npc, level, b.n, b.f, b.p, b.s, b.x, b.xs, 1 }) end
+            end
         end
         chars[#chars + 1] = '{"name":' .. js(name) .. ',"class":' .. js(c.class) .. ',"level":' .. (c.level or 0) .. ',"last":' .. (c.t or 0)
             .. ',"kills":' .. list(kills) .. "}"

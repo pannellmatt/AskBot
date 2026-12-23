@@ -4,7 +4,9 @@
 --   chars["Name-Realm"] = { class, level, t, kills = { [npcId] = { [your level] = { n, f, p, s, x, xs } } } }
 --       n kills timed, taking f seconds of fighting in all;
 --       p gaps from one kill to the next, s seconds in all: looting, running, resting and waiting included;
---       x kills whose XP was seen, xs their XP without the rested bonus.
+--       x kills whose XP was seen, xs their XP without the rested bonus;
+--       b = the same six for kills with an extra buff on (food, elixirs, other players', world buffs), kept apart so
+--       they don't pass for your usual pace or XP.
 --   loot[npcId], skin[npcId] = { n = corpses, c = copper, i = { [itemId] = { times, count } } }
 -- A gap over 3 minutes is a break, not farming. Gaps count only once 5 kills in a row came without a break, so
 -- the odd kill on the way to a quest doesn't pass for a farming pace.
@@ -52,15 +54,54 @@ function Farm.CharKey()
     return (UnitName("player") or "?") .. (realm ~= "" and ("-" .. realm) or "")
 end
 
+-- Extra buffs: ones that last 5 minutes or more and aren't your own spells. Shorter ones are procs, food being eaten and
+-- the like. Buffs can't be read in combat, so they're noted before it, with when each runs out.
+local LONG_BUFF = 300
+local extraBuffs = {}
+
+local function isOwnSpell(id, name)
+    if id and IsPlayerSpell and IsPlayerSpell(id) then return true end
+    -- By name, the game only knows spells in your own spellbook.
+    if C_Spell and C_Spell.GetSpellInfo then return C_Spell.GetSpellInfo(name) ~= nil end
+    return GetSpellInfo ~= nil and GetSpellInfo(name) ~= nil
+end
+
+local function readBuffs()
+    local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    if not get or (C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret()) then return end
+    local found = {}
+    for i = 1, 40 do
+        local ok, a = pcall(get, "player", i, "HELPFUL")
+        if not ok then return end
+        if not a then break end
+        local name, lasts, ends = readable(a.name), readable(a.duration), readable(a.expirationTime)
+        if type(name) == "string" and type(lasts) == "number" and type(ends) == "number" and lasts >= LONG_BUFF
+            and not isOwnSpell(readable(a.spellId), name) then
+            found[#found + 1] = { name = name, ends = ends }
+        end
+    end
+    extraBuffs = found
+end
+
+--- The names of the extra buffs you have on.
+function Farm.ExtraBuffs()
+    local on, now = {}, GetTime()
+    for _, b in ipairs(extraBuffs) do if b.ends > now then on[#on + 1] = b.name end end
+    return on
+end
+
 local function record(npc)
     local key, chars, level = Farm.CharKey(), store().chars, UnitLevel("player") or 0
     local c = chars[key] or { kills = {} }
     chars[key] = c
     c.class, c.level, c.t = select(2, UnitClass("player")), level, time and time() or 0
     c.kills[npc] = c.kills[npc] or {}
-    local e = c.kills[npc][level] or { n = 0, f = 0, p = 0, s = 0, x = 0, xs = 0 }
+    local function new() return { n = 0, f = 0, p = 0, s = 0, x = 0, xs = 0 } end
+    local e = c.kills[npc][level] or new()
     c.kills[npc][level] = e
-    return e
+    if #Farm.ExtraBuffs() == 0 then return e end
+    e.b = e.b or new()
+    return e.b
 end
 
 -- This session, for /ab farm. seen: what the game's events gave us, for /ab debug farm.
@@ -246,16 +287,20 @@ function Farm.Debug()
     say(string.format("Farm events: %d kills counted, %d unreadable, %d corpses, %d XP messages; corpse check %s; %s.",
         seen.kills, seen.secret, seen.loot, seen.xp, CanLootUnit and "yes" or "missing",
         recording() and "recording" or "not recording (off, in a group or in an instance)"))
+    local buffs = Farm.ExtraBuffs()
+    say(GREY .. "  Extra buffs: " .. (#buffs > 0 and table.concat(buffs, ", ") or "none") .. "|r")
     if store().xpText then say(GREY .. "  Last XP message: " .. store().xpText .. "|r") end
 end
 
 local handlers = {
-    PLAYER_REGEN_DISABLED = function() combatAt = GetTime(); noteTarget() end,
+    PLAYER_REGEN_DISABLED = function() readBuffs(); combatAt = GetTime(); noteTarget() end,
     -- The kill that ends a fight can be told just after it.
     PLAYER_REGEN_ENABLED = function()
         local was = combatAt
         C_Timer.After(1, function() if combatAt == was then combatAt = nil; mine = {} end end)
+        readBuffs()
     end,
+    UNIT_AURA = function(unit) if readable(unit) == "player" and not combatAt then readBuffs() end end,
     PLAYER_TARGET_CHANGED = noteTarget,
     PARTY_KILL = function(_, guid)
         if guid ~= nil and readable(guid) == nil then seen.secret = seen.secret + 1 end
@@ -267,7 +312,7 @@ local handlers = {
         if guid and mine[guid] then Farm.OnKill(guid) end
     end,
     PLAYER_DEAD = stopRun,
-    PLAYER_ENTERING_WORLD = function() stopRun(); dead, looted = {}, {} end,
+    PLAYER_ENTERING_WORLD = function() stopRun(); dead, looted = {}, {}; readBuffs() end,
     LOOT_READY = Farm.OnLoot,
     LOOT_OPENED = Farm.OnLoot,
     CHAT_MSG_COMBAT_XP_GAIN = Farm.OnXP,
@@ -281,7 +326,10 @@ local handlers = {
 }
 local frame = CreateFrame("Frame")
 -- pcall: a client without one of these errors on registering it.
-for event in pairs(handlers) do pcall(frame.RegisterEvent, frame, event) end
+for event in pairs(handlers) do
+    if event == "UNIT_AURA" and frame.RegisterUnitEvent then pcall(frame.RegisterUnitEvent, frame, event, "player")
+    else pcall(frame.RegisterEvent, frame, event) end
+end
 frame:SetScript("OnEvent", function(_, event, ...)
     local handler = handlers[event]
     if not handler then return end
