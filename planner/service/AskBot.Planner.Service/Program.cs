@@ -26,7 +26,8 @@ try
 {
     await using var app = PlannerApp.Create();
     var wait = ThreadPool.RegisterWaitForSingleObject(stop, (_, _) => app.Lifetime.StopApplication(), null, Timeout.Infinite, true);
-    await app.RunAsync();
+    await app.StartAsync(); // First, so a failed start (a taken port) shows no icon.
+    using (TrayIcon.Show(app)) await app.WaitForShutdownAsync();
     wait.Unregister(null);
     return 0;
 }

@@ -3,6 +3,11 @@
     <!-- Windows only: start at login uses the registry. WinExe: no console window at login. -->
     <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>WinExe</OutputType>
+    <!-- For the tray icon only. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>planner.ico</ApplicationIcon>
+    <!-- One user beside a game: keep memory small, unlike a web server's default. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
     <AssemblyName>AskBotPlanner</AssemblyName>
     <RootNamespace>AskBot.Planner.Service</RootNamespace>
     <Version>0.1.0</Version>
@@ -11,6 +16,10 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Their names clash with ASP.NET's; TrayIcon.cs names what it needs. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <EmbeddedResource Include="planner.ico" LogicalName="planner.ico" />
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
     <ProjectReference Include="..\AskBot.Planner.Core\AskBot.Planner.Core.csproj" />
   </ItemGroup>

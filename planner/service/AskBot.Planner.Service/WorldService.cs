@@ -14,6 +14,9 @@ public sealed class WorldService(IOptions<PlannerOptions> options, LuaRunner lua
     public World? Current => _current;
     public string? Error => _error;
 
+    /// <summary>False until the first try is over: Error then only says so.</summary>
+    public bool Tried { get; private set; }
+
     /// <param name="fingerprint">The state of the addon's files: a saved world.json made from the same ones is used as it is.</param>
     /// <returns>False if it failed; an older world stays in use.</returns>
     public async Task<bool> UpdateAsync(string fingerprint, CancellationToken ct)
@@ -27,6 +30,7 @@ public sealed class WorldService(IOptions<PlannerOptions> options, LuaRunner lua
             {
                 _current = World.Parse(await File.ReadAllBytesAsync(target, ct));
                 _error = null;
+                Tried = true;
                 return true;
             }
 
@@ -46,6 +50,7 @@ public sealed class WorldService(IOptions<PlannerOptions> options, LuaRunner lua
             _error = e.Message;
         }
 
+        Tried = true;
         return _error is null;
     }
 }
