@@ -11,3 +11,11 @@ planner/sales.js
 
 # Local handoff notes for specific pieces of work
 HANDOFF-*.md
+
+# Planner service: build output, and data that must never be committed
+planner/service/**/bin/
+planner/service/**/obj/
+planner/world.json
+planner/*.db
+planner/*.db-*
+AskBot_Data/

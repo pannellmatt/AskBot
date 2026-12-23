@@ -1,0 +1,201 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using AskBot.Planner.Service;
+using Microsoft.AspNetCore.Builder;
+
+namespace AskBot.Planner.Tests;
+
+/// <summary>The real service on a free port, with a small stand-in for build.lua (needs LuaJIT).</summary>
+public abstract class ServiceFixture : IAsyncLifetime
+{
+    // Copies AuctionDB.lua's text into data.js. "BROKEN" fails, "HANG" never ends, "CUT" writes half a file.
+    private const string FakeBuild = """
+        local root, out = arg[1], arg[2]
+        local f = assert(io.open(root .. "/WTF/Account/ME/SavedVariables/AuctionDB.lua", "rb"))
+        local text = f:read("*a"); f:close()
+        if text == "BROKEN" then error("Can't read AuctionDB.lua", 0) end
+        while text == "HANG" do end
+        local d = io.open(out .. "/data.js", "wb")
+        d:write("window.PLANNER_DATA={built:123,text:'", text, "'", text == "CUT" and "" or ",names:{}};\n"); d:close()
+        local s = io.open(out .. "/sales.js", "wb")
+        s:write("window.SALES_DATA={built:123,rows:[],\nlisted:[]};\n"); s:close()
+        """;
+
+    protected readonly string _root = Directory.CreateTempSubdirectory("askbot-planner-").FullName;
+    protected readonly int _port = FreePort();
+    protected readonly HttpClient _http = new();
+    protected WebApplication _app = null!;
+
+    protected string Saved => Path.Combine(_root, "wow", "WTF", "Account", "ME", "SavedVariables", "AuctionDB.lua");
+
+    public async Task InitializeAsync()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Saved)!);
+        Directory.CreateDirectory(Path.Combine(_root, "planner"));
+        await File.WriteAllTextAsync(Path.Combine(_root, "planner", "build.lua"), FakeBuild);
+        await File.WriteAllTextAsync(Path.Combine(_root, "planner", "index.html"), "<p>page</p>");
+        await File.WriteAllTextAsync(Saved, "one");
+        _http.BaseAddress = new Uri($"http://127.0.0.1:{_port}");
+        await StartAsync();
+        await WaitForAsync(async () => (await StatusAsync()).GetProperty("lastBuild").ValueKind == JsonValueKind.Object);
+        Assert.Contains("'one'", await DataAsync());
+    }
+
+    protected Task StartAsync()
+    {
+        _app = PlannerApp.Create(new Dictionary<string, string?>
+        {
+            ["Planner:WowFolder"] = Path.Combine(_root, "wow"),
+            ["Planner:PlannerFolder"] = Path.Combine(_root, "planner"),
+            ["Planner:DataFolder"] = Path.Combine(_root, "data"),
+            ["Planner:Port"] = _port.ToString(),
+            ["Planner:SettleSeconds"] = "0.5",
+            ["Planner:BuildTimeoutSeconds"] = "2",
+        });
+        return _app.StartAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        _http.Dispose();
+        await _app.StopAsync();
+        await _app.DisposeAsync();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    protected async Task<string> DataAsync()
+    {
+        using var response = await _http.GetAsync("/data.js");
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    protected async Task<JsonElement> StatusAsync() =>
+        JsonDocument.Parse(await _http.GetStringAsync("/api/status")).RootElement;
+
+    protected static async Task WaitForAsync(Func<Task<bool>> condition)
+    {
+        var until = DateTime.UtcNow.AddSeconds(15);
+        while (!await condition())
+        {
+            Assert.True(DateTime.UtcNow < until, "Timed out");
+            await Task.Delay(50);
+        }
+    }
+
+    private static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+}
+
+// Classes run in parallel, so the cases that wait for builds each have their own.
+public abstract class FailedBuildFixture : ServiceFixture
+{
+    protected async Task FailedBuildKeepsDataAsync(string content, string error)
+    {
+        await File.WriteAllTextAsync(Saved, content);
+        await WaitForAsync(async () => !(await StatusAsync()).GetProperty("lastBuild").GetProperty("ok").GetBoolean());
+        Assert.Contains(error, (await StatusAsync()).GetProperty("lastBuild").GetProperty("error").GetString());
+        Assert.Contains("'one'", await DataAsync());
+        Assert.Empty(Directory.GetDirectories(Path.Combine(_root, "data"), "build-*"));
+
+        // And it is still there after a restart.
+        await _app.StopAsync();
+        await _app.DisposeAsync();
+        await StartAsync();
+        await WaitForAsync(async () => (await DataAsync()).Contains("'one'"));
+    }
+}
+
+public sealed class BrokenFileTests : FailedBuildFixture
+{
+    [Fact]
+    public Task A_broken_file_keeps_the_last_good_data() => FailedBuildKeepsDataAsync("BROKEN", "Can't read AuctionDB.lua");
+}
+
+public sealed class CutOutputTests : FailedBuildFixture
+{
+    [Fact]
+    public Task Half_written_output_keeps_the_last_good_data() => FailedBuildKeepsDataAsync("CUT", "data.js is incomplete");
+}
+
+public sealed class HungBuildTests : FailedBuildFixture
+{
+    [Fact]
+    public Task A_hung_build_keeps_the_last_good_data() => FailedBuildKeepsDataAsync("HANG", "longer than 2 s");
+}
+
+public sealed class NewFileTests : ServiceFixture
+{
+    [Fact]
+    public async Task A_new_saved_file_updates_the_data()
+    {
+        await File.WriteAllTextAsync(Saved, "two");
+        await WaitForAsync(async () => (await DataAsync()).Contains("'two'"));
+        Assert.True((await StatusAsync()).GetProperty("lastBuild").GetProperty("ok").GetBoolean());
+    }
+}
+
+public sealed class HttpTests : ServiceFixture
+{
+    [Fact]
+    public async Task Only_this_pcs_own_addresses_are_answered()
+    {
+        foreach (var (host, expected) in new[]
+        {
+            ($"localhost:{_port}", HttpStatusCode.OK), ($"127.0.0.1:{_port}", HttpStatusCode.OK),
+            ("evil.example", HttpStatusCode.Forbidden), ($"evil.example:{_port}", HttpStatusCode.Forbidden),
+            ("127.0.0.1", HttpStatusCode.Forbidden), ("127.0.0.1:1", HttpStatusCode.Forbidden),
+        })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/data.js") { Headers = { Host = host } };
+            using var response = await _http.SendAsync(request);
+            Assert.Equal(expected, response.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task Rebuild_needs_the_header()
+    {
+        using var refused = await _http.PostAsync("/api/rebuild", null);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/rebuild") { Headers = { { PlannerApp.PostHeader, "1" } } };
+        using var accepted = await _http.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+    }
+
+    [Fact]
+    public async Task Data_is_not_cached_or_readable_by_other_sites()
+    {
+        using var data = await _http.GetAsync("/data.js");
+        Assert.True(data.Headers.CacheControl!.NoStore);
+        Assert.Equal("same-origin", data.Headers.GetValues("Cross-Origin-Resource-Policy").Single());
+        Assert.False(data.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
+    [Theory]
+    [InlineData("/", HttpStatusCode.OK)]
+    [InlineData("/index.html", HttpStatusCode.OK)]
+    [InlineData("/build.lua", HttpStatusCode.NotFound)]
+    [InlineData("/..%2fdata%2fdata%2fdata.js", HttpStatusCode.NotFound)]
+    public async Task Only_the_pages_are_served(string path, HttpStatusCode expected)
+    {
+        using var response = await _http.GetAsync(path);
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public void Install_keeps_other_settings()
+    {
+        var path = Path.Combine(_root, "config.json");
+        File.WriteAllText(path, """{"Planner":{"Account":"ME","WowFolder":"D:\\WoW"}}""");
+        Installer.WriteConfig(path, @"C:\planner", null);
+        var planner = JsonDocument.Parse(File.ReadAllText(path)).RootElement.GetProperty("Planner");
+        Assert.Equal(("ME", @"D:\WoW", @"C:\planner"), (planner.GetProperty("Account").GetString(),
+            planner.GetProperty("WowFolder").GetString(), planner.GetProperty("PlannerFolder").GetString()));
+    }
+}

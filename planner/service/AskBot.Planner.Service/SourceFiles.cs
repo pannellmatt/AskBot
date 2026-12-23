@@ -1,0 +1,52 @@
+using System.Globalization;
+using Microsoft.Extensions.Options;
+
+namespace AskBot.Planner.Service;
+
+/// <summary>State of the files a build reads. SavedAt: when the game last wrote saved variables.</summary>
+public sealed record SourceState(string Fingerprint, long? SavedAt);
+
+/// <summary>Finds the files build.lua reads and notes their size and time. Never opens them.</summary>
+public sealed class SourceFiles(IOptions<PlannerOptions> options)
+{
+    private static readonly string[] SavedNames = ["AuctionDB.lua", "Auctionator.lua", "AskBot.lua"];
+
+    private static readonly string[] RecipeNames =
+        ["ForeverRecipes.toc", @"Data\Recipes.lua", @"Data\Sources.lua", @"Data\Npcs.lua"];
+
+    public string AccountRoot => Path.Combine(options.Value.WowFolder, "WTF", "Account");
+
+    public SourceState Read()
+    {
+        var o = options.Value;
+        var saved = SavedFolder() is { } folder
+            ? SavedNames.Select(n => new FileInfo(Path.Combine(folder, n))).ToList()
+            : [];
+        var recipes = Path.Combine(o.WowFolder, "Interface", "AddOns", "ForeverRecipes");
+        var others = RecipeNames.Select(n => new FileInfo(Path.Combine(recipes, n)))
+            .Append(new FileInfo(Path.Combine(o.PlannerFolder, "build.lua")));
+
+        var fingerprint = string.Join('\n', saved.Concat(others).Select(f => f.Exists
+            ? string.Create(CultureInfo.InvariantCulture, $"{f.FullName}|{f.Length}|{f.LastWriteTimeUtc.Ticks}")
+            : $"{f.FullName}|missing"));
+        var times = saved.Where(f => f.Exists)
+            .Select(f => new DateTimeOffset(f.LastWriteTimeUtc).ToUnixTimeSeconds()).ToList();
+        return new SourceState(fingerprint, times.Count > 0 ? times.Max() : null);
+    }
+
+    /// <summary>The same choice as build.lua: the account set, else the one with the largest AuctionDB file.</summary>
+    private string? SavedFolder()
+    {
+        var root = new DirectoryInfo(AccountRoot);
+        if (!root.Exists) return null;
+        var account = options.Value.Account;
+        return root.EnumerateDirectories()
+            .Where(d => account.Length == 0 || d.Name.Equals(account, StringComparison.OrdinalIgnoreCase))
+            .Select(d => Path.Combine(d.FullName, "SavedVariables"))
+            .Select(d => (Folder: d, Db: new FileInfo(Path.Combine(d, "AuctionDB.lua"))))
+            .Where(x => x.Db.Exists && x.Db.Length > 0)
+            .OrderByDescending(x => x.Db.Length)
+            .Select(x => x.Folder)
+            .FirstOrDefault();
+    }
+}

@@ -1,7 +1,7 @@
 # Profession planner (local)
 
 A local, offline version of a crafting-levelling route planner, for WoW Forever. It plans from the
-data already on your PC: no website and no server.
+data already on your PC: no website, and the optional service answers only this PC.
 
 **Needs:** Windows, a copy of this repository (the planner isn't in AskBot's release zip),
 [LuaJIT](https://luajit.org) (`update.cmd` looks in `%LOCALAPPDATA%\Programs\LuaJIT\bin`, then on the PATH), and
@@ -13,6 +13,20 @@ saved file is largest.
 **Run:** double-click `update.cmd`. It rebuilds `data.js` from your saved data and opens `index.html`
 in your browser. Run it again after a new AH scan (scan with AuctionDB, then `/reload` or log out so the
 game writes the scan to disk). Just reopening `index.html` works too: it uses the last `data.js`.
+
+**Or run it as a service** (Windows, needs the [.NET 10 SDK](https://dotnet.microsoft.com/download) as well): `service.cmd install`
+builds it, starts it, and starts it again whenever you log in to Windows (no admin rights). Pass your `_forever_` folder after
+`install` if WoW is elsewhere. Then open <http://127.0.0.1:5187>. It rebuilds the data itself about 5 seconds after the game writes
+your saved files (on `/reload` or logout), and each page says how old the data is, and why if a rebuild failed. After a failed
+rebuild the pages keep the last good data. `service.cmd stop` stops it until the next login; `service.cmd uninstall` stops it for
+good and leaves its data. Run `service.cmd install` again after changing the code in `service/`. `update.cmd` works as before,
+with or without it.
+- **Your settings don't carry over** from the page opened as a file, because the browser keeps them per address. Open the old page,
+  copy everything after the `?` in its address, and add it to `http://127.0.0.1:5187/?`. Bags must be pasted again.
+- Data, settings (`config.json`) and logs are in `%LOCALAPPDATA%\AskBotPlanner`. Under `"Planner"` in `config.json` you can set
+  `WowFolder`, `PlannerFolder`, `Account` (a folder name in `WTF\Account`; otherwise the one with the largest AuctionDB file) and
+  `LuaJit`; run `service.cmd install` again to apply them. If it won't start, look in `startup-error.txt` there.
+- It answers only this PC, on 127.0.0.1. Tests: `dotnet test` in `service/` (they need LuaJIT).
 
 Data used (`build.lua`):
 - **ForeverRecipes** addon: recipes, skill-up colours, trainers and costs, recipe vendors, vendor reagent prices, names.

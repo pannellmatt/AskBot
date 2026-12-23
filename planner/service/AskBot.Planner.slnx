@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="AskBot.Planner.Core/AskBot.Planner.Core.csproj" />
+  <Project Path="AskBot.Planner.Service/AskBot.Planner.Service.csproj" />
+  <Project Path="AskBot.Planner.Tests/AskBot.Planner.Tests.csproj" />
+</Solution>

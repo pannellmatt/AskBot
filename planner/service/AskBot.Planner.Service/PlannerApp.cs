@@ -1,0 +1,151 @@
+using System.Net;
+using System.Reflection;
+using Microsoft.Extensions.Options;
+using Serilog;
+
+namespace AskBot.Planner.Service;
+
+/// <summary>Builds the web application: this PC only, and only for its own pages.</summary>
+public static class PlannerApp
+{
+    public const string PostHeader = "X-AskBot-Planner";
+
+    /// <summary>The only files served from the planner folder.</summary>
+    private static readonly Dictionary<string, string> Pages = new()
+    {
+        ["index.html"] = "text/html; charset=utf-8",
+        ["sales.html"] = "text/html; charset=utf-8",
+        ["engine.js"] = "text/javascript; charset=utf-8",
+        ["status.js"] = "text/javascript; charset=utf-8",
+    };
+
+    private static readonly string Version =
+        typeof(PlannerApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
+
+    public static WebApplication Create(IDictionary<string, string?>? settings = null)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
+        // Only our own settings: not URLS or Kestrel endpoints from the environment, which could open other addresses.
+        builder.Configuration.Sources.Clear();
+        if (settings is null)
+        {
+            builder.Configuration.AddJsonFile(Path.Combine(PlannerOptions.DefaultDataFolder, "config.json"), optional: true);
+        }
+        else
+        {
+            builder.Configuration.AddInMemoryCollection(settings);
+        }
+
+        var section = builder.Configuration.GetSection(PlannerOptions.Section);
+        var options = section.Get<PlannerOptions>() ?? new PlannerOptions();
+        builder.Services.Configure<PlannerOptions>(section);
+        builder.Services.PostConfigure<PlannerOptions>(o =>
+        {
+            if (o.PlannerFolder.Length == 0) o.PlannerFolder = PlannerOptions.FindPlannerFolder();
+        });
+
+        Directory.CreateDirectory(options.DataFolder);
+        // Its own logger, closed with the application (AddSerilog's configure overload shares a static one).
+        var logger = new LoggerConfiguration()
+            .MinimumLevel.Information()
+            .MinimumLevel.Override("Microsoft.AspNetCore", Serilog.Events.LogEventLevel.Warning)
+            .WriteTo.File(Path.Combine(options.DataFolder, "logs", "planner-.log"),
+                rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14, fileSizeLimitBytes: 10_000_000)
+            .CreateLogger();
+        builder.Services.AddSerilog(logger, dispose: true);
+
+        builder.WebHost.UseKestrel(k =>
+        {
+            k.AddServerHeader = false;
+            k.Listen(IPAddress.Loopback, options.Port);
+        });
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<SourceFiles>();
+        builder.Services.AddSingleton<BuildService>();
+        builder.Services.AddHostedService<SavedVariablesWatcher>();
+
+        var app = builder.Build();
+        app.Use(GuardAsync(options.Port));
+        MapRoutes(app);
+        return app;
+    }
+
+    private static Func<HttpContext, RequestDelegate, Task> GuardAsync(int port)
+    {
+        string[] hosts = [$"127.0.0.1:{port}", $"localhost:{port}"];
+        return async (context, next) =>
+        {
+            // Another site's name pointed at this PC (DNS rebinding) arrives with that site's Host.
+            if (!hosts.Contains(context.Request.Host.Value, StringComparer.OrdinalIgnoreCase))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+
+            var headers = context.Response.Headers;
+            headers.XContentTypeOptions = "nosniff";
+            headers.XFrameOptions = "DENY";
+            // Without this, any website could read data.js or sales.js through a <script> tag.
+            headers["Cross-Origin-Resource-Policy"] = "same-origin";
+
+            // Other sites can't send this header without a CORS preflight, which is never answered.
+            if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)
+                && context.Request.Headers[PostHeader] != "1")
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+
+            await next(context);
+        };
+    }
+
+    private static void MapRoutes(WebApplication app)
+    {
+        var startedAt = app.Services.GetRequiredService<TimeProvider>().GetUtcNow().ToUnixTimeSeconds();
+
+        app.MapGet("/", (HttpContext c, IOptions<PlannerOptions> o) => Page(c, o.Value, "index.html"));
+        foreach (var name in Pages.Keys)
+        {
+            app.MapGet("/" + name, (HttpContext c, IOptions<PlannerOptions> o) => Page(c, o.Value, name));
+        }
+
+        app.MapGet("/data.js", (HttpContext c, BuildService b) => Data(c, b.Current?.DataJs));
+        app.MapGet("/sales.js", (HttpContext c, BuildService b) => Data(c, b.Current?.SalesJs));
+
+        app.MapGet("/api/status", (HttpContext c, BuildService b, SourceFiles s) =>
+        {
+            c.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(new
+            {
+                version = Version,
+                startedAt,
+                building = b.Building,
+                data = b.Current is { } d ? new { builtAt = d.BuiltAt, savedAt = b.LastGood?.SavedAt } : null,
+                lastBuild = b.Last,
+                filesSavedAt = s.Read().SavedAt,
+            });
+        });
+
+        // Not tied to the request: closing the page doesn't stop the build.
+        app.MapPost("/api/rebuild", async (BuildService b, IHostApplicationLifetime life) =>
+            await b.TryBuildAsync(life.ApplicationStopping) is { } result
+                ? Results.Ok(result)
+                : Results.Conflict(new { error = "A rebuild is already running" }));
+    }
+
+    private static IResult Page(HttpContext context, PlannerOptions options, string name)
+    {
+        context.Response.Headers.CacheControl = "no-cache";
+        var path = Path.Combine(options.PlannerFolder, name);
+        return File.Exists(path)
+            ? Results.File(path, Pages[name])
+            : Results.Text($"{name} not found: check PlannerFolder in config.json", statusCode: StatusCodes.Status404NotFound);
+    }
+
+    private static IResult Data(HttpContext context, byte[]? content)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return content is null ? Results.NotFound() : Results.Bytes(content, "text/javascript; charset=utf-8");
+    }
+}
