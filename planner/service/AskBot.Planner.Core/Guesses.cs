@@ -13,7 +13,26 @@ public static class Guesses
     public const double Slide = 0.3;
 
     public const double AuctionCut = 0.05;
+    /// <summary>Seconds a fight takes, and between fights besides the run to the next mob: only until AskBot has timed yours.</summary>
+    public const double KillSeconds = 20;
+
     public const double LootSeconds = 4;
+
+    /// <summary>Your own kills count this many levels either side: a much weaker you was slower.</summary>
+    public const int PaceLevels = 3;
+
+    /// <summary>Your average fight is used from this many timed kills.</summary>
+    public const int MinTimedKills = 10;
+
+    /// <summary>The estimate for a mob counts as this many of your own timed kills of it.</summary>
+    public const double PaceWeight = 10;
+
+    /// <summary>How many of an item come in a drop starts as this many drops of one.</summary>
+    public const double CountWeight = 1;
+
+    /// <summary>A drop forever-db lists without a believable chance counts from this many of your own corpses.</summary>
+    public const int MinOwnCorpses = 30;
+
     public const double YardsPerSecond = 7;
     public const double RespawnSeconds = 300;
 

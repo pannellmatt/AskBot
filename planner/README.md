@@ -34,22 +34,26 @@ where each chance and price comes from. They need the **forever-db** addon by Fa
 ([CurseForge](https://www.curseforge.com/wow/addons/forever-db), project 1807282; the ForeverDB addon by foreverdb.net is a different one):
 only its folders `ForeverDB` and `ForeverDB_Full`. `build_world.lua` reads them into `world.json` in the data folder, again within
 about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: never commit or share `world.json`.
-- An hour's kills: your seconds per kill, 4 s to loot and the run to the nearest mob (7 yards a second), or what respawns if that's less.
+- **Your own times and loot**: AskBot (`Farming.lua`) times your kills while you're solo in the open world and counts what each corpse gives. Saved on
+  `/reload` or logout. On a mob you've farmed, your kill-to-kill time and your drops take over as they add up. Other mobs use your average fight and
+  the looting and resting between fights, from kills within 3 levels, plus the run to the nearest mob (7 yards a second) or what respawns if that's less.
+  Until 10 kills are timed: 20 s a fight and 4 s between, both guessed. A gap over 3 minutes is a break, and gaps count from 5 kills in a row.
+  The "What if" box replaces your times for every mob.
   Spawns within 60 yards of each other are one spot; a spawn point shared by several kinds of mob counts in part for each.
 - Drops: the AH takes 30% of an item's daily sales, at a price falling to 70%, less the 5% cut; a vendor gets the rest. Items with little AH
   history, soulbound and grey items, and white gear go to the vendor. Vendor prices: AskBot's, else Auctionator's, else forever-db's; a 0 never
   beats a real price.
 - Drop chances counted on few corpses are pulled towards the item's usual chance, and unbelievable ones are left out.
 - **Guessed** (all in `service/AskBot.Planner.Core/Guesses.cs`, and listed on the pages): the numbers above, a 300 s respawn where it isn't known
-  (nearly everywhere), and one item per drop (forever-db has no quantities, so cloth is undervalued). XP nobody has recorded follows
-  Classic's rule. Mob health isn't known, so time a few kills yourself.
+  (nearly everywhere), and one item per drop until you've looted the item yourself (forever-db has no quantities). XP neither you nor forever-db
+  has recorded follows Classic's rule.
 - Left out: rares, bosses, dungeons, spots with fewer than 3 mobs, quest items, and mobs friendly to either side.
 
 Data used (`build.lua`):
 - **ForeverRecipes** addon: recipes, skill-up colours, trainers and costs, recipe vendors, vendor reagent prices, names.
 - **AHDB** (AuctionDB) saved variables: every full AH scan (lowest price, median, quantity listed) per realm and faction.
 - **Auctionator** saved variables: what vendors pay for items (vendor value of products, where known).
-- **AskBot** saved variables: merchant prices AskBot recorded, to fill gaps.
+- **AskBot** saved variables: merchant prices AskBot recorded, to fill gaps, and your own kills and loot.
 
 **Two modes.** *Skill-up* (the default) finds the cheapest way to the target skill: what you make is valued at
 what a vendor pays for it, and the "Products left" card counts only what later steps didn't use up. *Profit* values

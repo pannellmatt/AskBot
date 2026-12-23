@@ -14,9 +14,9 @@
   const pct = (x) => (x >= 0.1 ? (x * 100).toFixed(0) : x >= 0.001 ? (x * 100).toFixed(1) : (x * 100).toFixed(2)) + "%";
   const when = (ts) => new Date(ts * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-  const FIELDS = ["level", "killSeconds", "hoursPerDay", "skinning", "elites", "zone", "house"];
+  const FIELDS = ["character", "level", "killSeconds", "hoursPerDay", "skinning", "elites", "zone", "house"];
   let saved = {};
-  try { saved = JSON.parse(localStorage.getItem("farmState") || "{}"); } catch (e) {}
+  try { saved = JSON.parse(localStorage.getItem("farmState2") || "{}"); } catch (e) {}
   const value = (el) => el.type === "checkbox" ? el.checked : el.value;
 
   function options(sel, list, first) {
@@ -44,7 +44,7 @@
         saved[id] = v;
         if (v !== "") q.set(id, v);
       }
-      try { localStorage.setItem("farmState", JSON.stringify(saved)); } catch (e) {}
+      try { localStorage.setItem("farmState2", JSON.stringify(saved)); } catch (e) {}
       const mine = ++turn;
       let r, body;
       try { r = await fetch(path + "?" + q); body = await r.json().catch(() => ({})); } catch (e) { r = null; }
@@ -55,6 +55,15 @@
         return;
       }
       if ($("zone")) options($("zone"), body.zones, "Anywhere");
+      const secs = (x) => x.toFixed(1) + " s", p = body.pace;
+      options($("character"), body.characters.map((c) => ({ id: c.name, name: c.name + " (" + c.level + ")" })), body.characters.length ? "" : "none yet");
+      if (body.character) $("character").value = body.character;
+      $("level").placeholder = body.level;
+      $("killSeconds").placeholder = p.fights ? "yours: " + p.fightSeconds.toFixed(1) : "guess: " + p.fightSeconds;
+      $("pace").innerHTML = $("killSeconds").value ? "Using your typed time for every mob. Clear it to use your own kills."
+        : p.fights ? "<b>Timed in game:</b> " + secs(p.fightSeconds) + " a fight over " + p.fights + " kills near level " + body.level
+          + (p.gaps ? ", and " + secs(p.otherSeconds) + " looting and resting between them." : ". Not yet enough kills in a row to time what's between them.")
+        : "<b>No timed kills near level " + body.level + " yet, so these are guesses.</b> Farm solo with AskBot on (10 kills or more), then /reload.";
       options($("house"), body.houses.map((h) => ({ id: h, name: h })));
       $("house").value = body.house;
       $("dataline").textContent = body.house + " · AH scan " + when(body.scan) + " · forever-db " + body.worldBuild
@@ -67,7 +76,8 @@
 
   const where = (f) => esc(f.zone) + ' <span class="muted">' + f.mapX + ", " + f.mapY + "</span>";
   const levels = (f) => (f.minLevel === f.maxLevel ? f.minLevel : f.minLevel + "–" + f.maxLevel) + (f.elite ? " elite" : "");
-  const flags = (f) => f.crowded ? ' <span class="tag" title="It makes more of a main drop than the AH takes">crowded</span>' : "";
+  const timed = (f) => f.timedKills ? ' <span class="tag mine" title="Your own pace here: ' + f.yourSeconds.toFixed(1) + " s from kill to kill, over " + f.timedKills + ' kills">your pace</span>' : "";
+  const flags = (f) => timed(f) + (f.crowded ? ' <span class="tag" title="It makes more of a main drop than the AH takes">crowded</span>' : "");
 
   function drops(f, item) {
     return '<table><tr><th>Drop</th><th class="n">Chance</th><th>From</th><th class="n">An hour</th><th class="n">Worth an hour</th><th>Priced at</th></tr>'

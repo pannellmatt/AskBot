@@ -97,18 +97,21 @@ public sealed class House(string name, long scan, IReadOnlyDictionary<string, st
     }
 }
 
-/// <summary>prices.json, written by build.lua: every item's auction history and the vendor prices seen in game.</summary>
+/// <summary>prices.json, written by build.lua: every item's auction history, the vendor prices seen in game, and your own kills and loot.</summary>
 public sealed class Market
 {
     private readonly Dictionary<int, double> _askBot;
     private readonly Dictionary<int, double> _auctionator;
 
-    private Market(Dictionary<string, House> houses, Dictionary<int, double> askBot, Dictionary<int, double> auctionator)
+    private Market(Dictionary<string, House> houses, Dictionary<int, double> askBot, Dictionary<int, double> auctionator, Played played)
     {
+        Played = played;
         Houses = houses;
         _askBot = askBot;
         _auctionator = auctionator;
     }
+
+    public Played Played { get; }
 
     public IReadOnlyDictionary<string, House> Houses { get; }
 
@@ -136,10 +139,12 @@ public sealed class Market
     public static Market Parse(ReadOnlySpan<byte> json)
     {
         var file = JsonSerializer.Deserialize<File>(json, JsonSerializerOptions.Web) ?? throw new JsonException("prices.json is empty");
-        return new Market(file.Houses.ToDictionary(h => h.Key, h => new House(h.Key, h.Value.Scan, h.Value.Items)), file.Askbot, file.Auctionator);
+        return new Market(file.Houses.ToDictionary(h => h.Key, h => new House(h.Key, h.Value.Scan, h.Value.Items)), file.Askbot, file.Auctionator,
+            Played.From(file.Played));
     }
 
-    private sealed record File(Dictionary<string, HouseFile> Houses, Dictionary<int, double> Askbot, Dictionary<int, double> Auctionator);
+    private sealed record File(Dictionary<string, HouseFile> Houses, Dictionary<int, double> Askbot, Dictionary<int, double> Auctionator,
+        Played.File? Played);
 
     private sealed record HouseFile(long Scan, Dictionary<string, string> Items);
 }

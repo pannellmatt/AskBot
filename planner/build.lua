@@ -294,7 +294,29 @@ if outDir ~= here then
     for id, v in pairs(AUCTIONATOR_VENDOR_PRICE_CACHE or {}) do
         if tonumber(id) and tonumber(v) then other[#other + 1] = '"' .. tonumber(id) .. '":' .. js(tonumber(v)) end
     end
+    -- Your own kills and loot (AskBot's Farming.lua), as rows of numbers.
+    local farm = AskBotDB and type(AskBotDB.farm) == "table" and AskBotDB.farm or {}
+    local function list(rows) return "[" .. table.concat(rows, ",") .. "]" end
+    local chars = {}
+    for name, c in pairs(farm.chars or {}) do
+        local kills = {}
+        for npc, levels in pairs(c.kills or {}) do
+            for level, e in pairs(levels) do kills[#kills + 1] = list({ npc, level, e.n, e.f, e.p, e.s, e.x, e.xs }) end
+        end
+        chars[#chars + 1] = '{"name":' .. js(name) .. ',"class":' .. js(c.class) .. ',"level":' .. (c.level or 0) .. ',"last":' .. (c.t or 0)
+            .. ',"kills":' .. list(kills) .. "}"
+    end
+    local function lootRows(t)
+        local rows = {}
+        for npc, l in pairs(t or {}) do
+            local row = { npc, l.n, l.c }
+            for id, i in pairs(l.i) do row[#row + 1] = id; row[#row + 1] = i[1]; row[#row + 1] = i[2] end
+            rows[#rows + 1] = list(row)
+        end
+        return list(rows)
+    end
     local f = assert(io.open(outDir .. "/prices.json", "wb"))
-    f:write('{"houses":{', table.concat(hs, ",\n"), '},\n"askbot":{', table.concat(own, ","), '},\n"auctionator":{', table.concat(other, ","), "}}\n")
+    f:write('{"played":{"chars":', list(chars), ',"loot":', lootRows(farm.loot), ',"skin":', lootRows(farm.skin), "},\n")
+    f:write('"houses":{', table.concat(hs, ",\n"), '},\n"askbot":{', table.concat(own, ","), '},\n"auctionator":{', table.concat(other, ","), "}}\n")
     f:close()
 end

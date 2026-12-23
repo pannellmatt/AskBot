@@ -17,6 +17,7 @@ local DEFAULTS = {
     junkGear = false,     -- ...gear you can't use or have outgrown (on for those who had auto-sell before)
     junkOffSpec = true,   -- ...but keep gear that's an upgrade for any of your class's specs
     salesLog = true,      -- record your auction house history (Sales.lua)
+    farmLog = true,       -- time your kills and count their loot (Farming.lua)
     minimapButton = true, -- the spyglass button by the minimap that opens the Ask window (AskPanel.lua)
     tooltipLines = true,  -- item tooltips: upgrade or not, and where it comes from (Tooltip.lua)
     hintLevelUp = false,  -- hints (Hints.lua): best zone on level up
@@ -110,6 +111,10 @@ local function registerPanel()
     header("Auction history")
     checkbox("salesLog", "Record auction history",
         "Record what you post, sell, buy and craft (all characters), for /ab sales and the sales tips. Off: nothing new is recorded.")
+
+    header("Farming")
+    checkbox("farmLog", "Time my kills",
+        "While you're solo in the open world, record how long kills take and what they drop, for /ab farm and the planner's Farm pages. Off: nothing new is recorded.")
 
     header("Sharing")
     checkbox("shareGuild", "Answer !ask in guild chat",

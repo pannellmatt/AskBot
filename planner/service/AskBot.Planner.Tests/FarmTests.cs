@@ -197,3 +197,92 @@ public class FarmRankerTests
         Assert.False(xp.XpConfirmed);
     }
 }
+
+public class PlayedTests
+{
+    // Two mobs alike in every way, 20 at a spot 20 yards apart; 10 drops from both, 12 is listed for neither.
+    private static readonly World World = World.Parse(Encoding.UTF8.GetBytes($$"""
+        {"build":"b","zones":{"1":"Zone"},"items":{"10":["Ten",1,7,0,5,9],"12":["Twelve",1,7,0,5,9]},"mobs":[{{Mob(1)}},{{Mob(2)}}]}
+        """));
+
+    private static string Mob(int id) =>
+        $$"""{"id":{{id}},"name":"m{{id}}","min":20,"max":20,"rank":0,"type":null,"coin":10,"coinKills":90,"respawn":null,"unknown":0,"xp":[],"spawns":[{{string.Join(',', Enumerable.Range(0, 20).Select(i => $"[1,0,{i * 20},0,50,50,1]"))}}],"drops":[10,5000,0],"skin":[]}""";
+
+    private static readonly House House = new("h", 1000, new Dictionary<string, string>());
+    private static readonly FarmRequest Request = new(20, null, 2, false, false);
+    private const double Walk = 20 / Guesses.YardsPerSecond;
+
+    private static FarmRanker Ranker(string played) => new(World, Market.Parse(Encoding.UTF8.GetBytes(
+        "{\"played\":" + played + ""","houses":{},"askbot":{"10":100,"12":100},"auctionator":{}}""")));
+
+    private static string Me(string kills, string loot = "") =>
+        $$"""{"chars":[{"name":"Old","class":"MAGE","level":60,"last":1,"kills":[]},{"name":"Me","class":"HUNTER","level":20,"last":2,"kills":[{{kills}}]}],"loot":[{{loot}}],"skin":[]}""";
+
+    [Fact]
+    public void Guesses_until_there_are_kills()
+    {
+        Assert.Equal(new Pace(20, 4, 0, 0), Ranker("null").PaceOf(Request));
+        Assert.Equal(new Pace(20, 4, 0, 0), Ranker(Me("[1,20,9,90,8,200,0,0]")).PaceOf(Request)); // too few
+        Assert.Equal(new Pace(20, 4, 0, 0), Ranker(Me("[1,12,90,900,80,2000,0,0]")).PaceOf(Request)); // too long ago
+    }
+
+    [Fact]
+    public void Your_times_carry_over_to_mobs_you_have_not_fought()
+    {
+        // 10 s fights, 25 s from kill to kill.
+        var ranker = Ranker(Me("[1,20,100,1000,100,2500,0,0]"));
+        var pace = ranker.PaceOf(Request);
+        Assert.Equal((10, 100, 100), (pace.FightSeconds, pace.Fights, pace.Gaps));
+        Assert.Equal(15 - Walk, pace.OtherSeconds, 6);
+        var farms = ranker.Farms(Request, House, 10);
+        Assert.All(farms, f => Assert.Equal(144, f.KillsPerHour, 6));
+        Assert.Equal((0, null), (farms.Single(f => f.NpcId == 2).TimedKills, farms.Single(f => f.NpcId == 2).YourSeconds));
+        Assert.Equal((100, 25.0), (farms.Single(f => f.NpcId == 1).TimedKills, farms.Single(f => f.NpcId == 1).YourSeconds));
+    }
+
+    [Fact]
+    public void Real_pace_takes_over_even_when_respawns_are_faster_than_guessed()
+    {
+        // 12 s a kill is 300 an hour: the guessed respawn allows only 240.
+        var farm = Ranker(Me("[1,20,990,4950,990,11880,0,0]")).Farms(Request, House, 10).Single(f => f.NpcId == 1);
+        Assert.Equal(3600 / World.Blend(15, 10, 12, 990), farm.KillsPerHour, 6);
+        Assert.DoesNotContain(farm.Warnings, w => w.Contains("respawn"));
+    }
+
+    [Fact]
+    public void A_typed_time_is_a_what_if_for_every_mob()
+    {
+        var farms = Ranker(Me("[1,20,100,1000,100,2500,0,0]")).Farms(Request with { KillSeconds = 60 }, House, 10);
+        Assert.All(farms, f => Assert.Equal(3600 / (60 + 4 + Walk), f.KillsPerHour, 6));
+    }
+
+    [Fact]
+    public void Your_loot_moves_the_chances_and_gives_the_counts()
+    {
+        // 100 corpses: 10 dropped 30 times, 60 in all; the unlisted 12 dropped 20 times; 5,000 copper.
+        var farm = Ranker(Me("", "[1,100,5000,10,30,60,12,20,20]")).Farms(Request, House, 10).Single(f => f.NpcId == 1);
+        var ten = farm.Drops.Single(d => d.ItemId == 10);
+        Assert.Equal(0.4, ten.Chance, 9);
+        Assert.Equal(0.4 * farm.KillsPerHour * 61 / 31, ten.UnitsPerHour, 6);
+        Assert.Equal(0.1, farm.Drops.Single(d => d.ItemId == 12).Chance, 9);
+        Assert.Equal(30 * farm.KillsPerHour, farm.CoinPerHour, 6);
+        Assert.Equal(100, farm.YourCorpses);
+        // The count per drop holds for the mob you haven't looted too.
+        var other = Ranker(Me("", "[1,100,5000,10,30,60]")).Farms(Request, House, 10).Single(f => f.NpcId == 2);
+        Assert.Equal(0.5 * other.KillsPerHour * 61 / 31, other.Drops[0].UnitsPerHour, 6);
+    }
+
+    [Fact]
+    public void Xp_seen_in_game_is_confirmed()
+    {
+        var farm = Ranker(Me("[1,20,0,0,0,0,4,600]")).XpGrind(Request, House, 10).Single(f => f.NpcId == 1);
+        Assert.Equal((150, true), (farm.XpPerKill, farm.XpConfirmed));
+    }
+
+    [Fact]
+    public void The_character_last_played_is_the_default()
+    {
+        var played = Market.Parse(Encoding.UTF8.GetBytes("{\"played\":" + Me("") + ""","houses":{},"askbot":{},"auctionator":{}}""")).Played;
+        Assert.Equal(["Me", "Old", "Me"], new[] { null, "Old", "gone" }.Select(n => played.Find(n)!.Name));
+    }
+}

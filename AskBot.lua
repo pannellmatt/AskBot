@@ -261,6 +261,7 @@ local HELP_TOPICS = {
     { "professions", "Professions", { "how do I level tailoring", "tailoring for profit", "mats for 5 Linen Bag",
         "recipe for Linen Bag", "when can I learn [recipe]", "level blacksmithing vendor", "where can I mine copper", "Peacebloom",
         "where should I mine", "skinning here" } },
+    { "farming", "Farming", { "farm", "farm reset" } },
     { "auction house", "Auction house", { "price of Linen Cloth", "refresh prices", "ah quests", "cost to complete [quest]",
         "my sales", "what should I sell", "sales tips on" } },
     { "hunter/rogue", "Hunters and rogues", { "pet upgrades", "pet upgrades for cat", "where should I level lockpicking",
@@ -272,7 +273,7 @@ local HELP_TOPICS = {
 }
 -- Examples that change something: shown, never run by a click.
 local HELP_NO_CLICK = { clear = true, ["forget flights"] = true, ["forget prices"] = true, ["refresh prices"] = true,
-    ["sales tips on"] = true, ["hints on"] = true }
+    ["sales tips on"] = true, ["hints on"] = true, ["farm reset"] = true }
 AskBot.HELP_TOPICS, AskBot.HELP_NO_CLICK = HELP_TOPICS, HELP_NO_CLICK -- the Ask window (AskPanel.lua) lists them too
 
 local function helpTopic(topic)
@@ -496,6 +497,10 @@ local function onSlash(msg, editBox)
         AskBot.Hints.Command(cmd:match("(%a+)$") ~= "hints" and cmd:match("(%a+)$") or nil)
     elseif cmd:match("^share") then
         shareCommand(cmd)
+    elseif cmd == "farm" or cmd == "farm reset" then
+        AskBot.Farm.Command(cmd:match("reset$"))
+    elseif cmd == "debug farm" then
+        AskBot.Farm.Debug()
     elseif cmd == "debug share" then
         local last = AskBot.lastAsk
         say("Last !ask: " .. (last and (tostring(last.sender) .. " (GUID " .. tostring(last.guid) .. ") asked \""

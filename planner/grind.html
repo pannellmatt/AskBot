@@ -65,6 +65,7 @@
   #busy { color: var(--muted); font-size: 12px; margin-left: 8px; }
   h1 a { font-size: 13px; font-weight: 400; margin-left: 10px; color: var(--accent); }
   .tag { font-size: 11px; padding: 0 6px; border: 1px solid var(--orange); color: var(--orange); border-radius: 8px; }
+  .tag.mine { border-color: var(--green); color: var(--green); }
   tr.farm { cursor: pointer; } tr.farm:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
   tr.more > td { padding: 4px 8px 14px 24px; white-space: normal; } tr.hit td { font-weight: 600; }
   .q0 { color: var(--grey); } .q2 { color: var(--green); } .q3 { color: var(--accent); } .q4 { color: #a45ee5; }
@@ -81,17 +82,20 @@
 </header>
 <main>
   <aside class="panel">
+    <label class="f"><span>Character</span><select id="character"></select></label>
     <div class="row">
-      <label class="f"><span>Your level</span><input type="number" id="level" min="1" max="60" value="20"></label>
+      <label class="f"><span>Level</span><input type="number" id="level" min="1" max="60"></label>
       <label class="f"><span>Hours a day</span><input type="number" id="hoursPerDay" min="0.25" max="24" step="0.25" value="2"></label>
     </div>
-    <label class="f"><span>Seconds to kill one mob (time a few: it changes the order)</span><input type="number" id="killSeconds" min="1" max="600" value="20"></label>
+    <label class="f"><span>What if a kill took this many seconds?</span><input type="number" id="killSeconds" min="1" max="600"></label>
+    <div class="small muted" id="pace" style="margin:-4px 0 10px"></div>
     <label class="chk"><input type="checkbox" id="skinning"> I can skin</label>
     <label class="f"><span>Zone</span><select id="zone"></select></label>
     <label class="f"><span>Auction house</span><select id="house"></select></label>
     <details><summary>What's guessed</summary><ul class="small muted guesses" style="padding-left:16px">
-      <li>One of an item per drop: forever-db has no quantities, so cloth and other stacks are undervalued.</li>
-      <li>4 s to loot; you run at 7 yards a second to the nearest mob.</li>
+      <li>Until you've looted an item yourself, one per drop: forever-db has no quantities, so cloth and other stacks are undervalued.</li>
+      <li>Until AskBot has timed 10 of your kills near your level: 20 s a fight and 4 s between fights. Mobs you haven't farmed use your own times, plus the run to the nearest one at 7 yards a second.</li>
+      <li>On mobs you have farmed, your real pace and loot take over as they add up (gaps over 3 minutes are breaks).</li>
       <li>Mobs respawn after 300 s where nobody has timed it, which is nearly everywhere. Spots with fewer than 3 mobs are left out.</li>
       <li>60% of listings that disappear from the AH sold, and you can take 30% of an item's sales. The more of that you sell, the lower the price (to 70%). The rest goes to a vendor.</li>
       <li>Items with little AH history are priced at the vendor.</li>

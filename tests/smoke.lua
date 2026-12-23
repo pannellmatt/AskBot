@@ -3016,5 +3016,96 @@ do -- Hints (Hints.lua): off by default; each one line, said once per change.
     AskBotCharDB.skinTop = nil
 end
 
+-- Farming: kills timed and loot counted from the game's own events ---------------------------
+do
+    local realExists, realGUID, realName, realGroup = UnitExists, UnitGUID, UnitName, IsInGroup
+    local function check(name, ok, got)
+        if not ok then failures = failures + 1; print("FAILED: farming: " .. name .. " (" .. tostring(got) .. ")") end
+    end
+    local function said(...)
+        local from = #output + 1
+        SlashCmdList.ASKBOT(...)
+        return table.concat(output, "\n", from)
+    end
+    local target, targetName, tapped
+    local function wolf(n) return "Creature-0-1-0-1-299-00000" .. n end
+    function UnitExists(u) if u == "target" then return target ~= nil end return realExists(u) end
+    function UnitGUID(u) if u == "target" then return target end return realGUID(u) end
+    function UnitName(u) if u == "target" then return targetName end return realName(u) end
+    function UnitIsTapDenied() return tapped end
+    local slots, empty = {}, {}
+    function GetNumLootItems() return #slots end
+    function GetLootSourceInfo(i) return unpack(slots[i].src) end
+    function GetLootSlotLink(i) return slots[i].id and ("|Hitem:" .. slots[i].id .. "::|h[x]|h") end
+    function GetLootSlotInfo(i) return nil, slots[i].money or "x" end
+    function CanLootUnit(guid) return not empty[guid], true end
+    function GetSpellInfo(id) return id == 8613 and "Skinning" or id == 8617 and "Skinning" or "Other" end
+    AskBotDB.farm = nil
+    fire("PLAYER_ENTERING_WORLD")
+    check("nothing yet", said("farm"):find("No kills timed yet", 1, true))
+
+    -- A 10 s fight every 25 s: fight, loot (both loot events), run on.
+    local function kill(n, how)
+        target, targetName = wolf(n), "Young Wolf"
+        fire("PLAYER_TARGET_CHANGED")
+        fire("PLAYER_REGEN_DISABLED")
+        advance(10)
+        if how ~= "died" then fire("PARTY_KILL", "Player-1-0001", wolf(n)) end
+        fire("UNIT_DIED", wolf(n))
+        fire("CHAT_MSG_COMBAT_XP_GAIN", "Young Wolf dies, you gain 90 experience. (+30 exp Rested bonus)")
+        fire("PLAYER_REGEN_ENABLED")
+        advance(2)
+        if not empty[wolf(n)] then
+            slots = { { money = "1 Silver\n5 Copper", src = { wolf(n), 105 } }, { id = 2589, src = { wolf(n), 2 } } }
+            fire("LOOT_READY"); fire("LOOT_OPENED")
+        end
+        advance(13)
+    end
+    empty[wolf(3)] = true
+    for n = 1, 4 do kill(n) end
+    local char = AskBotDB.farm.chars.Me or select(2, next(AskBotDB.farm.chars))
+    local e = char.kills[299][20]
+    check("fights timed", e.n == 4 and math.abs(e.f - 40) < 0.01, e.n .. "/" .. e.f)
+    check("no pace from under 5 kills", e.p == 0 and said("farm"):find("5 or more in a row", 1, true), e.p)
+    kill(5, "died") -- a pet's kill: told only as a death
+    check("pace once 5 in a row, all gaps", e.n == 5 and e.p == 4 and math.abs(e.s - 100) < 0.01, e.n .. "/" .. e.p .. "/" .. e.s .. "/" .. e.f)
+    check("xp without the rested bonus", e.x == 5 and e.xs == 300, e.xs)
+    local loot = AskBotDB.farm.loot[299]
+    check("each corpse once, the empty one too", loot.n == 5 and loot.c == 420, loot.n .. "/" .. loot.c)
+    check("times and count of an item", loot.i[2589][1] == 4 and loot.i[2589][2] == 8)
+    do local t = said("farm"); check("kills an hour", t:find("144|r kills and ", 1, true), t) end
+
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 8617)
+    slots = { { id = 2318, src = { wolf(5), 1 } } }
+    fire("LOOT_OPENED")
+    check("skinning kept apart", AskBotDB.farm.skin[299].i[2318][2] == 1 and loot.n == 5 and not loot.i[2318])
+
+    -- Two corpses in one window share the coin.
+    slots = { { money = "10 Copper", src = { wolf(6), 5, wolf(7), 5 } } }
+    advance(5); fire("LOOT_OPENED")
+    check("coin shared out", loot.n == 7 and loot.c == 430, loot.c)
+
+    advance(200); kill(8)
+    check("a break is no gap", e.p == 4 and e.n == 6, e.p)
+    fire("PLAYER_REGEN_DISABLED"); target, tapped = wolf(9), true
+    fire("PLAYER_TARGET_CHANGED"); fire("UNIT_DIED", wolf(9)); fire("UNIT_DIED", wolf(10))
+    check("others' kills left out", e.n == 6, e.n)
+    tapped = nil
+    issecretvalue = function(v) return v == "secret" end
+    fire("PARTY_KILL", "Player-1-0001", "secret"); fire("CHAT_MSG_COMBAT_XP_GAIN", "secret")
+    check("unreadable values skipped", e.n == 6 and said("debug farm"):find("1 unreadable", 1, true))
+    issecretvalue = nil
+    IsInGroup = function() return true end
+    kill(11)
+    check("nothing in a group", e.n == 6 and loot.n == 8, e.n .. "/" .. loot.n)
+    IsInGroup = realGroup
+    AskBot.SetOption("farmLog", false); kill(12)
+    check("nothing when switched off", e.n == 6 and said("farm"):find("is off", 1, true))
+    AskBot.SetOption("farmLog", true)
+    said("farm reset")
+    check("reset", said("farm"):find("No kills timed yet", 1, true))
+    UnitExists, UnitGUID, UnitName, IsInGroup, CanLootUnit = realExists, realGUID, realName, realGroup, nil
+end
+
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))
 os.exit(failures == 0 and 0 or 1)

@@ -1,0 +1,275 @@
+-- Farming.lua
+-- Times your own kills and counts what they drop, for "/ab farm" and the planner's Grind and Farm pages, so kills
+-- and gold an hour come from how you really play. Only solo, in the open world. Account-wide in AskBotDB.farm:
+--   chars["Name-Realm"] = { class, level, t, kills = { [npcId] = { [your level] = { n, f, p, s, x, xs } } } }
+--       n kills timed, taking f seconds of fighting in all;
+--       p gaps from one kill to the next, s seconds in all: looting, running, resting and waiting included;
+--       x kills whose XP was seen, xs their XP without the rested bonus.
+--   loot[npcId], skin[npcId] = { n = corpses, c = copper, i = { [itemId] = { times, count } } }
+-- A gap over 3 minutes is a break, not farming. Gaps count only once 5 kills in a row came without a break, so
+-- the odd kill on the way to a quest doesn't pass for a farming pace.
+
+local _, AskBot = ...
+local Out = AskBot.Out
+local GOLD, GREY, say = Out.GOLD, Out.GREY, Out.say
+local Farm = {}
+AskBot.Farm = Farm
+
+local BREAK, RUN, LONGEST_FIGHT = 180, 5, 300
+
+-- The client can make values "secret" (unreadable to addons): treated as not there.
+local function readable(v)
+    if v ~= nil and issecretvalue and issecretvalue(v) then return nil end
+    return v
+end
+
+local function npcOf(guid)
+    return type(guid) == "string" and tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)")) or nil
+end
+
+local function recording()
+    if AskBot.Option("farmLog") == false then return false end
+    if (IsInGroup and IsInGroup()) or (IsInInstance and IsInInstance()) then return false end
+    return true
+end
+
+local function store()
+    AskBotDB = AskBotDB or {}
+    local f = AskBotDB.farm
+    if type(f) ~= "table" then f = { v = 1 }; AskBotDB.farm = f end
+    f.chars, f.loot, f.skin = f.chars or {}, f.loot or {}, f.skin or {}
+    return f
+end
+
+local function record(npc)
+    local realm = GetRealmName and GetRealmName() or ""
+    local key = (UnitName("player") or "?") .. (realm ~= "" and ("-" .. realm) or "")
+    local chars, level = store().chars, UnitLevel("player") or 0
+    local c = chars[key] or { kills = {} }
+    chars[key] = c
+    c.class, c.level, c.t = select(2, UnitClass("player")), level, time and time() or 0
+    c.kills[npc] = c.kills[npc] or {}
+    local e = c.kills[npc][level] or { n = 0, f = 0, p = 0, s = 0, x = 0, xs = 0 }
+    c.kills[npc][level] = e
+    return e
+end
+
+-- This session, for /ab farm. seen: what the game's events gave us, for /ab debug farm.
+local session
+local seen = { kills = 0, secret = 0, loot = 0, xp = 0 }
+Farm.seen = seen
+local function newSession() session = { kills = 0, fights = 0, fought = 0, gaps = 0, seconds = 0, copper = 0, items = {} } end
+newSession()
+
+local combatAt, lastKill         -- GetTime() of the fight's start and of the last kill
+local run = {}                   -- the gaps of a run still shorter than RUN kills
+local runKills = 0
+local mine, dead, looted, names = {}, {}, {}, {} -- by GUID: fought, died, corpse counted; names[name] = npcId
+
+local function stopRun() run, runKills, lastKill = {}, 0, nil end
+
+local function addGap(gap)
+    gap.e.p, gap.e.s = gap.e.p + 1, gap.e.s + gap.seconds
+    session.gaps, session.seconds = session.gaps + 1, session.seconds + gap.seconds
+end
+
+--- A corpse with nothing on it opens no loot window, but it's still a kill that dropped nothing.
+local function countEmpty(guid, npc)
+    if looted[guid] or not CanLootUnit then return end
+    local ok, hasLoot = pcall(CanLootUnit, guid)
+    if not ok or readable(hasLoot) ~= false then return end
+    looted[guid] = true
+    local t = store().loot
+    t[npc] = t[npc] or { n = 0, c = 0, i = {} }
+    t[npc].n = t[npc].n + 1
+end
+
+function Farm.OnKill(guid)
+    local npc = npcOf(guid)
+    if not npc or dead[guid] then return end
+    dead[guid] = true
+    if not recording() then return stopRun() end
+    local now, e = GetTime(), record(npc)
+    seen.kills = seen.kills + 1
+    session.kills = session.kills + 1
+    -- Several at once: each kill's time runs from the one before, so together they add up to the fight.
+    local from = combatAt and math.max(combatAt, lastKill or 0)
+    if from and now - from <= LONGEST_FIGHT then
+        e.n, e.f = e.n + 1, e.f + (now - from)
+        session.fights, session.fought = session.fights + 1, session.fought + (now - from)
+    end
+    if lastKill and now - lastKill <= BREAK then
+        runKills = runKills + 1
+        local gap = { e = e, seconds = now - lastKill }
+        if runKills >= RUN then
+            for _, g in ipairs(run) do addGap(g) end
+            run = {}
+            addGap(gap)
+        else
+            run[#run + 1] = gap
+        end
+    else
+        run, runKills = {}, 1
+    end
+    lastKill = now
+    C_Timer.After(1.5, function() pcall(countEmpty, guid, npc) end)
+end
+
+local function noteTarget()
+    if not (UnitExists and readable(UnitExists("target"))) then return end
+    local guid = readable(UnitGUID("target"))
+    local npc = npcOf(guid)
+    if not npc then return end
+    local name = readable(UnitName("target"))
+    if type(name) == "string" then names[name] = npc end
+    if not combatAt then return end
+    local tapped = UnitIsTapDenied and readable(UnitIsTapDenied("target"))
+    mine[guid] = not tapped or nil
+end
+
+local function copperOf(text)
+    text = readable(text)
+    if type(text) ~= "string" then return 0 end
+    local function n(fmt, word)
+        fmt = type(fmt) == "string" and fmt:match("%%d%s*(.+)") or word
+        return tonumber(text:match("(%d+)%s*" .. fmt:gsub("(%W)", "%%%1"))) or 0
+    end
+    return n(GOLD_AMOUNT, "Gold") * 10000 + n(SILVER_AMOUNT, "Silver") * 100 + n(COPPER_AMOUNT, "Copper")
+end
+
+local skinnedAt
+function Farm.OnLoot()
+    if not (GetNumLootItems and GetLootSourceInfo) or not recording() then return end
+    local corpses = {}
+    for slot = 1, GetNumLootItems() or 0 do
+        local src = { GetLootSourceInfo(slot) }
+        local link = GetLootSlotLink and readable(GetLootSlotLink(slot))
+        local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+        local copper = not id and copperOf((select(2, GetLootSlotInfo(slot)))) or 0
+        for k = 1, #src, 2 do
+            local guid, count = readable(src[k]), readable(src[k + 1])
+            if npcOf(guid) then
+                local c = corpses[guid] or { c = 0, i = {} }
+                corpses[guid] = c
+                if id then
+                    c.i[id] = (c.i[id] or 0) + (tonumber(count) or 1)
+                else
+                    c.c = c.c + copper / (#src / 2) -- several corpses looted at once: shared out
+                end
+            end
+        end
+    end
+    local skinning = skinnedAt and GetTime() - skinnedAt < 4
+    for guid, c in pairs(corpses) do
+        local once = skinning and guid .. "skin" or guid
+        -- Reopening a corpse, or the second of the two loot events, counts nothing twice.
+        if not looted[once] then
+            looted[once] = true
+            seen.loot = seen.loot + 1
+            local npc, t = npcOf(guid), store()[skinning and "skin" or "loot"]
+            local e = t[npc] or { n = 0, c = 0, i = {} }
+            t[npc] = e
+            e.n, e.c = e.n + 1, e.c + c.c
+            session.copper = session.copper + c.c
+            for id, count in pairs(c.i) do
+                local i = e.i[id] or { 0, 0 }
+                e.i[id] = i
+                i[1], i[2] = i[1] + 1, i[2] + count
+                session.items[id] = (session.items[id] or 0) + count
+            end
+        end
+    end
+end
+
+-- "Young Wolf dies, you gain 45 experience.", from the client's own text; "(+22 exp Rested bonus)" may follow.
+local xpPattern
+function Farm.OnXP(text)
+    text = readable(text)
+    if type(text) ~= "string" or not recording() then return end
+    if not xpPattern then
+        local f = type(COMBATLOG_XPGAIN_FIRSTPERSON) == "string" and COMBATLOG_XPGAIN_FIRSTPERSON or "%s dies, you gain %d experience."
+        xpPattern = "^" .. f:gsub("%%%d%$", "%%"):gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
+    end
+    local name, xp = text:match(xpPattern)
+    local npc = name and names[name]
+    xp = tonumber(xp)
+    if not npc or not xp then return end
+    seen.xp = seen.xp + 1
+    local e = record(npc)
+    e.x, e.xs = e.x + 1, e.xs + xp - (tonumber(text:match("%(%+(%d+)")) or 0)
+end
+
+--- What this session's loot is worth: the AH's price after its cut, or a vendor's if that's more.
+local function lootValue()
+    local P, total = AskBot.Prices, session.copper
+    for id, count in pairs(session.items) do
+        total = total + count * math.max((P.Sale(id) or 0) * 0.95, P.VendorSell(id) or 0)
+    end
+    return total
+end
+
+--- "/ab farm": how this session's killing has gone; "/ab farm reset" starts it again.
+function Farm.Command(what)
+    if what == "reset" then newSession(); stopRun(); return say("Farm timer started again.") end
+    if AskBot.Option("farmLog") == false then return say("Kill timing is off (\"Time my kills\" in /ab options).") end
+    if session.kills == 0 then
+        return say("No kills timed yet this session. AskBot times them by itself while you're solo in the open world.")
+    end
+    local text = "This session: " .. GOLD .. session.kills .. "|r kills"
+    if session.fights > 0 then text = text .. string.format(", %.1f s a fight", session.fought / session.fights) end
+    if session.gaps < RUN - 1 then
+        return say(text .. "." .. GREY .. " Kill " .. RUN .. " or more in a row, without a 3 minute break, for your pace and gold an hour.|r")
+    end
+    local pace = session.seconds / session.gaps
+    say(text .. string.format(", %.1f s from kill to kill (looting, running and resting included).", pace))
+    say("  " .. GOLD .. math.floor(3600 / pace + 0.5) .. "|r kills and "
+        .. AskBot.Prices.Format(math.floor(lootValue() / session.kills * 3600 / pace)) .. " an hour"
+        .. GREY .. " (coin, and loot at today's prices as if it all sells). /ab farm reset starts again.|r")
+end
+
+--- "/ab debug farm": does the game tell us what the timing needs?
+function Farm.Debug()
+    say(string.format("Farm events: %d kills counted, %d unreadable, %d corpses, %d XP messages; corpse check %s; %s.",
+        seen.kills, seen.secret, seen.loot, seen.xp, CanLootUnit and "yes" or "missing",
+        recording() and "recording" or "not recording (off, in a group or in an instance)"))
+end
+
+local handlers = {
+    PLAYER_REGEN_DISABLED = function() combatAt = GetTime(); noteTarget() end,
+    -- The kill that ends a fight can be told just after it.
+    PLAYER_REGEN_ENABLED = function()
+        local was = combatAt
+        C_Timer.After(1, function() if combatAt == was then combatAt = nil; mine = {} end end)
+    end,
+    PLAYER_TARGET_CHANGED = noteTarget,
+    PARTY_KILL = function(_, guid)
+        if guid ~= nil and readable(guid) == nil then seen.secret = seen.secret + 1 end
+        Farm.OnKill(readable(guid))
+    end,
+    -- Your pet's or a damage-over-time kill may come only as this, which tells of anyone's: yours if you fought it.
+    UNIT_DIED = function(guid)
+        guid = readable(guid)
+        if guid and mine[guid] then Farm.OnKill(guid) end
+    end,
+    PLAYER_DEAD = stopRun,
+    PLAYER_ENTERING_WORLD = function() stopRun(); dead, looted = {}, {} end,
+    LOOT_READY = Farm.OnLoot,
+    LOOT_OPENED = Farm.OnLoot,
+    CHAT_MSG_COMBAT_XP_GAIN = Farm.OnXP,
+    UNIT_SPELLCAST_SUCCEEDED = function(unit, _, spell)
+        spell = readable(spell)
+        if readable(unit) ~= "player" or not spell then return end
+        local nameOf = C_Spell and C_Spell.GetSpellName or GetSpellInfo
+        local name = nameOf and nameOf(spell)
+        if name and name == nameOf(8613) then skinnedAt = GetTime() end
+    end,
+}
+local frame = CreateFrame("Frame")
+-- pcall: a client without one of these errors on registering it.
+for event in pairs(handlers) do pcall(frame.RegisterEvent, frame, event) end
+frame:SetScript("OnEvent", function(_, event, ...)
+    local handler = handlers[event]
+    if not handler then return end
+    local ok, err = pcall(handler, ...)
+    if not ok and geterrorhandler then geterrorhandler()("AskBot farming: " .. tostring(err)) end
+end)

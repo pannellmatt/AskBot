@@ -5,8 +5,8 @@ namespace AskBot.Planner.Service;
 /// <summary>GET /api/farms, /api/grind and /api/items.</summary>
 public static class FarmEndpoints
 {
-    public sealed record Query(int Level = 20, double KillSeconds = 20, double HoursPerDay = 2, bool Skinning = false,
-        bool Elites = false, int? Item = null, int? Zone = null, string? House = null);
+    public sealed record Query(int? Level = null, double? KillSeconds = null, double HoursPerDay = 2, bool Skinning = false,
+        bool Elites = false, int? Item = null, int? Zone = null, string? House = null, string? Character = null);
 
     public static void Map(WebApplication app)
     {
@@ -32,23 +32,31 @@ public static class FarmEndpoints
         Func<FarmRanker, FarmRequest, House, object> rank)
     {
         context.Response.Headers.CacheControl = "no-store";
-        if (q.Level is < 1 or > 60 || q.KillSeconds is not (>= 1 and <= 600) || q.HoursPerDay is not (>= 0.25 and <= 24))
+        if (q.Level is < 1 or > 60 || q.KillSeconds is not (null or (>= 1 and <= 600)) || q.HoursPerDay is not (>= 0.25 and <= 24))
         {
             return Results.BadRequest(new { error = "Level must be 1-60, seconds per kill 1-600 and hours a day 0.25-24" });
         }
 
         if (worlds.Current is not { } world) return Unavailable(worlds.Error);
         if (builds.Market is not { } market || market.Find(q.House) is not { } house) return Unavailable("There are no auction prices yet");
-        var request = new FarmRequest(q.Level, q.KillSeconds, q.HoursPerDay, q.Skinning, q.Elites, q.Item, q.Zone);
+        // No level given: the character's own, as of its last kill.
+        var me = market.Played.Find(q.Character);
+        var level = q.Level ?? (me is { Level: >= 1 and <= 60 } ? me.Level : 20);
+        var request = new FarmRequest(level, q.KillSeconds, q.HoursPerDay, q.Skinning, q.Elites, q.Item, q.Zone, me?.Name);
+        var ranker = new FarmRanker(world, market);
         return Results.Ok(new
         {
             house = house.Name,
             scan = house.Scan,
             houses = market.Houses.Keys.Order(),
+            level,
+            character = me?.Name,
+            characters = market.Played.Characters.Select(x => new { x.Name, x.Class, x.Level }),
+            pace = ranker.PaceOf(request),
             worldBuild = world.Build,
             worldError = worlds.Error,
             zones = world.Zones.OrderBy(z => z.Value).Select(z => new { id = z.Key, name = z.Value }),
-            result = rank(new FarmRanker(world, market), request, house),
+            result = rank(ranker, request, house),
         });
 
         static IResult Unavailable(string? error) => Results.Json(new { error }, statusCode: StatusCodes.Status503ServiceUnavailable);

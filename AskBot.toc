@@ -39,3 +39,4 @@ Sharing.lua
 AskPanel.lua
 Tooltip.lua
 Hints.lua
+Farming.lua

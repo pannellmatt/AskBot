@@ -119,6 +119,8 @@ The nearest node, the zones with the most nodes, and whether your skill is high 
 - `/ab sales` (or `my sales`): your auction house results for the last 7 days across all your characters: units sold, income after the cut, expiries, what you posted and bought, and your top items. AskBot records what you post, and sales, expiries and purchases as you take their mail. The full history is on the planner's My sales page (`planner/sales.html`). That page isn't in the CurseForge, WowUp or GitHub release zip: it needs a copy of the repository from GitHub, Windows, LuaJIT, and ForeverRecipes plus AHDB installed (see `planner/README.md`).
 - `/ab what should I sell` (also at login when something stands out, if you tick "Sales tips at login" in `/ab options` or type `/ab sales tips on`): items you've sold before that are priced well above usual on the AH today (25%+), and crafts whose product sells for well over today's mats (25%+ after the cut): crafts any of your characters has made before, and recipes they know that turn mats into mats (bars, bolts, leather). Another character's craft says which one ("Make [Bronze Bar] on Protect"); each character's recipes are remembered from its last login. `/ab sales tips off` stops the login message. Recording can be switched off in `/ab options` ("Record auction history").
 
+- `/ab farm`: how this session's killing has gone: seconds a fight, seconds from kill to kill (looting, running and resting included), and kills and gold an hour. AskBot times kills while you're solo in the open world; `/ab farm reset` starts again. The planner's Grind and Farm pages use the same times.
+
 ![Worth selling today: items priced well above usual, and a craft with a margin](media/screenshots/sales-tips.png)
 
 ### Professions
@@ -211,6 +213,7 @@ Thor <Gryphon Master> - Westfall 56.6, 52.6 (71 yds, <1 min)
 - hints on level up, for grey quests and for your skinning range (each off at first)
 - selling junk at merchants (off at first) and what counts: greys, low food and drink, gear you can't use or have outgrown (off at first), and whether gear for your other specs is kept
 - recording your auction history (on)
+- timing your kills (on), for `/ab farm`
 - which chats friends can `!ask` in
 
 Without the Settings panel, `/ab options` lists them all in chat.
