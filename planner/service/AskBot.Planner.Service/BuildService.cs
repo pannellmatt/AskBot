@@ -1,6 +1,5 @@
 using System.ComponentModel;
-using System.Diagnostics;
-using System.Text;
+using System.Text.Json;
 using AskBot.Planner.Core;
 using Microsoft.Extensions.Options;
 
@@ -16,16 +15,19 @@ public sealed record BuildResult(bool Ok, string? Error, long FinishedAt, double
 public sealed class BuildService(
     IOptions<PlannerOptions> options,
     SourceFiles sources,
+    LuaRunner lua,
     TimeProvider time,
     ILogger<BuildService> log) : IDisposable
 {
     private readonly SemaphoreSlim _one = new(1, 1);
     private volatile PlannerData? _current;
+    private volatile Market? _market;
     private volatile BuildResult? _last;
     private volatile BuildResult? _lastGood;
     private volatile bool _building;
 
     public PlannerData? Current => _current;
+    public Market? Market => _market;
     public BuildResult? Last => _last;
     public BuildResult? LastGood => _lastGood;
     public bool Building => _building;
@@ -38,11 +40,12 @@ public sealed class BuildService(
         try
         {
             if (!File.Exists(Path.Combine(OutputFolder, "data.js"))) return;
-            var (data, error) = await ReadOutputAsync(OutputFolder, ct);
+            var (data, market, error) = await ReadOutputAsync(OutputFolder, ct);
             _current = data;
+            _market = market;
             if (error is not null) log.LogWarning("Saved data not used: {Error}", error);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
             log.LogWarning(e, "Couldn't read the saved data");
         }
@@ -70,24 +73,27 @@ public sealed class BuildService(
         {
             savedAt = sources.Read().SavedAt;
             Directory.CreateDirectory(temp);
-            error = await RunLuaAsync(temp, ct);
+            var o = options.Value;
+            string[] account = o.Account.Length > 0 ? [o.Account] : [];
+            error = await lua.RunAsync("build.lua", [o.WowFolder, temp, .. account], ct);
             if (error is null)
             {
-                (var data, error) = await ReadOutputAsync(temp, ct);
+                (var data, var market, error) = await ReadOutputAsync(temp, ct);
                 if (data is not null)
                 {
                     Directory.CreateDirectory(OutputFolder);
-                    foreach (var name in (string[])["data.js", "sales.js"])
+                    foreach (var name in (string[])["data.js", "sales.js", "prices.json"])
                     {
                         File.Move(Path.Combine(temp, name), Path.Combine(OutputFolder, name), overwrite: true);
                     }
 
                     // The pages are served from memory, so they always get a matching pair.
                     _current = data;
+                    _market = market;
                 }
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception or JsonException)
         {
             log.LogError(e, "Build failed");
             error = e.Message;
@@ -115,57 +121,13 @@ public sealed class BuildService(
         return result;
     }
 
-    /// <returns>Null, or what went wrong.</returns>
-    private async Task<string?> RunLuaAsync(string output, CancellationToken ct)
-    {
-        var o = options.Value;
-        var info = new ProcessStartInfo(o.LuaJitPath)
-        {
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            WorkingDirectory = o.DataFolder,
-        };
-        info.ArgumentList.Add(Path.Combine(o.PlannerFolder, "build.lua"));
-        info.ArgumentList.Add(o.WowFolder);
-        info.ArgumentList.Add(output);
-        if (o.Account.Length > 0) info.ArgumentList.Add(o.Account);
-
-        using var process = Process.Start(info) ?? throw new IOException("LuaJIT didn't start");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(o.BuildTimeoutSeconds), time);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
-        var stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
-        try
-        {
-            await process.WaitForExitAsync(linked.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync(CancellationToken.None);
-            ct.ThrowIfCancellationRequested();
-            return $"build.lua took longer than {o.BuildTimeoutSeconds} s and was stopped";
-        }
-
-        log.LogDebug("build.lua: {Output}", await stdout);
-        if (process.ExitCode == 0) return null;
-        var text = await stderr;
-        log.LogError("build.lua exit code {Code}: {Error}", process.ExitCode, text);
-        var first = text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-        // Without the "...\luajit.exe: " in front.
-        first = first?.Split("luajit.exe: ", 2)[^1];
-        return first ?? $"build.lua failed (exit code {process.ExitCode})";
-    }
-
-    private static async Task<(PlannerData? Data, string? Error)> ReadOutputAsync(string folder, CancellationToken ct)
+    private static async Task<(PlannerData? Data, Market? Market, string? Error)> ReadOutputAsync(string folder, CancellationToken ct)
     {
         var dataJs = await File.ReadAllBytesAsync(Path.Combine(folder, "data.js"), ct);
         var salesJs = await File.ReadAllBytesAsync(Path.Combine(folder, "sales.js"), ct);
-        PlannerData.TryCreate(dataJs, salesJs, out var data, out var error);
-        return (data, error);
+        return PlannerData.TryCreate(dataJs, salesJs, out var data, out var error)
+            ? (data, Market.Parse(await File.ReadAllBytesAsync(Path.Combine(folder, "prices.json"), ct)), null)
+            : (null, null, error);
     }
 
     private void DeleteTemp(string temp)

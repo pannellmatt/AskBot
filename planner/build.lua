@@ -210,7 +210,10 @@ end
 local names, sell = {}, {}
 for id in pairs(used) do
     if ns.ItemNames[id] then names[#names + 1] = id .. ":" .. js(ns.ItemNames[id]) end
-    local s = itemInfo[id] and itemInfo[id][2] or AUCTIONATOR_VENDOR_PRICE_CACHE and tonumber(AUCTIONATOR_VENDOR_PRICE_CACHE[tostring(id)])
+    -- A recorded 0 doesn't beat Auctionator's price: some Forever gear has sell price 0 in the game's own table.
+    local own = itemInfo[id] and itemInfo[id][2]
+    local other = AUCTIONATOR_VENDOR_PRICE_CACHE and tonumber(AUCTIONATOR_VENDOR_PRICE_CACHE[tostring(id)])
+    local s = own and own > 0 and own or other or own
     if s then sell[#sell + 1] = id .. ":" .. s end
 end
 
@@ -270,4 +273,28 @@ do
     f:close()
     print(#rows == 0 and "planner/sales.js: no auction history yet (AskBot records it as you post and take AH mail)."
         or string.format("planner/sales.js: %d auction history entries.", #rows))
+end
+
+-- ---------------------------------------------------------------- every item's prices (the service's Grind and Farm pages)
+-- Only with an output folder. Per house: AuctionDB's history of every item as it stores it ("time,min,median,quantity"
+-- apart by spaces; random-suffix gear is "item:suffix"), and what vendors pay, by source.
+if outDir ~= here then
+    local hs = {}
+    for key, h in pairs(AuctionDBForeverSaved.houses) do
+        local items, last = {}, 0
+        for _, s in ipairs(h.scans or {}) do last = math.max(last, s[1]) end
+        for id, hist in pairs(h.items or {}) do
+            id = tostring(id)
+            if id:match("^%d+$") or id:match("^%d+:%-?%d+$") then items[#items + 1] = '"' .. id .. '":"' .. hist:gsub("[^%d, ]", " ") .. '"' end
+        end
+        hs[#hs + 1] = js(key) .. ':{"scan":' .. last .. ',"items":{' .. table.concat(items, ",\n") .. "}}"
+    end
+    local own, other = {}, {}
+    for id, i in pairs(itemInfo) do if type(id) == "number" and i[2] then own[#own + 1] = '"' .. id .. '":' .. js(i[2]) end end
+    for id, v in pairs(AUCTIONATOR_VENDOR_PRICE_CACHE or {}) do
+        if tonumber(id) and tonumber(v) then other[#other + 1] = '"' .. tonumber(id) .. '":' .. js(tonumber(v)) end
+    end
+    local f = assert(io.open(outDir .. "/prices.json", "wb"))
+    f:write('{"houses":{', table.concat(hs, ",\n"), '},\n"askbot":{', table.concat(own, ","), '},\n"auctionator":{', table.concat(other, ","), "}}\n")
+    f:close()
 end

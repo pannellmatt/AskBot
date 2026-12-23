@@ -1,0 +1,51 @@
+namespace AskBot.Planner.Core;
+
+/// <summary>Numbers nobody has measured. Each is shown as a guess on the pages.</summary>
+public static class Guesses
+{
+    /// <summary>Of the listings that disappear between scans, the part that sold (the rest expired).</summary>
+    public const double SoldShare = 0.6;
+
+    /// <summary>The part of an item's daily sales you can take.</summary>
+    public const double MarketShare = 0.3;
+
+    /// <summary>How far the price has fallen, by the time you've sold all the market takes.</summary>
+    public const double Slide = 0.3;
+
+    public const double AuctionCut = 0.05;
+    public const double LootSeconds = 4;
+    public const double YardsPerSecond = 7;
+    public const double RespawnSeconds = 300;
+
+    /// <summary>Spawns closer than this are one farming spot.</summary>
+    public const double LinkYards = 60;
+
+    /// <summary>A drop chance or coin average counts as this many corpses of the usual one, plus what was looted.</summary>
+    public const double ChanceWeight = 100;
+
+    public const double CoinWeight = 10;
+
+    /// <summary>With no usual chance to go by, a drop needs this many corpses looted in all, or it's left out.</summary>
+    public const double MinCorpses = 30;
+
+    /// <summary>
+    /// The databases have a few impossible chances (an epic at 3% from an ordinary skeleton; 1 in 1,000 of their green
+    /// chances is above 2.5%). A green or better above this that no player has counted is left out.
+    /// </summary>
+    public const double MaxUncountedChance = 0.05;
+
+    /// <summary>Dropped by this many kinds of mob: a world drop, so its chance hardly depends on the mob.</summary>
+    public const int WorldDropSources = 50;
+
+    /// <summary>The most a world drop's uncounted chance may be, in times its usual one.</summary>
+    public const double WorldDropSpread = 10;
+
+    /// <summary>The cap holds for chances players counted too, until this many corpses.</summary>
+    public const int WorldDropCorpses = 300;
+
+    /// <summary>Fewer mobs than this at a spot is a named mob or a straggler, where RespawnSeconds means nothing.</summary>
+    public const double MinSpawns = 3;
+
+    /// <summary>forever-db gives skinning chances from 3 corpses up, without saying how many.</summary>
+    public const double SkinnedCorpses = 10;
+}

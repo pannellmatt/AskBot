@@ -3,6 +3,12 @@
 (function () {
   "use strict";
   if (!/^https?:$/.test(location.protocol)) return;
+  const nav = document.getElementById("nav"); // Pages that need the service: linked only here.
+  if (nav) for (const [href, name] of [["grind.html", "Grind"], ["farm.html", "Farm Planner"]]) {
+    const a = document.createElement("a");
+    a.href = href; a.textContent = name; a.style.cssText = "font-size:13px;font-weight:400;margin-left:10px;color:var(--accent)";
+    nav.append(a);
+  }
   const line = document.createElement("div"), warn = document.createElement("div");
   line.className = "sub"; warn.className = "warn"; warn.style.margin = "8px 0 0"; warn.hidden = true;
   document.querySelector("header").append(line, warn);
@@ -16,7 +22,8 @@
     const m = Math.max(0, Math.round((Date.now() / 1000 - ts) / 60));
     return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 48 * 60 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago";
   };
-  const shown = (window.PLANNER_DATA || {}).built || 0;
+  const shown = window.PLANNER_DATA ? window.PLANNER_DATA.built : 0;
+  const live = !document.querySelector("script[src=\"data.js\"]"); // Grind and Farm ask the service each time.
 
   function show(s) {
     const saved = s.data && s.data.savedAt;
@@ -28,7 +35,7 @@
     warn.hidden = !bad;
     if (bad) warn.textContent = "The last rebuild (" + ago(s.lastBuild.finishedAt) + ") failed"
       + (s.data ? ", so this is the data from before it: " : ": ") + s.lastBuild.error;
-    fresh.hidden = !(s.data && s.data.builtAt > shown);
+    fresh.hidden = live || !(s.data && s.data.builtAt > shown);
   }
   async function refresh() {
     try {

@@ -10,5 +10,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
     <ProjectReference Include="..\AskBot.Planner.Service\AskBot.Planner.Service.csproj" />
     <Using Include="Xunit" />
+    <None Include="Fixtures\sellstats.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

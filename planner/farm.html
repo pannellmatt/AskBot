@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Farm Planner</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc; --accent: #2f6fdb;
+    --orange: #d9730d; --yellow: #b58b00; --green: #2e8b3e; --grey: #8a8a8a; --bad: #c0392b;
+    --gold: #a97c00; --silver: #6f7a85; --copper: #a0522d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141416; --panel: #1d1d20; --ink: #ececec; --muted: #9a9aa0; --line: #2e2e33; --accent: #6ea0ff;
+      --orange: #ff9a3c; --yellow: #f2d03b; --green: #5bd06a; --grey: #9a9a9a; --bad: #ff6b5b;
+      --gold: #f2c94c; --silver: #c0c8d0; --copper: #e08a5a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 16px 20px 8px; }
+  h1 { margin: 0; font-size: 20px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  /* minmax(0, 1fr): a wide table scrolls in its .tw box instead of widening the page. */
+  main { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; padding: 8px 20px 40px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 8px 16px 40px; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  aside.panel { position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow: auto; }
+  label.f { display: block; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+  label.f > span { display: block; margin-bottom: 3px; }
+  select, input[type=number], textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--ink); font: inherit; }
+  textarea { min-height: 70px; resize: vertical; font-size: 12.5px; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { flex: 1; border: 0; padding: 6px; background: var(--bg); color: var(--ink); cursor: pointer; font: inherit; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .chk { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 13px; color: var(--ink); }
+  details { margin: 6px 0 10px; } summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .chip { font-size: 12px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+  .chip:hover { border-color: var(--bad); }
+  button.btn { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card .k { font-size: 12px; color: var(--muted); } .card .v { font-size: 18px; font-weight: 600; margin-top: 2px; }
+  section { margin-bottom: 14px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  .tw { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  td.wrap { white-space: normal; }
+  tr.grp td { padding-top: 12px; color: var(--text); font-weight: 500; border-bottom: none; }
+  .seg { display: inline-flex; gap: 4px; margin-left: 10px; font-size: 12px; font-weight: 400; }
+  .seg span { cursor: pointer; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line, #333); color: var(--muted); }
+  .seg span.on { color: var(--text); border-color: var(--muted); }
+  .o { color: var(--orange); } .y { color: var(--yellow); } .gr { color: var(--green); } .gy { color: var(--grey); }
+  .bad { color: var(--bad); } .muted { color: var(--muted); } .small { font-size: 12px; }
+  .alt { color: var(--muted); font-size: 12px; white-space: normal; }
+  .act { cursor: pointer; color: var(--muted); margin-left: 6px; font-size: 12px; user-select: none; }
+  .act:hover { color: var(--accent); }
+  .g { color: var(--gold); } .s { color: var(--silver); } .c { color: var(--copper); }
+  .warn { border-left: 3px solid var(--bad); padding: 8px 12px; background: var(--panel); border-radius: 6px; margin-bottom: 12px; }
+  #busy { color: var(--muted); font-size: 12px; margin-left: 8px; }
+  h1 a { font-size: 13px; font-weight: 400; margin-left: 10px; color: var(--accent); }
+  .tag { font-size: 11px; padding: 0 6px; border: 1px solid var(--orange); color: var(--orange); border-radius: 8px; }
+  tr.farm { cursor: pointer; } tr.farm:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+  tr.more > td { padding: 4px 8px 14px 24px; white-space: normal; } tr.hit td { font-weight: 600; }
+  .q0 { color: var(--grey); } .q2 { color: var(--green); } .q3 { color: var(--accent); } .q4 { color: #a45ee5; }
+  .notes { margin-top: 6px; } .big { font-size: 18px; font-weight: 600; margin: 2px 0 6px; } .guesses li { margin: 3px 0; }
+  .pick { margin-bottom: 14px; }
+  #find { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Farm Planner <a href="grind.html">Recommended Grind</a> <a href="index.html">Profession Planner</a> <a href="sales.html">My Sales</a></h1>
+  <div class="sub">Every open-world mob from 10 levels below you to 2 above, by the gold an hour it should make: coin, plus drops at your AH's prices.</div>
+  <div class="sub" id="dataline"></div>
+</header>
+<main>
+  <aside class="panel">
+    <div class="row">
+      <label class="f"><span>Your level</span><input type="number" id="level" min="1" max="60" value="20"></label>
+      <label class="f"><span>Hours a day</span><input type="number" id="hoursPerDay" min="0.25" max="24" step="0.25" value="2"></label>
+    </div>
+    <label class="f"><span>Seconds to kill one mob (time a few: it changes the order)</span><input type="number" id="killSeconds" min="1" max="600" value="20"></label>
+    <label class="chk"><input type="checkbox" id="skinning"> I can skin</label>
+    <label class="chk"><input type="checkbox" id="elites"> Include elites (with the same seconds per kill)</label>
+    <label class="f"><span>Drops this item</span><input id="find" list="items" placeholder="type an item name" autocomplete="off"><datalist id="items"></datalist></label>
+    <label class="f"><span>Zone</span><select id="zone"></select></label>
+    <label class="f"><span>Auction house</span><select id="house"></select></label>
+    <details><summary>What's guessed</summary><ul class="small muted guesses" style="padding-left:16px">
+      <li>One of an item per drop: forever-db has no quantities, so cloth and other stacks are undervalued.</li>
+      <li>4 s to loot; you run at 7 yards a second to the nearest mob.</li>
+      <li>Mobs respawn after 300 s where nobody has timed it, which is nearly everywhere. Spots with fewer than 3 mobs are left out.</li>
+      <li>60% of listings that disappear from the AH sold, and you can take 30% of an item's sales. The more of that you sell, the lower the price (to 70%). The rest goes to a vendor.</li>
+      <li>Items with little AH history are priced at the vendor.</li>
+      <li>Chances from few corpses are pulled towards the item's usual chance. Unbelievable ones are left out.</li>
+      <li>Random-suffix gear is priced at the middle of its suffixes.</li>
+      <li>Rares, bosses, dungeons and mobs friendly to either side are left out. Other players aren't counted.</li>
+    </ul></details>
+    <div class="small muted">Mobs, drops and spawns: <a href="https://github.com/foreverfraddons/forever-db" style="color:var(--accent)">forever-db</a> by Fatedfr (GPL-3.0; loot counts by Drop Tables contributors, CC BY-SA 4.0), read from your addons folder.</div>
+  </aside>
+  <div id="out"><div class="muted">Loading…</div></div>
+</main>
+<script src="status.js"></script>
+<script src="farm.js"></script>
+<script>
+(function () {
+  "use strict";
+  const F = window.FarmPage, $ = F.$;
+  let farms = [], open = new Set(), item = null, names = {};
+  function render() {
+    $("out").innerHTML = !farms.length ? '<div class="warn">No farms found for these settings.</div>'
+      : '<div class="panel tw"><table><tr><th>Mob</th><th>Level</th><th>Where</th><th class="n">Mobs there</th><th class="n">Kills an hour</th><th class="n">Gold an hour</th><th>Best drops</th></tr>'
+      + farms.map((f) => '<tr class="farm" data-id="' + f.npcId + '"><td>' + F.esc(f.name) + F.flags(f) + "</td><td>" + F.levels(f) + "</td><td>" + F.where(f)
+        + '</td><td class="n">' + Math.round(f.spawns) + '</td><td class="n">' + Math.round(f.killsPerHour) + '</td><td class="n">' + F.money(f.copperPerHour)
+        + '</td><td class="wrap muted small">' + f.drops.slice(0, 3).map((d) => F.esc(d.name)).join(", ") + "</td></tr>"
+        + (open.has(f.npcId) ? '<tr class="more"><td colspan="7">' + F.drops(f, item) + "</td></tr>" : "")).join("") + "</table></div>";
+  }
+  $("out").addEventListener("click", (e) => {
+    const row = e.target.closest("tr.farm");
+    if (!row) return;
+    const id = +row.dataset.id;
+    if (!open.delete(id)) open.add(id);
+    render();
+  });
+  const load = F.start("/api/farms", (r) => { farms = r.farms; render(); }, () => item ? { item } : {});
+  let typed = 0;
+  $("find").addEventListener("input", async () => {
+    const text = $("find").value.trim(), mine = ++typed;
+    const was = item;
+    item = names[text.toLowerCase()] || null;
+    if (item !== was) load();
+    if (item || text.length < 3) return;
+    try {
+      const list = await (await fetch("/api/items?q=" + encodeURIComponent(text))).json();
+      if (mine !== typed) return;
+      for (const i of list) names[i.name.toLowerCase()] = i.id;
+      $("items").innerHTML = list.map((i) => '<option value="' + F.esc(i.name) + '">').join("");
+      if (names[text.toLowerCase()]) { item = names[text.toLowerCase()]; load(); }
+    } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>

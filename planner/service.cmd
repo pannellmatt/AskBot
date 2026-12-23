@@ -18,10 +18,13 @@ if not exist "%EXE%" (echo The planner service isn't installed. & exit /b 1)
 exit /b %errorlevel%
 
 :install
+rem Build before stopping the old one, so a failed build leaves it running.
+dotnet build "%~dp0service\AskBot.Planner.Service" -c Release --nologo -v quiet
+if errorlevel 1 (echo Build failed, nothing was changed. It needs the .NET 10 SDK. & exit /b 1)
 if exist "%EXE%" "%EXE%" stop
 if errorlevel 1 exit /b 1
-dotnet publish "%~dp0service\AskBot.Planner.Service" -c Release -o "%APP%" --nologo -v quiet
-if errorlevel 1 (echo Build failed: it needs the .NET 10 SDK. & exit /b 1)
+dotnet publish "%~dp0service\AskBot.Planner.Service" -c Release --no-build -o "%APP%" --nologo -v quiet
+if errorlevel 1 (echo Couldn't copy the program to "%APP%". & exit /b 1)
 rem No brackets round these: a path like "Program Files (x86)" would end them early.
 if "%~2"=="" goto installdefault
 "%EXE%" install "%~dp0." "%~2"

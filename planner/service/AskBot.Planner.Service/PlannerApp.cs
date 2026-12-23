@@ -15,6 +15,9 @@ public static class PlannerApp
     {
         ["index.html"] = "text/html; charset=utf-8",
         ["sales.html"] = "text/html; charset=utf-8",
+        ["grind.html"] = "text/html; charset=utf-8",
+        ["farm.html"] = "text/html; charset=utf-8",
+        ["farm.js"] = "text/javascript; charset=utf-8",
         ["engine.js"] = "text/javascript; charset=utf-8",
         ["status.js"] = "text/javascript; charset=utf-8",
     };
@@ -61,7 +64,9 @@ public static class PlannerApp
         });
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<SourceFiles>();
+        builder.Services.AddSingleton<LuaRunner>();
         builder.Services.AddSingleton<BuildService>();
+        builder.Services.AddSingleton<WorldService>();
         builder.Services.AddHostedService<SavedVariablesWatcher>();
 
         var app = builder.Build();
@@ -113,7 +118,7 @@ public static class PlannerApp
         app.MapGet("/data.js", (HttpContext c, BuildService b) => Data(c, b.Current?.DataJs));
         app.MapGet("/sales.js", (HttpContext c, BuildService b) => Data(c, b.Current?.SalesJs));
 
-        app.MapGet("/api/status", (HttpContext c, BuildService b, SourceFiles s) =>
+        app.MapGet("/api/status", (HttpContext c, BuildService b, WorldService w, SourceFiles s) =>
         {
             c.Response.Headers.CacheControl = "no-store";
             return Results.Ok(new
@@ -123,9 +128,12 @@ public static class PlannerApp
                 building = b.Building,
                 data = b.Current is { } d ? new { builtAt = d.BuiltAt, savedAt = b.LastGood?.SavedAt } : null,
                 lastBuild = b.Last,
+                world = new { build = w.Current?.Build, error = w.Error },
                 filesSavedAt = s.Read().SavedAt,
             });
         });
+
+        FarmEndpoints.Map(app);
 
         // Not tied to the request: closing the page doesn't stop the build.
         app.MapPost("/api/rebuild", async (BuildService b, IHostApplicationLifetime life) =>

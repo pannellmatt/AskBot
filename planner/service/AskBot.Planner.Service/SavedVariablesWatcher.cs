@@ -5,13 +5,14 @@ using Microsoft.Extensions.Options;
 namespace AskBot.Planner.Service;
 
 /// <summary>
-/// Rebuilds when the game writes its saved files. File events give a quick start; a slow poll catches
+/// Rebuilds when the game writes its saved files, or the forever-db addon is updated. File events give a quick start; a slow poll catches
 /// anything they miss, and retries a failed build.
 /// </summary>
 public sealed class SavedVariablesWatcher(
     IOptions<PlannerOptions> options,
     SourceFiles sources,
     BuildService builds,
+    WorldService world,
     TimeProvider time,
     ILogger<SavedVariablesWatcher> log) : BackgroundService
 {
@@ -27,6 +28,7 @@ public sealed class SavedVariablesWatcher(
     {
         var o = options.Value;
         var tracker = new ChangeTracker(TimeSpan.FromSeconds(o.SettleSeconds));
+        var worldTracker = new ChangeTracker(TimeSpan.FromSeconds(o.SettleSeconds));
         await builds.LoadSavedAsync(stoppingToken);
 
         while (!stoppingToken.IsCancellationRequested)
@@ -42,6 +44,19 @@ public sealed class SavedVariablesWatcher(
                     await builds.BuildAsync(stoppingToken);
                     tracker.Attempted(fingerprint);
                     continue; // Look again at once: the files may have changed during the build.
+                }
+
+                // No file events for these: an addon update is noticed at the next poll.
+                var addon = sources.ReadWorld();
+                var worldAction = worldTracker.Observe(addon, time.GetUtcNow());
+                if (worldAction == ChangeAction.Build)
+                {
+                    await world.UpdateAsync(addon, stoppingToken);
+                    worldTracker.Attempted(addon);
+                }
+                else if (worldAction == ChangeAction.Wait)
+                {
+                    action = ChangeAction.Wait;
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)

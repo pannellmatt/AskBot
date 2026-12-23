@@ -1,0 +1,145 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.Json;
+
+namespace AskBot.Planner.Core;
+
+public sealed record PricePoint(long Timestamp, long Min, long Median, int Quantity);
+
+/// <summary>What a vendor pays for one (Auctionator has fractions: a stack's price shared out). Copper is null when no source knows the item.</summary>
+public sealed record VendorPrice(double? Copper, string Source);
+
+/// <summary>What an item sells for on the AH, and how many sell a day.</summary>
+/// <param name="Thin">Too little history to trust: valued at the vendor price.</param>
+/// <param name="Suffixes">Random-suffix gear: how many of its suffixes the price is the middle of. Else 0.</param>
+public sealed record SalePrice(double Quote, double SoldPerDay, bool Thin, int Suffixes);
+
+/// <summary>One auction house's history, and the prices worked out from it (cached).</summary>
+public sealed class House(string name, long scan, IReadOnlyDictionary<string, string> history)
+{
+    private const int Day = 86400;
+
+    private readonly ILookup<int, string> _keys = history.Keys.ToLookup(
+        k => int.Parse(k.AsSpan(0, k.IndexOf(':') is >= 0 and var i ? i : k.Length), CultureInfo.InvariantCulture));
+
+    private readonly ConcurrentDictionary<int, SalePrice?> _cache = new();
+
+    public string Name => name;
+    public long Scan => scan;
+    public int ItemCount => history.Count;
+
+    public SalePrice? Price(int item) => _cache.GetOrAdd(item, id =>
+    {
+        var all = _keys[id].Select(k => (Suffix: k.Contains(':'), Stats: Stats(Parse(history[k]), scan)))
+            .Where(x => x.Stats is not null).ToList();
+        if (all.Count == 0) return null;
+        if (all is [{ Suffix: false }]) return all[0].Stats;
+        // A drop gets any suffix, wanted or not: the middle price of them all, and the sales of those with a history.
+        var quotes = all.Select(x => x.Stats!.Quote).Order().ToList();
+        var known = all.Where(x => !x.Stats!.Thin).ToList();
+        return new SalePrice(quotes[(quotes.Count - 1) / 2], known.Sum(x => x.Stats!.SoldPerDay), known.Count == 0, all.Count);
+    });
+
+    /// <summary>
+    /// The price and sales half of engine.js's sellStats (its parity test: Fixtures/sellstats.json): the lower of
+    /// the lowest price now and the typical one, and the share of what leaves the AH each day that counts as sold.
+    /// </summary>
+    public static SalePrice? Stats(IReadOnlyList<PricePoint> points, long scan, double soldShare = Guesses.SoldShare)
+    {
+        PricePoint? now = null;
+        foreach (var p in points) if (p.Timestamp <= scan && (now is null || p.Timestamp > now.Timestamp)) now = p;
+        var week = points.Where(p => p.Timestamp <= scan && p.Timestamp > scan - 7 * Day).ToList();
+        if (now is null || week.Count == 0) return null;
+
+        var three = MedianLow(points, scan, 3);
+        var fortnight = MedianLow(points, scan, 14);
+        var typical = three is null ? fortnight : fortnight is null ? three : Math.Min(three.Value, fortnight.Value);
+        typical ??= Middle(week);
+
+        var (gone, days) = Flow(week);
+        var thin = week.Count < 4 || days < 1;
+        var lastDay = week.Where(p => p.Timestamp > scan - Day).ToList();
+        var recent = Flow(lastDay);
+        if (lastDay.Count >= 3 && recent.Days >= 0.25) (gone, days) = recent;
+        return new SalePrice(Math.Min(now.Min, typical.Value), thin ? 0 : gone / days * soldShare, thin, 0);
+    }
+
+    private static (double Gone, double Days) Flow(List<PricePoint> list)
+    {
+        double gone = 0;
+        for (var i = 1; i < list.Count; i++) gone += Math.Max(0, list[i - 1].Quantity - list[i].Quantity);
+        return (gone, list.Count > 1 ? (list[^1].Timestamp - list[0].Timestamp) / (double)Day : 0);
+    }
+
+    private static long? MedianLow(IReadOnlyList<PricePoint> points, long scan, int days)
+    {
+        var list = points.Where(p => p.Timestamp <= scan && p.Timestamp > scan - days * Day).ToList();
+        return list.Count < 3 ? null : Middle(list);
+    }
+
+    private static long Middle(List<PricePoint> list) => list.Select(p => p.Min).Order().ElementAt(list.Count / 2);
+
+    private static List<PricePoint> Parse(string text)
+    {
+        var list = new List<PricePoint>();
+        var span = text.AsSpan();
+        Span<Range> part = stackalloc Range[5];
+        foreach (var r in span.Split(' '))
+        {
+            var row = span[r];
+            if (row.Split(part, ',') != 4) continue;
+            list.Add(new PricePoint(Num(row[part[0]]), Num(row[part[1]]), Num(row[part[2]]), (int)Num(row[part[3]])));
+        }
+
+        return list;
+
+        static long Num(ReadOnlySpan<char> s) => long.Parse(s, NumberStyles.None, CultureInfo.InvariantCulture);
+    }
+}
+
+/// <summary>prices.json, written by build.lua: every item's auction history and the vendor prices seen in game.</summary>
+public sealed class Market
+{
+    private readonly Dictionary<int, double> _askBot;
+    private readonly Dictionary<int, double> _auctionator;
+
+    private Market(Dictionary<string, House> houses, Dictionary<int, double> askBot, Dictionary<int, double> auctionator)
+    {
+        Houses = houses;
+        _askBot = askBot;
+        _auctionator = auctionator;
+    }
+
+    public IReadOnlyDictionary<string, House> Houses { get; }
+
+    /// <summary>The house asked for, else the one with the most items.</summary>
+    public House? Find(string? name) =>
+        name is not null && Houses.TryGetValue(name, out var house) ? house : Houses.Values.MaxBy(h => h.ItemCount);
+
+    /// <summary>
+    /// The first positive price of: AskBot in game, Auctionator, forever-db. A 0 counts only if nobody has more, because
+    /// some Forever gear has sell price 0 in the game's own table.
+    /// </summary>
+    public VendorPrice Vendor(int item, long? foreverDb)
+    {
+        (double? Copper, string Source)[] sources =
+        [
+            (_askBot.TryGetValue(item, out var a) ? a : null, "AskBot"),
+            (_auctionator.TryGetValue(item, out var b) ? b : null, "Auctionator"),
+            (foreverDb, "forever-db"),
+        ];
+        var best = sources.FirstOrDefault(s => s.Copper > 0);
+        if (best.Copper is null) best = sources.FirstOrDefault(s => s.Copper is not null);
+        return new VendorPrice(best.Copper, best.Source ?? "unknown");
+    }
+
+    public static Market Parse(ReadOnlySpan<byte> json)
+    {
+        var file = JsonSerializer.Deserialize<File>(json, JsonSerializerOptions.Web) ?? throw new JsonException("prices.json is empty");
+        return new Market(file.Houses.ToDictionary(h => h.Key, h => new House(h.Key, h.Value.Scan, h.Value.Items)), file.Askbot, file.Auctionator);
+    }
+
+    private sealed record File(Dictionary<string, HouseFile> Houses, Dictionary<int, double> Askbot, Dictionary<int, double> Auctionator);
+
+    private sealed record HouseFile(long Scan, Dictionary<string, string> Items);
+}

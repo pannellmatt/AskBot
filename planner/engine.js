@@ -598,5 +598,5 @@
     return [name].concat(items.map((x) => '"' + x.name + '";;;;;;;;;;;;;' + Math.ceil(x.n))).join("^");
   }
 
-  root.Planner = { plan, batchSteps, skillCap, typicalPrice, professions, specsFor, DEFAULTS, R, SPECS, pricePoint, ladderCost, chance, parseBags, bestListing };
+  root.Planner = { plan, batchSteps, skillCap, typicalPrice, sellStats, professions, specsFor, DEFAULTS, R, SPECS, pricePoint, ladderCost, chance, parseBags, bestListing };
 })(typeof window !== "undefined" ? window : globalThis);

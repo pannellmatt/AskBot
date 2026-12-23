@@ -28,6 +28,23 @@ with or without it.
   `LuaJit`; run `service.cmd install` again to apply them. If it won't start, look in `startup-error.txt` there.
 - It answers only this PC, on 127.0.0.1. Tests: `dotnet test` in `service/` (they need LuaJIT).
 
+**Grind and Farm Planner** (`grind.html` and `farm.html`, only with the service): where to grind at your level for XP or gold, and every
+open-world mob from 10 levels below you to 2 above, ranked by gold an hour: coin plus drops at your AH's prices. Click a farm for its drops, with
+where each chance and price comes from. They need the **forever-db** addon by Fatedfr
+([CurseForge](https://www.curseforge.com/wow/addons/forever-db), project 1807282; the ForeverDB addon by foreverdb.net is a different one):
+only its folders `ForeverDB` and `ForeverDB_Full`. `build_world.lua` reads them into `world.json` in the data folder, again within
+about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: never commit or share `world.json`.
+- An hour's kills: your seconds per kill, 4 s to loot and the run to the nearest mob (7 yards a second), or what respawns if that's less.
+  Spawns within 60 yards of each other are one spot; a spawn point shared by several kinds of mob counts in part for each.
+- Drops: the AH takes 30% of an item's daily sales, at a price falling to 70%, less the 5% cut; a vendor gets the rest. Items with little AH
+  history, soulbound and grey items, and white gear go to the vendor. Vendor prices: AskBot's, else Auctionator's, else forever-db's; a 0 never
+  beats a real price.
+- Drop chances counted on few corpses are pulled towards the item's usual chance, and unbelievable ones are left out.
+- **Guessed** (all in `service/AskBot.Planner.Core/Guesses.cs`, and listed on the pages): the numbers above, a 300 s respawn where it isn't known
+  (nearly everywhere), and one item per drop (forever-db has no quantities, so cloth is undervalued). XP nobody has recorded follows
+  Classic's rule. Mob health isn't known, so time a few kills yourself.
+- Left out: rares, bosses, dungeons, spots with fewer than 3 mobs, quest items, and mobs friendly to either side.
+
 Data used (`build.lua`):
 - **ForeverRecipes** addon: recipes, skill-up colours, trainers and costs, recipe vendors, vendor reagent prices, names.
 - **AHDB** (AuctionDB) saved variables: every full AH scan (lowest price, median, quantity listed) per realm and faction.

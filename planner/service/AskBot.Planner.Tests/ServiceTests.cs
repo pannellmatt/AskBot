@@ -20,6 +20,8 @@ public abstract class ServiceFixture : IAsyncLifetime
         d:write("window.PLANNER_DATA={built:123,text:'", text, "'", text == "CUT" and "" or ",names:{}};\n"); d:close()
         local s = io.open(out .. "/sales.js", "wb")
         s:write("window.SALES_DATA={built:123,rows:[],\nlisted:[]};\n"); s:close()
+        local p = io.open(out .. "/prices.json", "wb")
+        p:write('{"houses":{"h":{"scan":1000,"items":{}}},"askbot":{"10":100},"auctionator":{}}'); p:close()
         """;
 
     protected readonly string _root = Directory.CreateTempSubdirectory("askbot-planner-").FullName;
@@ -197,5 +199,42 @@ public sealed class HttpTests : ServiceFixture
         var planner = JsonDocument.Parse(File.ReadAllText(path)).RootElement.GetProperty("Planner");
         Assert.Equal(("ME", @"D:\WoW", @"C:\planner"), (planner.GetProperty("Account").GetString(),
             planner.GetProperty("WowFolder").GetString(), planner.GetProperty("PlannerFolder").GetString()));
+    }
+}
+
+public sealed class FarmEndpointTests : ServiceFixture
+{
+    [Fact]
+    public async Task Says_why_there_is_no_world_data_then_ranks_once_there_is()
+    {
+        // The stand-in planner folder has no build_world.lua yet, as when forever-db is missing.
+        await WaitForAsync(async () => (await StatusAsync()).GetProperty("world").GetProperty("error").GetString()!.Contains("build_world.lua"));
+        using (var none = await _http.GetAsync("/api/farms"))
+        {
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, none.StatusCode);
+            Assert.Contains("build_world.lua", await none.Content.ReadAsStringAsync());
+        }
+
+        var spawns = string.Join(',', Enumerable.Range(0, 20).Select(i => $"[1,0,{i * 20},0,50,50,1]"));
+        await File.WriteAllTextAsync(Path.Combine(_root, "planner", "build_world.lua"), $$"""
+            local f = io.open(arg[2], "wb")
+            f:write('{"build":"b1","zones":{"1":"Zone"},"items":{"10":["Ten",1,7,0,5,9]},"mobs":[{"id":1,"name":"Mob","min":20,"max":20,"rank":0,"type":null,"coin":10,"coinKills":50,"respawn":null,"unknown":0,"xp":[],"spawns":[{{spawns}}],"drops":[10,5000,0],"skin":[]}]}')
+            f:close()
+            """);
+        // Noticed when the watcher next looks: a changed saved file makes it look now.
+        await File.WriteAllTextAsync(Saved, "three");
+        await WaitForAsync(async () => (await _http.GetAsync("/api/farms")).IsSuccessStatusCode);
+
+        var farms = JsonDocument.Parse(await _http.GetStringAsync("/api/farms?level=20&killSeconds=20")).RootElement;
+        Assert.Equal("Mob", farms.GetProperty("result").GetProperty("farms")[0].GetProperty("name").GetString());
+        var grind = JsonDocument.Parse(await _http.GetStringAsync("/api/grind?level=20")).RootElement.GetProperty("result");
+        Assert.Equal((1, 1), (grind.GetProperty("gold").GetArrayLength(), grind.GetProperty("xp").GetArrayLength()));
+        Assert.Contains("Ten", await _http.GetStringAsync("/api/items?q=te"));
+
+        foreach (var bad in new[] { "level=0", "level=61", "level=x", "killSeconds=0", "killSeconds=NaN", "hoursPerDay=0", "zone=x" })
+        {
+            using var response = await _http.GetAsync("/api/farms?" + bad);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
     }
 }
