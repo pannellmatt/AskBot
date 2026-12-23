@@ -5,7 +5,7 @@
 --
 -- The tables used (its API.md; checked against the files of 2026-12-23):
 --   npc[id] = {name, title, min level, max level, rank (0 normal, 1 elite, 2 rare elite, 3 boss, 4 rare)}
---   nfac[id] = "A"/"H"/"AH" friendly to; nsvc[id] = services
+--   nfac[id] = "A"/"H"/"AH" friendly to ("AH": also neutral, attackable ones); nsvc[id] = services
 --   drop[item] = {npc, chance per 10,000 (0 = unknown), ...}   seen["c"..npc][item] = {drops, corpses looted}
 --   skin[item] = {npc, chance per 10,000, ...}                 gold[npc] = {average copper, least, most, kills}
 --   kxp[npc] = {[player level] = XP per kill}                  resp["c"..npc] = respawn seconds (few mobs)
@@ -130,9 +130,19 @@ local function spawnsOf(id)
     return out
 end
 
+-- "AH" is both townsfolk and the yellow-named mobs anyone can attack (boars, plainstriders). Only the latter have a real
+-- loot table: 10 or more items, against at most 9 for town guards and the like.
+local lootKinds = {}
+for _, row in pairs(drop) do for i = 1, #row - 1, 2 do lootKinds[row[i]] = (lootKinds[row[i]] or 0) + 1 end end
+local function attackable(id)
+    if not nfac[id] then return true end
+    -- The goblin towns' guards: killing them costs reputation, and one kind has 10 items listed.
+    return nfac[id] == "AH" and (lootKinds[id] or 0) >= 10 and not npc[id][1]:find("Bruiser$")
+end
+
 local mobs, order = {}, {}
 for id, n in pairs(npc) do
-    if n[3] and n[4] and not nfac[id] and not nsvc[id] then
+    if n[3] and n[4] and attackable(id) and not nsvc[id] then
         local s = spawnsOf(id)
         if #s > 0 then mobs[id] = { n = n, spawns = s, drops = {}, skin = {}, unknown = 0 }; order[#order + 1] = id end
     end
