@@ -279,7 +279,8 @@ public sealed class UpgradeFinder(GearData data, IReadOnlyDictionary<int, QuestL
                 new Dictionary<string, double> { ["ARMOR"] = plain.Armor }, [], null);
         }
 
-        var suffix = parts.Length > 1 && int.TryParse(parts[1], out var s) ? Math.Abs(s) : 0;
+        // Everything after the item is a bonus; one of them can be its suffix.
+        var suffix = parts.Skip(1).Select(p => int.TryParse(p, out var s) ? Math.Abs(s) : 0).FirstOrDefault(data.Suffixes.ContainsKey);
         return Make(item, suffix, spec, null, [], null) with { IsWorn = true, Copies = 2 };
     }
 

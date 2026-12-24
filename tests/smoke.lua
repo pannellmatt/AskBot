@@ -3316,6 +3316,9 @@ do
     check("worn key: no suffix fields", W.Key("item:2140") == "2140")
     check("worn key: suffix", W.Key("|Hitem:2140:15:0:0:0:0:12718:99:20|h[x]|h") == "2140:12718")
     check("worn key: empty fields", W.Key("|Hitem:2140::::::12718:99:20|h[x]|h") == "2140:12718")
+    check("worn key: Forever's bonus", W.Key("|Hitem:9775::::::::20:1489:::1:12733::::::|h[x]|h") == "9775:12733")
+    check("worn key: bonus and modifiers", W.Key("item:6584::::::::20:1489::1:1:12732:1:28:5242:::::") == "6584:12732")
+    check("worn key: no bonus", W.Key("item:5195::::::::20:1489:::::::::") == "5195")
     AskBotDB.worn = nil
     local real, realDone = GetInventoryItemLink, C_QuestLog and C_QuestLog.GetAllCompletedQuestIDs
     GetInventoryItemLink = function() return nil end
@@ -3325,10 +3328,17 @@ do
     GetInventoryItemLink = function(_, slot) return slot == 1 and "|Hitem:2140::::::12718:1:20|h[x]|h" or nil end
     C_QuestLog = C_QuestLog or {}
     C_QuestLog.GetAllCompletedQuestIDs = function() return { 5, 9 } end
+    local realSkills = AskBot.Gear.Skills
+    AskBot.Gear.Skills = function() return { Maces = true, Tailoring = true, Cooking = true } end
+    W.NoteSkills()
+    AskBot.Gear.Skills = function() return {} end -- as at logout
     W.Save()
+    AskBot.Gear.Skills = realSkills
     GetInventoryItemLink, C_QuestLog.GetAllCompletedQuestIDs = real, realDone
     local w = AskBotDB.worn and AskBotDB.worn[AskBot.Farm.CharKey()] or {}
     check("worn gear saved", w.items and w.items[1] == "2140:12718" and w.items[2] == nil and w.class and w.level and #w.quests == 2, w.class)
+    local skills = "," .. table.concat(w.skills or {}, ",") .. ","
+    check("skills remembered from before logout", skills:find(",Maces,") and skills:find(",Tailoring,") and not skills:find("Cooking"), skills)
     AskBotDB.worn = nil
 end
 

@@ -90,6 +90,10 @@ public class UpgradeTests
     }
 
     [Fact]
+    public void Worn_gear_keeps_its_suffix_whatever_other_bonuses_it_has() =>
+        Assert.Equal(("Ring of the Bear", 4.0), (At(Find(Me(worn: new() { [11] = "4:555:9" })), Slot.Ring1).Now!.Name, At(Find(Me(worn: new() { [11] = "4:9" })), Slot.Ring1).Now!.Score));
+
+    [Fact]
     public void Weapons_are_chosen_as_a_pair_and_gains_are_against_what_is_worn()
     {
         var r = Find(Me(worn: new() { [1] = "2", [16] = "555" }));

@@ -75,7 +75,8 @@ about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: `worl
 **Upgrade Finder** (`upgrades.html`, only with the service): the best whole set a character could wear at its level, slot by slot, against what it
 wears: quest rewards not yet done, dungeon and outdoor drops, vendors, crafted gear and what's on your auction house now, each random suffix at its own price.
 - **What you wear**: AskBot (`Worn.lua`) saves it at logout or `/reload`, with the weapon and armour skills you've trained, your professions and the quests you've done.
-- **Items**: `gear.json`, from [WoWSims Forever](https://github.com/wowsims/forever)'s item database (MIT). It needs no addon, though quest levels come from forever-db if it's installed. Only what is in the game's current phase.
+- **Items**: `gear.json`, from [WoWSims Forever](https://github.com/wowsims/forever)'s item database (MIT), and for the many low-level greens it lacks, from the game's own tables (their equip
+  effects, such as spell power on some old items, are missing). It needs no addon, though quest levels come from forever-db if it's installed. Only what is in the game's current phase.
 - **Weights**: below 60 AskBot's own levelling weights (`Gear.lua`), so the page agrees with `/ab upgrades`; `tests/smoke.lua` fails if they differ. At 60,
   Enhancement, Elemental, Balance, Shadow and the hunter specs use DPS weights measured with WoWSims Forever (which only simulates level 60, in a raid
   with full buffs), and hit counts along a measured curve that flattens at the cap. Tanks and healers go by weights only.
@@ -83,7 +84,7 @@ wears: quest rewards not yet done, dungeon and outdoor drops, vendors, crafted g
   Two-handers, unique items and "only so many of these" are respected.
 - **Guessed or left out** (also on the page): set bonuses, procs and use effects aren't counted, only marked; a quest's reward counts from 3 levels below the quest's level
   (from forever-db, if installed), other items without a required level from 5 below their item level; damage of one school counts half; an off-hand weapon does half damage; unknown random suffixes on drops count for nothing.
-- **Rebuilding `gear.json`**: `node tools/build_gear.js <db.json> <version>` (after changing `Gear.lua`'s weights too). Level 60 weights first, for a newer simulator:
+- **Rebuilding `gear.json`**: `node tools/build_gear.js <db.json> <version> <tables>` (after changing `Gear.lua`'s weights too). Level 60 weights first, for a newer simulator:
   `node tools/sim_weights.js` (3 to 5 minutes); both say in their headers what they need.
 
 Data used (`build.lua`):
