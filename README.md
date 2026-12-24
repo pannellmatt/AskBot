@@ -233,6 +233,16 @@ Without the Settings panel, `/ab options` lists them all in chat.
 | Auctionator | Optional | Auction house prices |
 | AHDB (Auction House DataBase) | Optional | Price history: usual prices, spike and low-supply warnings, and what farmed drops sell for |
 
+## The planner for Windows (optional)
+
+A free program that works from your own game data, on your own PC: a profession planner, your sales history, where to grind and farm, and which gear to upgrade. AskBot doesn't need it.
+
+**[Download the planner](https://github.com/pannellmatt/AskBot/releases/tag/planner-v0.2.0)**: get `AskBotPlanner.exe` and run it. It isn't signed, so Windows may warn you: choose *More info*, then *Run anyway*. To remove it, use Windows' Apps list.
+
+- It needs the addons **ForeverRecipes** and **AHDB** (Auction House DataBase) with one full auction house scan saved, and **forever-db** by Fatedfr for the grind and farm pages.
+- The Upgrade Finder knows what you wear only with an AskBot newer than 1.12.0; until then it compares with nothing.
+- More about it: [planner/README.md](planner/README.md).
+
 ## Commands
 
 | Command | Does |

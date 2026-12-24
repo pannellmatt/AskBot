@@ -1,5 +1,3 @@
-[![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell)
-
 # AskBot
 
 **Ask it instead of alt-tabbing: where things are, what to do next, what to sell.** Built for **World of Warcraft: Forever**.
@@ -77,3 +75,5 @@ Farm data: [forever-db](https://github.com/foreverfraddons/forever-db) by Fatedf
 
 AskBot is free. If it saves you some alt-tabbing and you'd like to say thanks, you can [buy me a coffee on Ko-fi](https://ko-fi.com/mpannell).
 Bugs and ideas: [GitHub issues](https://github.com/pannellmatt/AskBot/issues). Source: [github.com/pannellmatt/AskBot](https://github.com/pannellmatt/AskBot).
+
+There's also an optional free Windows planner that works from your own game data. AskBot doesn't need it. See the [project's GitHub page](https://github.com/pannellmatt/AskBot).
