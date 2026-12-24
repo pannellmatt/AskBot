@@ -55,11 +55,11 @@ jobs:
           $hash = (Get-FileHash dist\AskBotPlanner.exe -Algorithm SHA256).Hash.ToLower()
           "$hash  AskBotPlanner.exe" | Set-Content dist\SHA256.txt
           @"
-          The AskBot Planner for Windows: profession planner, sales history, and where to grind and farm, from your own game data. AskBot itself doesn't need it.
+          The AskBot Planner for Windows: profession planner, sales history, where to grind and farm, and which gear to upgrade, from your own game data. AskBot itself doesn't need it.
 
           Download **AskBotPlanner.exe** and run it. Windows may say it doesn't know the publisher, because the program isn't signed: choose *More info*, then *Run anyway*. To remove it, use Windows' Apps list.
 
-          It needs the addons **ForeverRecipes** and **AHDB** (Auction House DataBase) with one full auction house scan saved, and **forever-db** by Fatedfr for the Grind and Farm pages.
+          It needs the addons **ForeverRecipes** and **AHDB** (Auction House DataBase) with one full auction house scan saved, and **forever-db** by Fatedfr for the Grind and Farm pages. The Upgrade Finder compares with what you wear once an AskBot newer than 1.12.0 has saved it; until then it compares with nothing.
 
           SHA-256: `$hash`
           "@ | Set-Content notes.md

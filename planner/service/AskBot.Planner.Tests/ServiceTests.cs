@@ -29,6 +29,9 @@ public abstract class ServiceFixture : IAsyncLifetime
     protected readonly HttpClient _http = new();
     protected WebApplication _app = null!;
 
+    /// <summary>Seconds; long, since a busy build server can take a while to start LuaJIT.</summary>
+    protected virtual string BuildTimeout => "60";
+
     protected string Saved => Path.Combine(_root, "wow", "WTF", "Account", "ME", "SavedVariables", "AuctionDB.lua");
 
     public async Task InitializeAsync()
@@ -41,6 +44,8 @@ public abstract class ServiceFixture : IAsyncLifetime
         _http.BaseAddress = new Uri($"http://127.0.0.1:{_port}");
         await StartAsync();
         await WaitForAsync(async () => (await StatusAsync()).GetProperty("lastBuild").ValueKind == JsonValueKind.Object);
+        var first = (await StatusAsync()).GetProperty("lastBuild");
+        Assert.True(first.GetProperty("ok").GetBoolean(), first.ToString());
         Assert.Contains("'one'", await DataAsync());
     }
 
@@ -53,7 +58,7 @@ public abstract class ServiceFixture : IAsyncLifetime
             ["Planner:DataFolder"] = Path.Combine(_root, "data"),
             ["Planner:Port"] = _port.ToString(),
             ["Planner:SettleSeconds"] = "0.5",
-            ["Planner:BuildTimeoutSeconds"] = "2",
+            ["Planner:BuildTimeoutSeconds"] = BuildTimeout,
         });
         return _app.StartAsync();
     }
@@ -77,7 +82,7 @@ public abstract class ServiceFixture : IAsyncLifetime
 
     protected static async Task WaitForAsync(Func<Task<bool>> condition)
     {
-        var until = DateTime.UtcNow.AddSeconds(15);
+        var until = DateTime.UtcNow.AddSeconds(60);
         while (!await condition())
         {
             Assert.True(DateTime.UtcNow < until, "Timed out");
@@ -126,8 +131,10 @@ public sealed class CutOutputTests : FailedBuildFixture
 
 public sealed class HungBuildTests : FailedBuildFixture
 {
+    protected override string BuildTimeout => "5";
+
     [Fact]
-    public Task A_hung_build_keeps_the_last_good_data() => FailedBuildKeepsDataAsync("HANG", "longer than 2 s");
+    public Task A_hung_build_keeps_the_last_good_data() => FailedBuildKeepsDataAsync("HANG", "longer than 5 s");
 }
 
 public sealed class NewFileTests : ServiceFixture
