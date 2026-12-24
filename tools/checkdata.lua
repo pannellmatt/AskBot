@@ -2,8 +2,9 @@
 --   luajit tools\checkdata.lua "<_forever_>\Interface\AddOns" [TrueshotLodge folder]
 -- Compares RecipeData.lua's ForeverRecipes version with the installed ForeverRecipes, and (when a
 -- TrueshotLodge folder is given, or TrueshotLodge is installed in AddOns) PetData.lua's TrueshotLodge
--- version with that copy's TOC. Prints one line each; exits 1 when a bake is behind (re-bake with
--- tools/frbake.lua or tools/tslbake.lua), 2 when ForeverRecipes (or a TrueshotLodge folder you
+-- version with that copy's TOC, and FarmTables.lua's forever-db version with the installed one (folder ForeverDB).
+-- Update those addons first: it can't see a version you haven't installed. Prints one line each; exits 1 when a bake is
+-- behind (re-bake with the command it prints), 2 when ForeverRecipes or forever-db (or a TrueshotLodge folder you
 -- named) isn't found, so a mistyped path can't pass, 0 otherwise. Only reads; writes nothing.
 local addons, tslFolder = arg[1], arg[2]
 if not addons then
@@ -17,7 +18,7 @@ local function firstLineVersion(path, source)
     if not f then return nil end
     local line = f:read("*l") or ""
     f:close()
-    return line:match("from " .. source .. " (%S+);")
+    return line:match("from " .. source:gsub("%-", "%%-") .. " (%S+);")
 end
 
 local function tocVersion(folder, name)
@@ -66,4 +67,6 @@ check("Recipes", "RecipeData.lua", "ForeverRecipes", tocVersion(addons .. "/Fore
 check("Pet data", "PetData.lua", "TrueshotLodge",
     tocVersion(tslFolder or (addons .. "/TrueshotLodge"), "TrueshotLodge"),
     "luajit tools/tslbake.lua <TrueshotLodge data folder> <version> PetData.lua", tslFolder ~= nil)
+check("Farms", "FarmTables.lua", "forever-db", tocVersion(addons .. "/ForeverDB", "ForeverDB"),
+    'luajit tools/build_farm_tables.lua "<_forever_>"', true)
 os.exit(missing and 2 or behind and 1 or 0)

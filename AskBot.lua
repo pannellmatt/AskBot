@@ -347,6 +347,10 @@ local function status()
     local behind = C.version and fr and AskBot.NewerVersion(fr, C.version) and ("; you have " .. fr .. ", newer") or ""
     say("Recipes: " .. (C.status == "ready" and (nCrafts .. " (ForeverRecipes " .. tostring(C.version) .. " data" .. behind .. ")")
         or ("none (" .. tostring(C.why) .. ")")) .. ".")
+    -- So are the farms' mobs and drops, from forever-db.
+    local fdb, baked = AskBot.AddOnVersion("ForeverDB"), AskBot.FarmTables.version
+    say("Farms: " .. #AskBot.FarmTables.mobs .. " mobs (forever-db " .. baked .. " data"
+        .. (fdb and AskBot.NewerVersion(fdb, baked) and "; you have " .. fdb .. ", newer" or "") .. ").")
     if D.status == "ready" then
         local parts = {}
         for _, t in ipairs(AskBot.targets) do

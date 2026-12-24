@@ -572,7 +572,7 @@ local function ask(q, expect, reject)
     return text
 end
 
-ask("status", "ready")
+ask("status", { "ready", " mobs (forever-db " .. AskBot.FarmTables.version .. " data)." })
 -- A fresh install (no saved AskBotDB at login): junk selling and login sales tips start off;
 -- one welcome line, once.
 do
