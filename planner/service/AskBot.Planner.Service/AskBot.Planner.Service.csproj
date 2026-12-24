@@ -34,7 +34,7 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup Condition="'$(Standalone)' == 'true'">
-    <EmbeddedResource Include="..\..\*.html;..\..\engine.js;..\..\farm.js;..\..\status.js;..\..\build.lua;..\..\build_world.lua;..\..\LICENSES.txt" LogicalName="bundle/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\*.html;..\..\engine.js;..\..\farm.js;..\..\status.js;..\..\gear.json;..\..\build.lua;..\..\build_world.lua;..\..\LICENSES.txt" LogicalName="bundle/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(LuaJitExe)" LogicalName="bundle/luajit.exe" />
     <!-- For a LuaJIT that isn't statically linked (trying it out on a PC). -->
     <EmbeddedResource Include="$(LuaJitDll)" LogicalName="bundle/lua51.dll" Condition="'$(LuaJitDll)' != ''" />

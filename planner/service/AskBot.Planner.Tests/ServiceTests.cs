@@ -238,3 +238,42 @@ public sealed class FarmEndpointTests : ServiceFixture
         }
     }
 }
+
+public sealed class UpgradeEndpointTests : ServiceFixture
+{
+    [Fact]
+    public async Task Answers_for_the_saved_character_and_refuses_nonsense()
+    {
+        using (var none = await _http.GetAsync("/api/upgrades")) Assert.Equal(HttpStatusCode.ServiceUnavailable, none.StatusCode);
+
+        await File.WriteAllTextAsync(Path.Combine(_root, "planner", "gear.json"), """
+            {"version":"v9","classes":{"MAGE":{"default":1,"specs":[{"name":"Fire","weights":{"INT":2}}],"weapons":[],"armor":[1,1],"shield":false,"dual":false},
+              "ROGUE":{"default":1,"specs":[{"name":"Combat","weights":{"AGI":1}}],"weapons":[],"armor":[2,2],"shield":false,"dual":true}},
+             "sim":{"version":"v9","specs":[]},"suffixes":{},
+             "items":[{"id":1,"n":"Old Hat","q":2,"t":1,"a":1,"l":5,"il":10,"s":{"INT":1}},
+              {"id":2,"n":"New Hat","q":2,"t":1,"a":1,"l":10,"il":15,"s":{"INT":5},"src":[["dungeon","Deep",0]]}]}
+            """);
+        await File.WriteAllTextAsync(Path.Combine(_root, "planner", "build.lua"), """
+            local function put(name, text) local f = io.open(arg[2] .. "/" .. name, "wb"); f:write(text); f:close() end
+            put("data.js", "window.PLANNER_DATA={built:124,names:{}};\n")
+            put("sales.js", "window.SALES_DATA={built:124,rows:[],\nlisted:[]};\n")
+            local p = io.open(arg[2] .. "/prices.json", "wb")
+            p:write('{"houses":{},"askbot":{},"auctionator":{},"worn":[{"name":"Me-R","class":"MAGE","side":"Horde","spec":"Fire","level":12,"at":5,"items":{"1":"1"},"plain":{},"skills":[],"quests":[]}]}')
+            p:close()
+            """);
+        await File.WriteAllTextAsync(Saved, "worn");
+        JsonElement answer = default;
+        await WaitForAsync(async () => (answer = JsonDocument.Parse(await _http.GetStringAsync("/api/upgrades?class=MAGE")).RootElement).GetProperty("character").ValueKind == JsonValueKind.String);
+        var head = answer.GetProperty("slots")[0];
+        Assert.Equal(("Me-R", "MAGE", 12, "v9"), (answer.GetProperty("character").GetString(), answer.GetProperty("class").GetString(),
+            answer.GetProperty("level").GetInt32(), answer.GetProperty("itemVersion").GetString()));
+        Assert.Equal(("Old Hat", "New Hat", 8.0), (head.GetProperty("now").GetProperty("name").GetString(), head.GetProperty("best").GetProperty("name").GetString(),
+            head.GetProperty("gain").GetDouble()));
+
+        foreach (var bad in new[] { "level=0", "level=61", "level=x", "maxGold=-1", "maxGold=NaN", "class=NOBODY" })
+        {
+            using var response = await _http.GetAsync("/api/upgrades?" + bad);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+    }
+}

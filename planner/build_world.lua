@@ -202,8 +202,14 @@ for id in pairs(used) do
         p and p[2] and num(p[2]) or "null", #(drop[id] or {}) / 2)
 end
 
+-- Each quest's level and the level it can be taken at, for the Upgrade Finder.
+local quests = {}
+for id, q in pairs(tbl("quest")) do
+    if type(q[2]) == "number" and type(q[3]) == "number" then quests[#quests + 1] = string.format('"%d":[%d,%d]', id, q[2], q[3]) end
+end
+
 local f = assert(io.open(target, "wb"))
 f:write('{"build":', str(D.meta and D.meta.build or "?"), ',"zones":{', table.concat(zones, ","), '},\n"items":{', table.concat(items, ",\n"),
-    '},\n"mobs":[', table.concat(out, ",\n"), "]}\n")
+    '},\n"quests":{', table.concat(quests, ","), '},\n"mobs":[', table.concat(out, ",\n"), "]}\n")
 f:close()
 print(string.format("world.json: %d mobs, %d items (forever-db %s)", n, #items, D.meta and D.meta.build or "?"))

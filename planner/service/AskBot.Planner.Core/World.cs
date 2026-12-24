@@ -2,21 +2,27 @@ using System.Text.Json;
 
 namespace AskBot.Planner.Core;
 
+/// <param name="Level">The quest's own level; 0 or less: it has none.</param>
+/// <param name="From">The level it can be taken at.</param>
+public readonly record struct QuestLevel(int Level, int From);
+
 /// <summary>world.json, written by build_world.lua from forever-db. Never leaves this PC.</summary>
 public sealed class World
 {
-    private World(string build, Dictionary<int, string> zones, Dictionary<int, Item> items, List<Mob> mobs)
+    private World(string build, Dictionary<int, string> zones, Dictionary<int, Item> items, List<Mob> mobs, Dictionary<int, QuestLevel> quests)
     {
         Build = build;
         Zones = zones;
         Items = items;
         Mobs = mobs;
+        Quests = quests;
     }
 
     public string Build { get; }
     public IReadOnlyDictionary<int, string> Zones { get; }
     public IReadOnlyDictionary<int, Item> Items { get; }
     public IReadOnlyList<Mob> Mobs { get; }
+    public IReadOnlyDictionary<int, QuestLevel> Quests { get; }
 
     public static World Parse(ReadOnlySpan<byte> json)
     {
@@ -44,7 +50,8 @@ public sealed class World
                 drops,
                 Skins(m.Skin).Select(d => d with { Chance = Blend(usualSkin[d.Item].Chance, Guesses.ChanceWeight, d.Chance, d.Corpses) }).ToList());
         }).ToList();
-        return new World(f.Build, f.Zones, items, mobs);
+        return new World(f.Build, f.Zones, items, mobs,
+            (f.Quests ?? []).ToDictionary(q => q.Key, q => new QuestLevel(q.Value[0], q.Value[1])));
     }
 
     /// <summary>
@@ -94,7 +101,8 @@ public sealed class World
         for (var i = 0; i + 1 < flat.Length; i += 2) yield return (flat[i], flat[i + 1]);
     }
 
-    private sealed record File(string Build, Dictionary<int, string> Zones, Dictionary<int, JsonElement[]> Items, List<MobFile> Mobs);
+    private sealed record File(string Build, Dictionary<int, string> Zones, Dictionary<int, JsonElement[]> Items, List<MobFile> Mobs,
+        Dictionary<int, int[]>? Quests = null);
 
     private sealed record MobFile(int Id, string Name, int Min, int Max, int Rank, string? Type, double? Coin, int CoinKills,
         double? Respawn, int Unknown, double[] Xp, double[][] Spawns, double[] Drops, double[] Skin);

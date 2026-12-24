@@ -159,6 +159,7 @@ local WEAPONS = {
 }
 local DUAL_WIELD = { WARRIOR = true, ROGUE = true, HUNTER = true }
 Gear.WEAPONS, Gear.WEAPON_NAMES = WEAPONS, WEAPON_NAMES
+Gear.ARMOR, Gear.SHIELDS, Gear.DUAL_WIELD = ARMOR, SHIELDS, DUAL_WIELD
 
 -- Equip slot -> slot group.
 local GROUP_OF = {

@@ -40,6 +40,23 @@ public sealed class House(string name, long scan, IReadOnlyDictionary<string, st
         return new SalePrice(quotes[(quotes.Count - 1) / 2], known.Sum(x => x.Stats!.SoldPerDay), known.Count == 0, all.Count);
     });
 
+    private readonly ConcurrentDictionary<int, IReadOnlyList<(int Suffix, double Price)>> _listed = new();
+
+    /// <summary>Each version of the item (by random suffix; 0: none) for sale at the last scan, at its lowest price.</summary>
+    public IReadOnlyList<(int Suffix, double Price)> Listed(int item) => _listed.GetOrAdd(item, id =>
+    {
+        var found = new List<(int, double)>();
+        foreach (var key in _keys[id])
+        {
+            var last = Parse(history[key]).Where(p => p.Timestamp <= scan).MaxBy(p => p.Timestamp);
+            if (last is null || last.Quantity <= 0 || last.Timestamp < scan - Guesses.ListedHours * 3600) continue;
+            var colon = key.IndexOf(':');
+            found.Add((colon < 0 ? 0 : Math.Abs(int.Parse(key.AsSpan(colon + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)), last.Min));
+        }
+
+        return found;
+    });
+
     /// <summary>
     /// The price and sales half of engine.js's sellStats (its parity test: Fixtures/sellstats.json): the lower of
     /// the lowest price now and the typical one, and the share of what leaves the AH each day that counts as sold.
@@ -103,15 +120,19 @@ public sealed class Market
     private readonly Dictionary<int, double> _askBot;
     private readonly Dictionary<int, double> _auctionator;
 
-    private Market(Dictionary<string, House> houses, Dictionary<int, double> askBot, Dictionary<int, double> auctionator, Played played)
+    private Market(Dictionary<string, House> houses, Dictionary<int, double> askBot, Dictionary<int, double> auctionator, Played played, IReadOnlyList<WornGear> worn)
     {
         Played = played;
+        Worn = worn;
         Houses = houses;
         _askBot = askBot;
         _auctionator = auctionator;
     }
 
     public Played Played { get; }
+
+    /// <summary>What each character wore at its last logout or /reload, the last one first.</summary>
+    public IReadOnlyList<WornGear> Worn { get; }
 
     public IReadOnlyDictionary<string, House> Houses { get; }
 
@@ -140,11 +161,18 @@ public sealed class Market
     {
         var file = JsonSerializer.Deserialize<File>(json, JsonSerializerOptions.Web) ?? throw new JsonException("prices.json is empty");
         return new Market(file.Houses.ToDictionary(h => h.Key, h => new House(h.Key, h.Value.Scan, h.Value.Items)), file.Askbot, file.Auctionator,
-            Played.From(file.Played));
+            Played.From(file.Played), [.. (file.Worn ?? []).Select(w => w.ToGear()).OrderByDescending(w => w.SavedAt)]);
     }
 
     private sealed record File(Dictionary<string, HouseFile> Houses, Dictionary<int, double> Askbot, Dictionary<int, double> Auctionator,
-        Played.File? Played);
+        Played.File? Played, List<WornFile>? Worn);
+
+    private sealed record WornFile(string Name, string Class, string Side, string Spec, int Level, long At, Dictionary<int, string> Items,
+        Dictionary<int, PlainGear> Plain, List<string> Skills, List<int> Quests)
+    {
+        public WornGear ToGear() => new(Name, Class, Side switch { "Alliance" => 'A', "Horde" => 'H', _ => null }, Level, Spec.Length > 0 ? Spec : null, At,
+            Items, Plain, Skills.ToHashSet(), Quests.ToHashSet());
+    }
 
     private sealed record HouseFile(long Scan, Dictionary<string, string> Items);
 }

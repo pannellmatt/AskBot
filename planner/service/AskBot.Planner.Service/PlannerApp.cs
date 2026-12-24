@@ -17,6 +17,7 @@ public static class PlannerApp
         ["sales.html"] = "text/html; charset=utf-8",
         ["grind.html"] = "text/html; charset=utf-8",
         ["farm.html"] = "text/html; charset=utf-8",
+        ["upgrades.html"] = "text/html; charset=utf-8",
         ["farm.js"] = "text/javascript; charset=utf-8",
         ["engine.js"] = "text/javascript; charset=utf-8",
         ["status.js"] = "text/javascript; charset=utf-8",
@@ -77,6 +78,7 @@ public static class PlannerApp
         builder.Services.AddSingleton<LuaRunner>();
         builder.Services.AddSingleton<BuildService>();
         builder.Services.AddSingleton<WorldService>();
+        builder.Services.AddSingleton<GearService>();
         builder.Services.AddHostedService<SavedVariablesWatcher>();
 
         var app = builder.Build();
@@ -144,6 +146,7 @@ public static class PlannerApp
         });
 
         FarmEndpoints.Map(app);
+        UpgradeEndpoint.Map(app);
 
         // Not tied to the request: closing the page doesn't stop the build.
         app.MapPost("/api/rebuild", async (BuildService b, IHostApplicationLifetime life) =>

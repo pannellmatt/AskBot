@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upgrade Finder</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc; --accent: #2f6fdb;
+    --orange: #d9730d; --green: #2e8b3e; --grey: #8a8a8a; --bad: #c0392b; --gold: #a97c00; --silver: #6f7a85; --copper: #a0522d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141416; --panel: #1d1d20; --ink: #ececec; --muted: #9a9aa0; --line: #2e2e33; --accent: #6ea0ff;
+      --orange: #ff9a3c; --green: #5bd06a; --grey: #9a9a9a; --bad: #ff6b5b; --gold: #f2c94c; --silver: #c0c8d0; --copper: #e08a5a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 16px 20px 8px; }
+  h1 { margin: 0; font-size: 20px; } h1 a { font-size: 13px; font-weight: 400; margin-left: 10px; color: var(--accent); }
+  .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  main { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; padding: 8px 20px 40px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 8px 16px 40px; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  aside.panel { position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow: auto; }
+  @media (max-width: 900px) { aside.panel { position: static; max-height: none; } }
+  label.f { display: block; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+  label.f > span { display: block; margin-bottom: 3px; }
+  select, input[type=number] { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .chk { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; }
+  fieldset { border: 0; padding: 0; margin: 4px 0 12px; } legend { font-size: 12px; color: var(--muted); margin-bottom: 4px; padding: 0; }
+  details { margin: 6px 0 10px; } summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card .k { font-size: 12px; color: var(--muted); } .card .v { font-size: 18px; font-weight: 600; margin-top: 2px; }
+  .tw { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.slot { cursor: pointer; } tr.slot:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+  tr.more > td { padding: 4px 8px 14px 24px; }
+  .muted { color: var(--muted); } .small { font-size: 12px; } .up { color: var(--green); font-weight: 600; }
+  .warn { border-left: 3px solid var(--bad); padding: 8px 12px; background: var(--panel); border-radius: 6px; margin-bottom: 12px; }
+  .note { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--panel); border-radius: 6px; margin-bottom: 12px; }
+  .tag { font-size: 11px; padding: 0 6px; border: 1px solid var(--orange); color: var(--orange); border-radius: 8px; white-space: nowrap; }
+  .g { color: var(--gold); } .s { color: var(--silver); } .c { color: var(--copper); }
+  .q0, .q1 { color: var(--grey); } .q2 { color: var(--green); } .q3 { color: var(--accent); } .q4 { color: #a45ee5; } .q5 { color: var(--orange); }
+  .guesses li { margin: 3px 0; } aside a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Upgrade Finder <a href="grind.html">Grind</a> <a href="farm.html">Farm Planner</a> <a href="index.html">Profession Planner</a> <a href="sales.html">My Sales</a></h1>
+  <div class="sub">The best set you could wear at your level, slot by slot. Click a slot for its stats and what else is better than yours.</div>
+  <div class="sub" id="dataline"></div>
+</header>
+<main>
+  <aside class="panel">
+    <label class="f"><span>Character</span><select id="character"></select></label>
+    <div class="row">
+      <label class="f"><span>Class</span><select id="class"></select></label>
+      <label class="f"><span>Level</span><input type="number" id="level" min="1" max="60"></label>
+    </div>
+    <label class="f"><span>Spec</span><select id="spec"></select></label>
+    <fieldset id="sources"><legend>Gear from</legend></fieldset>
+    <label class="f"><span>Most to pay for one item, in gold</span><input type="number" id="maxGold" min="0" step="0.5" placeholder="no limit"></label>
+    <label class="f"><span>Auction house</span><select id="house"></select></label>
+    <details><summary>Weights used</summary><div class="small muted" id="weights"></div></details>
+    <details><summary>What's guessed or left out</summary><ul class="small muted guesses" style="padding-left:16px">
+      <li><b>Below 60</b> the weights are AskBot's own levelling ones, the same as <i>/ab upgrades</i> in game. They're rough on purpose.</li>
+      <li><b>At 60</b>, Enhancement, Elemental, Balance, Shadow and the hunter specs use weights measured with WoWSims Forever for damage in a raid with full buffs. There, stamina and armour count for nothing. Other specs keep AskBot's own.</li>
+      <li>Tanks and healers go by stat weights only.</li>
+      <li>Set bonuses, procs and use effects aren't counted. Items with one are marked "effect".</li>
+      <li>A quest's reward counts from 3 levels below the quest's own level, if you can take it by then. Quest levels come from the forever-db addon. Without it, and for other items with no required level, it's 5 levels below the item level ("about").</li>
+      <li>Drops with a random suffix ("of the Bear") count without it, since you can't choose. On the auction house each suffix is its own item.</li>
+      <li>Damage of a single school counts half, and a weapon in the off hand does half its damage.</li>
+      <li>Drop chances and how hard a dungeon is aren't looked at. Raid, PvP and reputation gear is off until you tick it.</li>
+      <li>Engineering's gadgets, and crafted gear that binds when made, are only for characters saved with that profession.</li>
+      <li>Dual wielding is only for warriors, rogues and hunters.</li>
+    </ul></details>
+    <div class="small muted">Items and level 60 weights: <a href="https://github.com/wowsims/forever">WoWSims Forever</a> <span id="version"></span> (MIT).</div>
+  </aside>
+  <div id="out"><div class="muted">Loading…</div></div>
+</main>
+<script src="status.js"></script>
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+  const money = (c) => { c = Math.round(c); const g = Math.floor(c / 10000), s = Math.floor(c % 10000 / 100), k = c % 100, p = [];
+    if (g) p.push('<span class="g">' + g + "g</span>"); if (s) p.push('<span class="s">' + s + "s</span>"); if (!g && (k || !s)) p.push('<span class="c">' + k + "c</span>"); return p.join(" "); };
+  const when = (ts) => new Date(ts * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const num = (x) => x >= 100 ? Math.round(x).toLocaleString() : (Math.round(x * 10) / 10).toLocaleString();
+  const title = (s) => s.charAt(0) + s.slice(1).toLowerCase();
+  const SLOT = { MainHand: "Main hand", OffHand: "Off hand", Ring1: "Ring 1", Ring2: "Ring 2", Trinket1: "Trinket 1", Trinket2: "Trinket 2" };
+  const STAT = { STR: "Strength", AGI: "Agility", STA: "Stamina", INT: "Intellect", SPI: "Spirit", SP: "Spell power", HEAL: "Healing", SPX: "Damage of one school", AP: "Attack power",
+    RAP: "Ranged attack power", FAP: "Feral attack power", HIT: "% hit", CRIT: "% crit", HASTE: "% haste", ARP: "Armour penetration", EXP: "Expertise", DEF: "Defence", BLOCK: "Block value",
+    DODGE: "% dodge", PARRY: "% parry", ARMOR: "Armour", MP5: "Mana per 5 s", RES: "Resistance", SPELLHIT: "% spell hit", SPELLCRIT: "% spell crit", DPS: "Weapon DPS", RDPS: "Ranged weapon DPS" };
+  const SOURCES = [["quest", "Quests you haven't done", 1], ["dungeon", "Dungeons", 1], ["mob", "Named mobs outside", 1], ["vendor", "Vendors", 1], ["crafted", "Crafted", 1], ["ah", "Auction house", 1],
+    ["world", "World drops (luck)", 0], ["rep", "Reputation", 0], ["pvp", "PvP", 0], ["raid", "Raids", 0]];
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem("upgradeState1") || "{}"); } catch (e) {}
+  const picked = new Set(saved.sources || SOURCES.filter((s) => s[2]).map((s) => s[0]));
+  for (const [id, name] of SOURCES) {
+    const l = document.createElement("label"), i = document.createElement("input");
+    l.className = "chk"; i.type = "checkbox"; i.checked = picked.has(id); l.append(i, " " + name); $("sources").append(l);
+    i.addEventListener("change", () => { if (i.checked) picked.add(id); else picked.delete(id); load(); });
+  }
+  const FIELDS = ["character", "class", "spec", "level", "maxGold", "house"];
+  const ask = Object.fromEntries(FIELDS.map((f) => [f, saved[f] || ""])); // what was chosen; "" is the character's own
+  for (const f of ["level", "maxGold"]) $(f).value = ask[f];
+  for (const f of FIELDS) $(f).addEventListener("change", () => {
+    ask[f] = $(f).value;
+    if (f === "character") ask.class = ask.spec = ask.level = $("level").value = "";
+    if (f === "class") ask.spec = "";
+    load();
+  });
+  function options(id, list, now) { $(id).innerHTML = list.map((o) => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + "</option>").join(""); $(id).value = now ?? ""; }
+
+  const stats = (i) => (i.dps ? ["<b>" + num(i.dps) + "</b> DPS"] : []).concat(Object.entries(i.stats).filter((x) => x[1]).map(([k, v]) => (STAT[k] || k).startsWith("%") ? num(v) + (STAT[k] || k) : num(v) + " " + (STAT[k] || k).toLowerCase())).join(", ");
+  const tags = (i) => (i.needs ? ' <span class="tag">' + esc(i.needs) + "</span>" : "") + (i.effect ? ' <span class="tag" title="A proc, use or other effect that isn\'t counted">effect</span>' : "")
+    + (i.anySuffix ? ' <span class="tag" title="Drops with a random suffix, which isn\'t counted">random suffix</span>' : "");
+  const name = (i) => '<span class="q' + i.quality + '">' + esc(i.name) + "</span>" + (i.twoHand ? ' <span class="muted small">two-hander</span>' : "") + tags(i);
+  const from = (i) => i.worn ? '<span class="muted">worn</span>' : i.sources.slice(0, 2).map((s) => s.kind === "ah" ? "Auction house " + money(i.price)
+    : (s.kind === "quest" ? "Quest: " : s.kind === "crafted" ? "Crafted: " : s.kind === "vendor" ? "Sold by " : "") + esc(s.text)).join("<br>") + (i.sources.length > 2 ? '<br><span class="muted">and ' + (i.sources.length - 2) + " more</span>" : "");
+
+  function show(r) {
+    const rows = r.slots.map((s, n) => {
+      const b = s.best, change = b && !s.keep;
+      return '<tr class="slot" data-n="' + n + '"><td>' + (SLOT[s.slot] || s.slot) + "</td><td>" + (s.now ? name(s.now) : '<span class="muted">' + (r.character ? "nothing" : "not known") + "</span>")
+        + "</td><td>" + (!b ? '<span class="muted">' + (s.slot === "OffHand" && r.slots.some((x) => x.slot === "MainHand" && x.best && x.best.twoHand) ? "none: two-hander" : "–") + '</span>' : s.keep ? '<span class="muted">keep it</span>' : name(b)) + "</td><td>" + (change ? from(b) : "")
+        + '</td><td class="n">' + (change && b.level > 1 ? (b.levelGuessed ? "about " : "") + b.level : "") + '</td><td class="n">' + (change && s.gain > 0 ? '<span class="up">+' + num(s.gain) + "</span>" : "") + "</td></tr>";
+    });
+    const buy = r.slots.filter((s) => s.best && !s.keep && s.best.price != null).reduce((a, s) => a + s.best.price, 0);
+    $("out").innerHTML = (r.character ? "" : r.characters.length ? '<div class="note">None of your saved characters is this class, so everything is compared with nothing.</div>' : '<div class="note"><b>AskBot hasn\'t saved what you wear yet</b>, so everything is compared with nothing. With AskBot 1.13 or later, log in and /reload once, then come back.</div>')
+      + '<div class="cards"><div class="card"><div class="k">' + (r.character ? "Your set now" : "Now") + '</div><div class="v">' + num(r.now) + '</div></div><div class="card"><div class="k">Best set</div><div class="v">' + num(r.best)
+      + (r.now > 0 && r.best < r.now * 10 ? ' <span class="up small">+' + Math.round((r.best / r.now - 1) * 100) + "%</span>" : "") + '</div></div><div class="card"><div class="k">Of it, from the auction house</div><div class="v">' + (buy ? money(buy) : "none")
+      + '</div></div><div class="card"><div class="k">Scored for</div><div class="v">' + esc(r.spec) + '</div><div class="small muted">' + (r.simulated ? "simulated, DPS; hit counts to " + num(r.hitCap) + "%" : "AskBot's weights") + "</div></div></div>"
+      + '<div class="panel tw"><table><tr><th>Slot</th><th>You wear</th><th>Best for the set</th><th>Where</th><th class="n">Level</th><th class="n">Gain</th></tr>' + rows.join("") + "</table></div>";
+    for (const tr of $("out").querySelectorAll("tr.slot")) tr.addEventListener("click", () => {
+      if (tr.nextSibling && tr.nextSibling.className === "more") { tr.nextSibling.remove(); return; }
+      const s = r.slots[tr.dataset.n], more = document.createElement("tr");
+      more.className = "more";
+      more.innerHTML = '<td colspan="6">' + (s.now ? '<div class="small"><span class="muted">You wear:</span> ' + stats(s.now) + "</div>" : "") + (s.best && !s.keep ? '<div class="small"><span class="muted">Best:</span> ' + stats(s.best) + (s.best.set ? ' <span class="muted">· part of ' + esc(s.best.set) + "</span>" : "") + "</div>" : "")
+        + (s.others.length ? "<table><tr><th>Also better than yours</th><th>Where</th><th>Stats</th><th class=\"n\">Gain</th></tr>" + s.others.map((o) => "<tr><td>" + name(o.item) + "</td><td>" + from(o.item) + '</td><td class="small muted">' + stats(o.item) + '</td><td class="n up">+' + num(o.gain) + "</td></tr>").join("") + "</table>"
+          : '<div class="small muted">Nothing else beats what you wear.</div>') + "</td>";
+      tr.after(more);
+    });
+  }
+
+  let turn = 0;
+  async function load() {
+    const q = new URLSearchParams({ sources: [...picked].join(",") });
+    for (const f of FIELDS) if (ask[f] !== "") q.set(f, ask[f]);
+    try { localStorage.setItem("upgradeState1", JSON.stringify({ ...ask, sources: [...picked] })); } catch (e) {}
+    const mine = ++turn;
+    let r, body;
+    try { r = await fetch("/api/upgrades?" + q); body = await r.json().catch(() => ({})); } catch (e) { r = null; }
+    if (mine !== turn) return;
+    if (!r || !r.ok) { $("out").innerHTML = '<div class="warn">' + esc(!r ? "The planner service isn't answering." : body.error || "Check the settings on the left.") + "</div>"; return; }
+    options("character", body.characters.length ? body.characters.map((c) => [c.name, c.name + " (" + c.level + ")"]) : [["", "none saved yet"]], body.character || (body.characters.length ? null : ""));
+    options("class", body.classes.map((c) => [c, title(c)]), body.class);
+    options("spec", body.specs.map((s) => [s, s]), body.spec);
+    options("house", (body.houses || []).map((h) => [h, h]), body.house);
+    $("level").placeholder = body.level;
+    $("version").textContent = body.itemVersion;
+    $("weights").innerHTML = body.weights.map((w) => esc(STAT[w.stat] || w.stat).replace(/^% (.)/, (m, c) => "1% " + c) + ": " + w.weight).join("<br>") + (body.simulated ? "<br>In DPS a point; crit, haste and expertise a point of rating." : "");
+    $("dataline").textContent = (body.savedAt ? "Worn gear saved " + when(body.savedAt) + " · " : "") + (body.house ? body.house + " · AH scan " + when(body.scan) + " · " : "") + (body.questLevels ? "" : "quest levels guessed: the forever-db addon isn't installed · ") + body.considered.toLocaleString() + " items looked at";
+    show(body);
+  }
+  load();
+})();
+</script>
+</body>
+</html>

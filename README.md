@@ -276,6 +276,8 @@ Recipe data (`RecipeData.lua`) is baked from **ForeverRecipes** 2.15.5 by Ismail
 
 Hunter pet data (`PetData.lua`) is baked from [**TrueshotLodge**](https://github.com/chazlander/TrueshotLodge) by Chazlander (MIT): every pet ability rank and the beasts that teach it on WoW Forever, with player-verified tames. `tools/tslbake.lua` rebuilds it.
 
+The planner's Upgrade Finder uses the item database of **[WoWSims Forever](https://github.com/wowsims/forever)** (MIT), and level 60 stat weights measured with it.
+
 ## License
 
 AskBot is free software under the **GNU General Public License v3** (or later); see `LICENSE.md`. The loot counts in `FarmTables.lua` stay under CC BY-SA 4.0 (`FarmTables-LICENSES.txt`).

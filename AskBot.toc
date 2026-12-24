@@ -40,6 +40,7 @@ AskPanel.lua
 Tooltip.lua
 Hints.lua
 Farming.lua
+Worn.lua
 FarmTables.lua
 FarmData.lua
 FarmFinder.lua

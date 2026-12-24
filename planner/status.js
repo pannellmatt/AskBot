@@ -4,7 +4,7 @@
   "use strict";
   if (!/^https?:$/.test(location.protocol)) return;
   const nav = document.getElementById("nav"); // Pages that need the service: linked only here.
-  if (nav) for (const [href, name] of [["grind.html", "Grind"], ["farm.html", "Farm Planner"]]) {
+  if (nav) for (const [href, name] of [["grind.html", "Grind"], ["farm.html", "Farm Planner"], ["upgrades.html", "Upgrade Finder"]]) {
     const a = document.createElement("a");
     a.href = href; a.textContent = name; a.style.cssText = "font-size:13px;font-weight:400;margin-left:10px;color:var(--accent)";
     nav.append(a);

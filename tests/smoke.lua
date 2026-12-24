@@ -3308,5 +3308,47 @@ do
     hbd.GetWorldCoordinatesFromZone, D.FlightMasters = saved, savedFms
 end
 
+-- Worn gear for the planner's Upgrade Finder: saved at logout.
+do
+    local function check(name, ok, got) if not ok then failures = failures + 1; print("   !! FAIL: worn gear: " .. name .. " (" .. tostring(got) .. ")") end end
+    local W = AskBot.Worn
+    check("worn key: plain", W.Key("|cff1eff00|Hitem:2140:0:0:0:0:0:0:0:20|h[Carving Knife]|h|r") == "2140")
+    check("worn key: no suffix fields", W.Key("item:2140") == "2140")
+    check("worn key: suffix", W.Key("|Hitem:2140:15:0:0:0:0:12718:99:20|h[x]|h") == "2140:12718")
+    check("worn key: empty fields", W.Key("|Hitem:2140::::::12718:99:20|h[x]|h") == "2140:12718")
+    AskBotDB.worn = nil
+    local real, realDone = GetInventoryItemLink, C_QuestLog and C_QuestLog.GetAllCompletedQuestIDs
+    GetInventoryItemLink = function() return nil end
+    W.Save()
+    check("nothing readable saves nothing", AskBotDB.worn == nil)
+
+    GetInventoryItemLink = function(_, slot) return slot == 1 and "|Hitem:2140::::::12718:1:20|h[x]|h" or nil end
+    C_QuestLog = C_QuestLog or {}
+    C_QuestLog.GetAllCompletedQuestIDs = function() return { 5, 9 } end
+    W.Save()
+    GetInventoryItemLink, C_QuestLog.GetAllCompletedQuestIDs = real, realDone
+    local w = AskBotDB.worn and AskBotDB.worn[AskBot.Farm.CharKey()] or {}
+    check("worn gear saved", w.items and w.items[1] == "2140:12718" and w.items[2] == nil and w.class and w.level and #w.quests == 2, w.class)
+    AskBotDB.worn = nil
+end
+
+-- planner/gear.json must carry Gear.lua's weights: the page and /ab upgrades agree.
+do
+    local function check(name, ok, got) if not ok then failures = failures + 1; print("   !! FAIL: worn gear: " .. name .. " (" .. tostring(got) .. ")") end end
+    local f = io.open((arg[1] or ".") .. "/planner/gear.json", "rb")
+    local text = f and f:read("*a") or ""
+    if f then f:close() end
+    for class, specs in pairs(AskBot.Gear.SPECS) do
+        for _, s in ipairs(specs) do
+            for k, v in pairs(s.weights) do
+                local block = text:match('"name":"' .. s.name:gsub("%p", "%%%0") .. '","weights":(%b{})', (text:find('"' .. class .. '":{"default"', 1, true)))
+                if not block or not (block:gsub("}", ","):find('"' .. k .. '":' .. tostring(v) .. ",", 1, true)) then
+                    check("gear.json has Gear.lua's weights (else: node tools/build_gear.js)", false, class .. " " .. s.name .. " " .. k)
+                end
+            end
+        end
+    end
+end
+
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))
 os.exit(failures == 0 and 0 or 1)

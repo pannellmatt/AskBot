@@ -320,8 +320,24 @@ if outDir ~= here then
         end
         return list(rows)
     end
+    -- What each character wears (AskBot's Worn.lua), for the Upgrade Finder.
+    local worn = {}
+    for name, w in pairs(AskBotDB and type(AskBotDB.worn) == "table" and AskBotDB.worn or {}) do
+        local items, plain, skills, quests = {}, {}, {}, {}
+        for slot, key in pairs(w.items or {}) do items[#items + 1] = '"' .. slot .. '":' .. js(tostring(key)) end
+        for slot, p in pairs(w.plain or {}) do
+            plain[#plain + 1] = '"' .. slot .. '":{"name":' .. js(p[1]) .. ',"twoHand":' .. tostring(p[2] and true or false)
+                .. ',"armor":' .. (tonumber(p[3]) or 0) .. ',"dps":' .. (tonumber(p[4]) or 0) .. "}"
+        end
+        for i, s in ipairs(w.skills or {}) do skills[i] = js(s) end
+        for i, q in ipairs(w.quests or {}) do quests[i] = tostring(tonumber(q) or 0) end
+        worn[#worn + 1] = '{"name":' .. js(name) .. ',"class":' .. js(w.class) .. ',"side":' .. js(w.side or "") .. ',"spec":' .. js(w.spec or "")
+            .. ',"level":' .. (w.level or 0) .. ',"at":' .. (w.t or 0) .. ',"items":{' .. table.concat(items, ",") .. '},"plain":{' .. table.concat(plain, ",")
+            .. '},"skills":' .. list(skills) .. ',"quests":' .. list(quests) .. "}"
+    end
     local f = assert(io.open(outDir .. "/prices.json", "wb"))
     f:write('{"played":{"chars":', list(chars), ',"loot":', lootRows(farm.loot), ',"skin":', lootRows(farm.skin), "},\n")
+    f:write('"worn":', list(worn), ",\n")
     f:write('"houses":{', table.concat(hs, ",\n"), '},\n"askbot":{', table.concat(own, ","), '},\n"auctionator":{', table.concat(other, ","), "}}\n")
     f:close()
 end

@@ -73,4 +73,19 @@ public static class Guesses
 
     /// <summary>forever-db gives skinning chances from 3 corpses up, without saying how many.</summary>
     public const double SkinnedCorpses = 10;
+
+    /// <summary>Items without a required level, and rewards of quests whose level isn't known, are taken as had this far below their item level.</summary>
+    public const int GearLevelBelowItem = 5;
+
+    /// <summary>A quest can be done this many levels below its own level, if it can be taken by then.</summary>
+    public const int QuestLevelsAhead = 3;
+
+    /// <summary>A weapon in the off hand does this much of its damage: Classic's rule, talents aside.</summary>
+    public const double OffHandDamage = 0.5;
+
+    /// <summary>What damage of one school counts for, next to spell power: it may not be the school you use.</summary>
+    public const double SchoolDamage = 0.5;
+
+    /// <summary>Hours before the last AH scan that an item may have been seen and still count as listed.</summary>
+    public const double ListedHours = 6;
 }
