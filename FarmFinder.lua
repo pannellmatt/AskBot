@@ -26,6 +26,8 @@ local HOME = {
     Horde = { [1411] = true, [1412] = true, [1420] = true, [1421] = true, [1413] = true, [1454] = true, [1456] = true, [1458] = true },
 }
 
+Finder.HOME = HOME
+
 local GRIND = { "^where should i grind", "^where can i grind", "^where do i grind", "^where to grind", "^what should i grind",
     "^best grind", "^grind$", "^grinding$", "^grind spots?$", "^grinding spots?$", "^best place to grind", "^best places to grind",
     "^best spot to grind", "^where should i farm xp$", "^best xp farm" }
@@ -41,7 +43,14 @@ function Finder.question(q)
 end
 
 local decoded, decodedFrom
+local computed -- { farms, scan } worked out in game (FarmData.lua)
+local preferComputed = false
+local function serviceData()
+    local data = AskBotServiceData
+    return type(data) == "table" and data.version == 1 and type(data.farms) == "table" and data or nil
+end
 local function farms()
+    if computed and (preferComputed or not serviceData()) then return computed.farms end
     local data = AskBotServiceData
     if type(data) ~= "table" or data.version ~= 1 or type(data.farms) ~= "table" then return nil end
     if decodedFrom == data then return decoded end
@@ -151,6 +160,9 @@ function classicXp(level, mobLevel)
     return base * math.max(0, 1 - below / zero)
 end
 
+--- Is XP recorded for a normal mob believable, or is a rested bonus in it? As the service's FarmMath.Believable.
+function AskBot.FarmData.Believable(xp, level, mobLevel) return xp <= 1.3 * classicXp(level, mobLevel) end
+
 local function goldFits(level) return function(m) return m.min >= level - 10 and m.max <= level + 2 end end
 local function xpFits(level) return function(m) return m.min >= level and m.max <= level + 2 end end
 
@@ -188,7 +200,7 @@ local function age(t)
 end
 
 local function footer(pace)
-    local data = AskBotServiceData
+    local data = computed and (preferComputed or not serviceData()) and computed or AskBotServiceData
     local old = (time and time() or 0) - (data.scan or 0) > STALE_DAYS * 86400
     say(GREY .. "  " .. (pace.fights > 0 and string.format("Your pace: %.1f s a fight over %d normal mobs%s. ", pace.fight, pace.fights,
             pace.buffed and ", with extra buffs like now" or "")
@@ -254,4 +266,12 @@ function Finder.answerItem(id, name)
     footer(pace)
     say("  " .. askLink("what drops " .. name))
     return true
+end
+
+--- Farms worked out in game: shows its best ones now, and uses them this session unless the service's are there.
+function Finder.UseLocal(list, scan)
+    computed, preferComputed = { farms = list, scan = scan }, true
+    local ok, err = pcall(Finder.answer, "farm")
+    preferComputed = false
+    if not ok then error(err, 0) end
 end

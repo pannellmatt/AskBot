@@ -3228,6 +3228,47 @@ do
     AskBotServiceData, AskBotDB.farm, AskBotDB.maxResults = nil, savedFarm, savedMax
 end
 
+-- Farms worked out in game from forever-db (made-up data in its form).
+do
+    local function check(what, ok, got) if not ok then failures = failures + 1; print("   !! FAIL: forever-db: " .. what, got) end end
+    local FD = { nfac = { [3] = "A" }, nsvc = {}, seen = { c1 = { [2589] = { 50, 100 } } }, skin = {}, gold = { [1] = { 100, 1, 2, 90 } }, resp = {},
+        kxp = { [1] = { [20] = 100, [19] = 290 } }, iprice = {}, ctype = {}, item = { [2589] = { "Linen Cloth", 1, 0, 5, 7 }, [77] = { "Quest Thing", 1, 0, 5, 12 } },
+        drop = { [2589] = { 1, 5000, 2, 5000, 3, 9000 }, [77] = { 1, 9000 } }, umaa = { { 1436, 0, 40, 0, 0, 0, 0, -1000, -1000, 0, 1000, 1000 } },
+        npc = { [1] = { "Test Wolf", nil, 18, 19, 0 }, [2] = { "Test Elite", nil, 18, 19, 1 }, [3] = { "Test Guard", nil, 18, 19, 0 } },
+        spw = { c1 = { { 0, 0, 0, 35, 0, 70, 0, 900, 900 } }, c2 = { { 0, 0, 0, 35, 0, 70, 0 } }, c3 = { { 0, 500, 0, 535, 0, 570, 0 } } },
+        spm = { c1 = { [1436] = { 500, 500 } }, c2 = {}, c3 = { [1436] = { 500, 250 } } } }
+    -- Three mobs 35 yards apart, but the elite shares each point: half a mob each is under the minimum of 3.
+    local pauses = 0
+    local function compute() return AskBot.FarmData.Compute(FD, function(id) if id == 2589 then return 100, 1e9 end end, function() return 10 end,
+        { A = {}, H = {} }, function() pauses = pauses + 1 end) end
+    check("shared spawn points count in part", #compute() == 0)
+    FD.spw.c2 = nil
+    local f = compute()
+    check("one farm: no elites, guards or stragglers", #f == 1 and f[1].id == 1 and f[1].spawns == 3 and f[1].walk == 5, #f)
+    check("its spot", f[1].map == 1436 and f[1].x == 50 and f[1].y == 48.3, f[1].x .. ", " .. f[1].y)
+    -- Coin (10 * 100 + 90 * 100) / 100 = 100; cloth 0.5 * 100 * 0.95 = 47.5; no quest items.
+    check("copper a kill", math.abs(f[1].copper - 147.5) < 0.01, f[1].copper)
+    check("rested XP not believed", f[1].xp == "20:100", f[1].xp)
+    check("drops", f[1].drops == ",2589:5000," and f[1].best == "2589", f[1].drops)
+    check("pauses", pauses > 0)
+    local day = 86400
+    local quote, sold = AskBot.FarmData.Stats({ { 0, 90, 90, 50 }, { day, 100, 100, 40 }, { 2 * day, 110, 110, 60 }, { 3 * day, 120, 120, 40 } }, 3 * day)
+    check("price and sales", quote == 110 and math.abs(sold - 30 / 3 * 0.6) < 0.01, tostring(quote) .. " " .. tostring(sold))
+
+    C_AddOns = C_AddOns or {}
+    local savedLoad, why = C_AddOns.LoadAddOn, nil
+    C_AddOns.LoadAddOn = function() return nil, "MISSING" end
+    AskBot.FarmData.Build(false, function(list, w) why = not list and w end)
+    check("says when it's missing", why == "ForeverDB can't be loaded (MISSING)", why)
+    C_AddOns.LoadAddOn = function(name) if name == "ForeverDB" then ForeverDB = FD end return true end
+    AskBotServiceData = nil
+    SlashCmdList.ASKBOT("debug foreverdb")
+    advance(1)
+    ask("best farm", { "Test Wolf|r lvl 18-19:", "AH prices are" }, { "I need farm data" })
+    AskBot.FarmFinder.UseLocal(nil, 0)
+    C_AddOns.LoadAddOn, ForeverDB = savedLoad, nil
+end
+
 -- The mountains between Loch Modan and the Wetlands: on foot only through Dun Algaz (real map positions).
 do
     local D = AskBot.Data
