@@ -11,6 +11,8 @@ namespace AskBot.Planner.Service;
 /// </summary>
 public sealed class TrayIcon : IDisposable
 {
+    public const string DownloadPage = "https://github.com/pannellmatt/AskBot/releases";
+
     private readonly WebApplication _app;
     private readonly BuildService _builds;
     private readonly WorldService _worlds;
@@ -59,6 +61,7 @@ public sealed class TrayIcon : IDisposable
             menu.Items.Add(new ToolStripSeparator());
             var rebuild = menu.Items.Add("Rebuild now", null, (_, _) => Rebuild());
             menu.Items.Add("Open logs", null, (_, _) => Open(Path.Combine(_options.DataFolder, "logs")));
+            menu.Items.Add("Look for a new version", null, (_, _) => Open(DownloadPage));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Stop until next login", null, (_, _) => _app.Lifetime.StopApplication());
 

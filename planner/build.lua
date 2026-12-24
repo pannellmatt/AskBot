@@ -16,7 +16,7 @@ local root = (arg[1] or "C:/Program Files (x86)/World of Warcraft/_forever_"):gs
 local FR = root .. "/Interface/AddOns/ForeverRecipes"
 
 local function exists(p) local f = io.open(p, "rb"); if f then f:close() end; return f ~= nil end
-assert(exists(FR .. "/Data/Recipes.lua"), "ForeverRecipes not found under " .. root .. " (pass your _forever_ folder)")
+assert(exists(FR .. "/Data/Recipes.lua"), "The addon ForeverRecipes isn't installed in " .. root .. "/Interface/AddOns")
 
 -- The account folder whose saved variables hold AuctionDB's scans (the most recent one if several).
 local sv

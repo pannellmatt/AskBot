@@ -10,7 +10,7 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <AssemblyName>AskBotPlanner</AssemblyName>
     <RootNamespace>AskBot.Planner.Service</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -23,4 +23,23 @@
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
     <ProjectReference Include="..\AskBot.Planner.Core\AskBot.Planner.Core.csproj" />
   </ItemGroup>
+
+  <!-- The download: one file with .NET, the pages, the scripts and LuaJIT in it. See .github/workflows/planner.yml. -->
+  <PropertyGroup Condition="'$(Standalone)' == 'true'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Standalone)' == 'true'">
+    <EmbeddedResource Include="..\..\*.html;..\..\engine.js;..\..\farm.js;..\..\status.js;..\..\build.lua;..\..\build_world.lua;..\..\LICENSES.txt" LogicalName="bundle/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(LuaJitExe)" LogicalName="bundle/luajit.exe" />
+    <!-- For a LuaJIT that isn't statically linked (trying it out on a PC). -->
+    <EmbeddedResource Include="$(LuaJitDll)" LogicalName="bundle/lua51.dll" Condition="'$(LuaJitDll)' != ''" />
+  </ItemGroup>
+  <Target Name="NeedsLuaJit" BeforeTargets="PrepareForBuild" Condition="'$(Standalone)' == 'true' And !Exists('$(LuaJitExe)')">
+    <Error Text="Standalone needs LuaJitExe: a statically linked luajit.exe" />
+  </Target>
 </Project>

@@ -3,6 +3,21 @@
 A local, offline version of a crafting-levelling route planner, for WoW Forever. It plans from the
 data already on your PC: no website, and the optional service answers only this PC.
 
+## The download
+
+`AskBotPlanner.exe` (Windows 10 or later, 64-bit) has everything in it: no .NET, LuaJIT or copy of this repository needed. It's on the
+[releases page](https://github.com/pannellmatt/AskBot/releases) as "AskBot Planner", marked as a pre-release so that addon managers don't take it for the addon.
+- **Install:** run it. It finds the game (or asks for its `_forever_` folder), copies itself to `%LOCALAPPDATA%\AskBotPlanner\app`, starts, and starts
+  again at each Windows login. No admin rights. It isn't signed, so Windows may warn: *More info*, then *Run anyway*. `SHA256.txt` beside it has its checksum.
+- **Update:** run the newer one; settings and data stay. It never looks for updates itself: the icon's menu opens the releases page.
+- **Remove:** Windows' Apps list, "AskBot Planner". It asks whether to delete its data and settings too.
+- **Addons:** ForeverRecipes and AHDB with one full AH scan saved; forever-db as well for the Grind and Farm pages.
+- Without questions: `AskBotPlanner.exe setup ["<...>\_forever_"] --quiet` and `uninstall --quiet` (keeps the data).
+- **Making one:** push a tag like `planner-v0.2.0`; `.github/workflows/planner.yml` builds LuaJIT from source, tests, builds and publishes.
+  Not on the same commit as an addon tag. Licences of what's inside: `LICENSES.txt`.
+
+## From this repository
+
 **Needs:** Windows, a copy of this repository (the planner isn't in AskBot's release zip),
 [LuaJIT](https://luajit.org) (`update.cmd` looks in `%LOCALAPPDATA%\Programs\LuaJIT\bin`, then on the PATH), and
 the **ForeverRecipes** and **AHDB** (Auction House DataBase, folder `AuctionDB`) addons installed, with at least one full

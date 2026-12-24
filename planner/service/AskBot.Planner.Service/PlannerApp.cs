@@ -20,6 +20,7 @@ public static class PlannerApp
         ["farm.js"] = "text/javascript; charset=utf-8",
         ["engine.js"] = "text/javascript; charset=utf-8",
         ["status.js"] = "text/javascript; charset=utf-8",
+        ["LICENSES.txt"] = "text/plain; charset=utf-8",
     };
 
     private static readonly string Version =
@@ -44,7 +45,16 @@ public static class PlannerApp
         builder.Services.Configure<PlannerOptions>(section);
         builder.Services.PostConfigure<PlannerOptions>(o =>
         {
-            if (o.PlannerFolder.Length == 0) o.PlannerFolder = PlannerOptions.FindPlannerFolder();
+            if (o.PlannerFolder.Length > 0) return;
+            if (!BundledFiles.Any)
+            {
+                o.PlannerFolder = PlannerOptions.FindPlannerFolder();
+                return;
+            }
+
+            o.PlannerFolder = BundledFiles.Extract(o.DataFolder);
+            var lua = Path.Combine(o.PlannerFolder, "luajit.exe");
+            if (o.LuaJit.Length == 0 && File.Exists(lua)) o.LuaJit = lua;
         });
 
         Directory.CreateDirectory(options.DataFolder);
