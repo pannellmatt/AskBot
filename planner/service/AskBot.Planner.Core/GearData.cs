@@ -14,10 +14,11 @@ public sealed record GearSource(string Kind, string Text, char? Side = null, int
 /// <param name="Ranged">1 bow, 2 crossbow, 3 gun, 4 thrown, 5 wand, 6 idol, 7 libram, 8 totem.</param>
 /// <param name="Points">What a random suffix shares out; null if it can't have one.</param>
 /// <param name="Profession">The profession it takes to wear it.</param>
+/// <param name="ProfessionRank">The skill in it that takes.</param>
 /// <param name="HasEffect">A proc, a use or another effect that no stat shows.</param>
 public sealed record GearItem(int Id, string Name, int Quality, int Type, int Armor, int Weapon, int Hand, int Ranged, double Dps,
     int RequiredLevel, int ItemLevel, bool Unique, int Bind, IReadOnlyList<int> Classes, char? Side, int LimitCategory, int LimitQuantity,
-    string? Set, bool HasEffect, IReadOnlyDictionary<string, double> Stats, IReadOnlyList<GearSource> Sources, int? Points, string? Profession = null)
+    string? Set, bool HasEffect, IReadOnlyDictionary<string, double> Stats, IReadOnlyList<GearSource> Sources, int? Points, string? Profession = null, int ProfessionRank = 0)
 {
     public const int Weapons = 13, RangedSlot = 14, Shield = 7, Held = 5, TwoHand = 4;
 
@@ -100,7 +101,7 @@ public sealed class GearData
     private sealed record SuffixFile(string N, Dictionary<int, Dictionary<string, double>> By);
 
     private sealed record ItemFile(int Id, string N, int Q, int T, Dictionary<string, double> S, int A, int W, int H, int R, double D, int L, int Il,
-        int U, int B, int[]? C, int F, int Lc, int Lq, string? Set, int X, JsonElement[][]? Src, int Rs, int P, string? Pr)
+        int U, int B, int[]? C, int F, int Lc, int Lq, string? Set, int X, JsonElement[][]? Src, int Rs, int P, string? Pr, int Pk)
     {
         // The game's class numbers.
         private static readonly string[] ClassNames =
@@ -111,7 +112,7 @@ public sealed class GearData
 
         public GearItem ToItem() => new(Id, N, Q, T, A, W, H, R, D, L, Il, U == 1, B, C ?? [], Side(F), Lc, Lq, Set, X == 1, S,
             [.. (Src ?? []).Select(s => new GearSource(s[0].GetString()!, s[1].GetString()!, Side(s[2].GetInt32()), s.Length > 3 ? s[3].GetInt32() : 0))],
-            Rs == 1 ? P : null, Pr);
+            Rs == 1 ? P : null, Pr, Pk);
     }
 
     /// <summary>The game's number of a class, as items list them.</summary>

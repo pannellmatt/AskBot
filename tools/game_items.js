@@ -67,7 +67,7 @@ exports.gameItems = function (folder) {
     add("h", hand); add("r", type === 14 ? RANGED[sub] : 0);
     add("d", table ? +(damage[table].get(il)["Quality_" + q] * softer).toFixed(1) : 0); add("sp", weapon ? i.ItemDelay / 1000 : 0);
     add("l", +i.RequiredLevel); add("il", il); add("u", +i.MaxCount === 1 || i.Flags_0 & UNIQUE_EQUIPPED ? 1 : 0); add("b", +i.Bonding);
-    add("lc", +i.LimitCategory); add("pr", PROF[i.RequiredSkill]);
+    add("lc", +i.LimitCategory); if (PROF[i.RequiredSkill]) { add("pr", PROF[i.RequiredSkill]); add("pk", +i.RequiredSkillRank); }
     if (!fixed && points) { row.rs = 1; row.p = points; }
     if ((type === 13 && !row.w) || (type === 14 && !row.r)) continue;
     items.set(id, row);

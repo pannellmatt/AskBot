@@ -12,7 +12,7 @@ public sealed record PlainGear(string Name, bool TwoHand, double Armor, double D
 /// <param name="Skills">Weapon and armour skills trained; empty: not known, so what the class can learn.</param>
 /// <param name="QuestsDone">Their rewards can't be had any more.</param>
 public sealed record WornGear(string Name, string Class, char? Side, int Level, string? Spec, long SavedAt, IReadOnlyDictionary<int, string> Worn,
-    IReadOnlyDictionary<int, PlainGear> Plain, IReadOnlySet<string> Skills, IReadOnlySet<int> QuestsDone);
+    IReadOnlyDictionary<int, PlainGear> Plain, IReadOnlySet<string> Skills, IReadOnlySet<int> QuestsDone, IReadOnlyDictionary<string, int>? Ranks = null);
 
 /// <param name="Sources">The kinds of <see cref="GearSource"/> to look at.</param>
 /// <param name="MaxPrice">The most copper to pay for one item; null: no limit.</param>
@@ -235,7 +235,8 @@ public sealed class UpgradeFinder(GearData data, IReadOnlyDictionary<int, QuestL
         foreach (var item in data.Items.Values)
         {
             if (item.RequiredLevel > request.Level || item.Quality < 2) continue;
-            if (item.Profession is { } profession && me?.Skills.Contains(profession) != true) continue;
+            if (item.Profession is { } profession && (me?.Skills.Contains(profession) != true
+                || (me.Ranks?.GetValueOrDefault(profession) ?? 0) < item.ProfessionRank)) continue;
             if (item.Classes.Count > 0 && !item.Classes.Contains(number)) continue;
             if (item.Side is { } side && request.Side is { } mine && side != mine) continue;
             if (!CanUse(item, rules, request.Level, me?.Skills, out var needs)) continue;
@@ -328,11 +329,15 @@ public sealed class UpgradeFinder(GearData data, IReadOnlyDictionary<int, QuestL
         return sum;
     }
 
+    private static readonly string[] WeaponSkills = ["Axes", "Two-Handed Axes", "Bows", "Guns", "Maces", "Two-Handed Maces", "Polearms", "Swords",
+        "Two-Handed Swords", "Staves", "Fist Weapons", "Daggers", "Thrown", "Crossbows", "Wands"];
+
     /// <param name="needs">What it still takes: a skill to train.</param>
     public static bool CanUse(GearItem item, ClassRules rules, int level, IReadOnlySet<string>? skills, out string? needs)
     {
         needs = null;
-        var known = skills is { Count: > 0 };
+        // Forever may give professions only, which says nothing about weapons and armour.
+        var known = skills is not null && skills.Any(s => s is "Shield" or "Mail" or "Plate Mail" || Array.IndexOf(WeaponSkills, s) >= 0);
         if (item.Type == GearItem.Weapons && item.Weapon == GearItem.Shield)
         {
             if (!rules.Shield) return false;

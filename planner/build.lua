@@ -330,10 +330,12 @@ if outDir ~= here then
                 .. ',"armor":' .. (tonumber(p[3]) or 0) .. ',"dps":' .. (tonumber(p[4]) or 0) .. "}"
         end
         for i, s in ipairs(w.skills or {}) do skills[i] = js(s) end
+        local ranks = {}
+        for name, rank in pairs(w.ranks or {}) do ranks[#ranks + 1] = js(name) .. ":" .. (tonumber(rank) or 0) end
         for i, q in ipairs(w.quests or {}) do quests[i] = tostring(tonumber(q) or 0) end
         worn[#worn + 1] = '{"name":' .. js(name) .. ',"class":' .. js(w.class) .. ',"side":' .. js(w.side or "") .. ',"spec":' .. js(w.spec or "")
             .. ',"level":' .. (w.level or 0) .. ',"at":' .. (w.t or 0) .. ',"items":{' .. table.concat(items, ",") .. '},"plain":{' .. table.concat(plain, ",")
-            .. '},"skills":' .. list(skills) .. ',"quests":' .. list(quests) .. "}"
+            .. '},"ranks":{' .. table.concat(ranks, ",") .. '},"skills":' .. list(skills) .. ',"quests":' .. list(quests) .. "}"
     end
     local f = assert(io.open(outDir .. "/prices.json", "wb"))
     f:write('{"played":{"chars":', list(chars), ',"loot":', lootRows(farm.loot), ',"skin":', lootRows(farm.skin), "},\n")

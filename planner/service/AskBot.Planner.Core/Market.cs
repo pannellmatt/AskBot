@@ -168,10 +168,10 @@ public sealed class Market
         Played.File? Played, List<WornFile>? Worn);
 
     private sealed record WornFile(string Name, string Class, string Side, string Spec, int Level, long At, Dictionary<int, string> Items,
-        Dictionary<int, PlainGear> Plain, List<string> Skills, List<int> Quests)
+        Dictionary<int, PlainGear> Plain, List<string> Skills, List<int> Quests, Dictionary<string, int>? Ranks = null)
     {
         public WornGear ToGear() => new(Name, Class, Side switch { "Alliance" => 'A', "Horde" => 'H', _ => null }, Level, Spec.Length > 0 ? Spec : null, At,
-            Items, Plain, Skills.ToHashSet(), Quests.ToHashSet());
+            Items, Plain, Skills.ToHashSet(), Quests.ToHashSet(), Ranks);
     }
 
     private sealed record HouseFile(long Scan, Dictionary<string, string> Items);

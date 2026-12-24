@@ -3,7 +3,7 @@
 -- you log out or /reload, when the game saves it. In AskBotDB.worn["Name-Realm"]:
 --   { class, side, level, t, spec = AskBot's name for it, items = { [slot] = "itemId", with ":suffix" after it for "of the Bear" and the like },
 --     plain = { [slot] = { name, two-hander?, armour, damage a second } } in case the planner's list lacks it,
---     skills = { weapon and armour skills you've trained, professions }, quests = { ids of quests you've done } }
+--     skills = { weapon and armour skills you've trained, professions }, ranks = { [profession] = skill }, quests = { ids of quests you've done } }
 
 local _, AskBot = ...
 local Gear = AskBot.Gear
@@ -33,14 +33,15 @@ local function itemInfo(link)
 end
 
 -- Skills as last seen: the game may no longer list them at logout. Lines under a closed heading are missing, so they add up.
-local skillsSeen = {}
+local skillsSeen, ranks = {}, {}
 local function noteSkills()
     for name in pairs(Gear.Skills() or {}) do skillsSeen[name] = true end
     if not (GetProfessions and GetProfessionInfo) then return end
     local known = { GetProfessions() }
     for i = 1, 6 do
-        local name = known[i] and GetProfessionInfo(known[i])
-        if name then skillsSeen[name] = true end
+        local name, _, rank
+        if known[i] then name, _, rank = GetProfessionInfo(known[i]) end
+        if name then skillsSeen[name], ranks[name] = true, rank end
     end
 end
 Worn.NoteSkills = noteSkills
@@ -83,7 +84,7 @@ function Worn.Save()
     AskBotDB = AskBotDB or {}
     AskBotDB.worn = AskBotDB.worn or {}
     AskBotDB.worn[AskBot.Farm.CharKey()] = { class = class, side = UnitFactionGroup("player"), level = UnitLevel("player"),
-        t = time and time() or 0, spec = spec and spec.name, items = items, plain = plain, skills = skills, quests = questsDone() }
+        t = time and time() or 0, spec = spec and spec.name, items = items, plain = plain, skills = skills, ranks = ranks, quests = questsDone() }
 end
 
 local frame = CreateFrame("Frame")

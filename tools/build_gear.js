@@ -58,7 +58,7 @@ for (const i of db.items) {
   add("l", i.reqLvl); add("il", o.ilvl); add("u", i.unique ? 1 : 0); add("b", i.bindType); add("c", i.classAllowlist);
   add("f", i.factionRestriction); add("lc", i.limitCategory); add("lq", i.limitQuantity); add("set", i.setName);
   add("x", (i.itemEffects || []).length || (i.pseudoStats || []).some((v) => v) ? 1 : 0);
-  add("pr", game.get(i.id)?.pr || PROF[i.requiredProfession]);
+  add("pr", game.get(i.id)?.pr || PROF[i.requiredProfession]); add("pk", game.get(i.id)?.pk);
   add("src", sources.length ? sources : 0);
   if (i.randomSuffixOptions) { row.rs = 1; row.p = o.randPropPoints; for (const id of i.randomSuffixOptions) suffixes[id] = 0; }
   items.push(row);

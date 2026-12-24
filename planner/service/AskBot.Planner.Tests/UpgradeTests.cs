@@ -23,7 +23,7 @@ public class UpgradeTests
           {"id":7,"n":"Small Axe","q":2,"t":13,"w":1,"h":2,"d":15,"l":10,"il":15,"s":{},"src":[["dungeon","D",0]]},
           {"id":8,"n":"Shield","q":2,"t":13,"w":7,"h":3,"l":10,"il":15,"s":{"STR":30},"src":[["dungeon","D",0]]},
           {"id":9,"n":"Sword","q":2,"t":13,"w":9,"h":2,"d":99,"l":10,"il":15,"s":{},"src":[["dungeon","D",0]]},
-          {"id":10,"n":"Goggles","q":2,"t":1,"a":1,"l":10,"il":15,"pr":"Engineering","s":{"STR":80},"src":[["crafted","Engineering",0]]},
+          {"id":10,"n":"Goggles","q":2,"t":1,"a":1,"l":10,"il":15,"pr":"Engineering","pk":100,"s":{"STR":80},"src":[["crafted","Engineering",0]]},
           {"id":11,"n":"Bound Hat","q":2,"t":1,"a":1,"l":10,"il":15,"b":1,"s":{"STR":70},"src":[["crafted","Tailoring",0]]}]}
         """;
 
@@ -78,7 +78,15 @@ public class UpgradeTests
     [InlineData("Goggles", "Engineering")]
     [InlineData("Bound Hat", "Tailoring")]
     public void Some_gear_is_only_for_a_profession(string best, string skill) =>
-        Assert.Equal(best, At(Find(Me(skills: [skill])), Slot.Head).Best!.Name);
+        Assert.Equal(best, At(Find(Me(skills: [skill]) with { Ranks = new Dictionary<string, int> { [skill] = 100 } }), Slot.Head).Best!.Name);
+
+    [Fact]
+    public void Too_low_a_profession_wont_do_and_knowing_only_professions_says_nothing_of_weapons()
+    {
+        var r = Find(Me(skills: ["Engineering"]) with { Ranks = new Dictionary<string, int> { ["Engineering"] = 99 } });
+        Assert.Equal("Leather Hat", At(r, Slot.Head).Best!.Name);
+        Assert.Null(At(r, Slot.MainHand).Best!.Needs);
+    }
 
     [Fact]
     public void Auction_house_suffixes_are_items_of_their_own_at_their_price()
