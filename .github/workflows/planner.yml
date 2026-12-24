@@ -61,7 +61,7 @@ jobs:
 
           It needs the addons **ForeverRecipes** and **AHDB** (Auction House DataBase) with one full auction house scan saved, and **forever-db** by Fatedfr for the Grind and Farm pages. The Upgrade Finder compares with what you wear once an AskBot newer than 1.12.0 has saved it; until then it compares with nothing.
 
-          SHA-256: `$hash`
+          SHA-256: ``$hash``
           "@ | Set-Content notes.md
 
       - uses: actions/upload-artifact@v4
