@@ -11,7 +11,7 @@ lua=$(git show HEAD:AskBot.toc | tr -d '\r' | grep -E '^[[:space:]]*[^#[:space:]
 mkdir -p dist
 zip="dist/AskBot-$version.zip"
 rm -f "$zip"
-git archive --format=zip --prefix=AskBot/ -o "$zip" HEAD AskBot.toc README.md INSTALL.txt LICENSE.md $lua
+git archive --format=zip --prefix=AskBot/ -o "$zip" HEAD AskBot.toc README.md INSTALL.txt LICENSE.md FarmTables-LICENSES.txt $lua
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     echo "Note: uncommitted changes were left out (the zip is HEAD, $(git rev-parse --short HEAD))."
 fi

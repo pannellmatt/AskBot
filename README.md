@@ -119,7 +119,7 @@ The nearest node, the zones with the most nodes, and whether your skill is high 
 - `/ab sales` (or `my sales`): your auction house results for the last 7 days across all your characters: units sold, income after the cut, expiries, what you posted and bought, and your top items. AskBot records what you post, and sales, expiries and purchases as you take their mail. The full history is on the planner's My sales page (`planner/sales.html`). That page isn't in the CurseForge, WowUp or GitHub release zip: it needs a copy of the repository from GitHub, Windows, LuaJIT, and ForeverRecipes plus AHDB installed (see `planner/README.md`).
 - `/ab what should I sell` (also at login when something stands out, if you tick "Sales tips at login" in `/ab options` or type `/ab sales tips on`): items you've sold before that are priced well above usual on the AH today (25%+), and crafts whose product sells for well over today's mats (25%+ after the cut): crafts any of your characters has made before, and recipes they know that turn mats into mats (bars, bolts, leather). Another character's craft says which one ("Make [Bronze Bar] on Protect"); each character's recipes are remembered from its last login. `/ab sales tips off` stops the login message. Recording can be switched off in `/ab options` ("Record auction history").
 
-- `/ab where should I grind`, `/ab best farm`, `/ab farm Linen Cloth`: the best places near your level for XP, for gold, or for one item, with a pin. They use your own kill times once 5 are recorded. They need farm data from the planner service (Windows, a copy of the repository, see `planner/README.md`); without it, `/ab farm Linen Cloth` says where the item drops.
+- `/ab where should I grind`, `/ab best farm`, `/ab farm Linen Cloth`: the best places near your level for XP, for gold, or for one item, with a pin. They use your own kill times once 5 are recorded. Drops count at your auction house's prices from AHDB (Auction House DataBase), or at vendor prices without it, and your own loot is blended in as you farm. The mobs, spots and drop chances are built in, from forever-db, as of AskBot's release.
 - `/ab farm`: how this session's killing has gone: seconds a fight, seconds from kill to kill (looting, running and resting included), and kills and gold an hour. AskBot times kills while you're solo in the open world; `/ab farm reset` starts again. The planner's Grind and Farm pages use the same times. Kills with an extra buff on (5 minutes or longer and not your own spell, such as food, elixirs or world buffs) are kept apart from your usual pace.
 
 ![Worth selling today: items priced well above usual, and a craft with a margin](media/screenshots/sales-tips.png)
@@ -231,7 +231,7 @@ Without the Settings panel, `/ab options` lists them all in chat.
 | TomTom | Optional | Waypoint arrow |
 | AtlasLoot (Forever) | Optional | Boss loot tables, drop rates, dungeon gear |
 | Auctionator | Optional | Auction house prices |
-| AHDB (Auction House DataBase) | Optional | Price history: usual prices, spike and low-supply warnings |
+| AHDB (Auction House DataBase) | Optional | Price history: usual prices, spike and low-supply warnings, and what farmed drops sell for |
 
 ## Commands
 
@@ -270,13 +270,15 @@ AskBot answers in whichever chat tab you type in, so you can give it a tab of it
 
 AskBot stands on the shoulders of **Questie** and **QuestieDB** (data), **HereBeDragons** (map maths), **TomTom**, **AtlasLoot** and **Auctionator**. Thanks to their authors.
 
+The farm answers' mobs, spots, drop chances, coin and vendor prices (`FarmTables.lua`) are made from **[forever-db](https://github.com/foreverfraddons/forever-db)** by Fatedfr (GPL-3.0), itself built on QuestieDB, VMaNGOS, cMaNGOS, AllTheThings, pfQuest and others. The loot counts in it are by **[Drop Tables contributors](https://github.com/valcheffnet/DropTables)** (CC BY-SA 4.0), changed by AskBot: blended with usual chances and trimmed to ordinary mobs. All notices are in `FarmTables-LICENSES.txt`.
+
 Recipe data (`RecipeData.lua`) is baked from **ForeverRecipes** 2.12.0 by Ismail and contributors (GPL-3.0), which draws on WoW Forever client data and the [CMaNGOS Classic DB](https://github.com/cmangos/classic-db) (GPL-3.0). `tools/frbake.lua` rebuilds it when ForeverRecipes updates, and `tools/checkdata.lua` says when it is behind.
 
 Hunter pet data (`PetData.lua`) is baked from [**TrueshotLodge**](https://github.com/chazlander/TrueshotLodge) by Chazlander (MIT): every pet ability rank and the beasts that teach it on WoW Forever, with player-verified tames. `tools/tslbake.lua` rebuilds it.
 
 ## License
 
-AskBot is free software under the **GNU General Public License v3** (or later); see `LICENSE.md`.
+AskBot is free software under the **GNU General Public License v3** (or later); see `LICENSE.md`. The loot counts in `FarmTables.lua` stay under CC BY-SA 4.0 (`FarmTables-LICENSES.txt`).
 
 *AskBot is a fan-made addon and is not affiliated with or endorsed by Blizzard Entertainment.*
 

@@ -1,13 +1,7 @@
 -- FarmFinder.lua
--- "where should I grind", "best farm" and "farm <item>": where to kill things, from farm data that the planner service
--- (planner/service) writes on this PC as the AskBot_Data addon, and your own kill times (Farming.lua). Without that
--- data the first two say what's needed, and "farm <item>" falls back to where the item drops.
---
--- AskBotServiceData (AskBot_Data/Farms.lua): version, built (when), house, scan (the AH scan's time), forever (forever-db's
--- date), farms = one string per mob, its best spot, with | between:
---   npcId|name|min level|max level|uiMapId|x|y|mobs there|seconds' run to the next|respawn seconds|copper a kill|
---   copper a kill from skinning|XP seen, "level:xp,..."|best drops, "item,.."|drops of 1% or more, ",item:number per 10,000 kills,.."
--- Only normal mobs. One with a different best spot for each side has a row for each. The numbers below match planner/service/AskBot.Planner.Core/Guesses.cs and FarmRanker.cs.
+-- "where should I grind", "best farm" and "farm <item>": where to kill things, from FarmData.lua (mobs, drops and what they sell
+-- for) and your own kill times (Farming.lua). Only normal mobs. One with a different best spot for each side is listed twice.
+-- The numbers below match planner/service/AskBot.Planner.Core/Guesses.cs and FarmRanker.cs.
 
 local _, AskBot = ...
 local D, Out = AskBot.Data, AskBot.Out
@@ -26,8 +20,6 @@ local HOME = {
     Horde = { [1411] = true, [1412] = true, [1420] = true, [1421] = true, [1413] = true, [1454] = true, [1456] = true, [1458] = true },
 }
 
-Finder.HOME = HOME
-
 local GRIND = { "^where should i grind", "^where can i grind", "^where do i grind", "^where to grind", "^what should i grind",
     "^best grind", "^grind$", "^grinding$", "^grind spots?$", "^grinding spots?$", "^best place to grind", "^best places to grind",
     "^best spot to grind", "^where should i farm xp$", "^best xp farm" }
@@ -42,29 +34,7 @@ function Finder.question(q)
     for _, p in ipairs(FARM) do if q:find(p) then return "farm" end end
 end
 
-local decoded, decodedFrom
-local computed -- { farms, scan } worked out in game (FarmData.lua)
-local preferComputed = false
-local function serviceData()
-    local data = AskBotServiceData
-    return type(data) == "table" and data.version == 1 and type(data.farms) == "table" and data or nil
-end
-local function farms()
-    if computed and (preferComputed or not serviceData()) then return computed.farms end
-    local data = AskBotServiceData
-    if type(data) ~= "table" or data.version ~= 1 or type(data.farms) ~= "table" then return nil end
-    if decodedFrom == data then return decoded end
-    local list = {}
-    for _, row in ipairs(data.farms) do
-        local f = {}
-        for part in (row .. "|"):gmatch("([^|]*)|") do f[#f + 1] = part end
-        list[#list + 1] = { id = tonumber(f[1]), name = f[2], min = tonumber(f[3]), max = tonumber(f[4]), map = tonumber(f[5]),
-            x = tonumber(f[6]), y = tonumber(f[7]), spawns = tonumber(f[8]), walk = tonumber(f[9]), respawn = tonumber(f[10]),
-            copper = tonumber(f[11]), skin = tonumber(f[12]), xp = f[13], best = f[14], drops = f[15] }
-    end
-    decoded, decodedFrom = list, data
-    return list
-end
+local Data = AskBot.FarmData
 
 local function myKills()
     local all = AskBotDB and AskBotDB.farm and AskBotDB.farm.chars
@@ -90,7 +60,7 @@ local function paceOf(level, buffed)
     local n, f, p, between = 0, 0, 0, 0
     local kills = myKills()
     local counted = {}
-    for _, mob in ipairs(farms() or {}) do
+    for _, mob in ipairs(Data.List()) do
         local k = kills[mob.id] and not counted[mob.id] and near(kills[mob.id], level, buffed)
         if k then
             counted[mob.id] = true
@@ -126,18 +96,28 @@ local classicXp
 local function rank(level, minSpawns, fits, by)
     local pace, kills, skin, out = Finder.Pace(level), myKills(), skinLevel(), {}
     local hostile = HOME[UnitFactionGroup("player") == "Alliance" and "Horde" or "Alliance"]
-    for _, m in ipairs(farms()) do
+    local scan = Data.Refresh()
+    for _, m in ipairs(Data.List()) do
         if m.spawns >= minSpawns and not hostile[m.map] and fits(m) then
             local own = near(kills[m.id], level, pace.buffed)
             local fight = own.n > 0 and blend(pace.fight, PACE_WEIGHT, own.f / own.n, own.n) or pace.fight
             local cycle = math.max(fight + pace.other + m.walk, m.respawn / m.spawns)
             -- Your real pace there has the respawns and the running in it.
             if own.p > 0 then cycle = blend(cycle, PACE_WEIGHT, own.s / own.p, own.p) end
+            local classic = classicXp(level, (m.min + m.max) / 2)
             local seen = kills[m.id] and kills[m.id][level]
-            local xp = seen and seen.x > 0 and seen.xs / seen.x or tonumber((("," .. m.xp):match("," .. level .. ":([%d%.]+)")))
+            if seen and seen.x == 0 then seen = seen.b end
+            local xp = seen and seen.x > 0 and seen.xs / seen.x
+            if not xp then
+                -- Others' XP over 1.3 times Classic's has a rested bonus in it.
+                xp = tonumber((("," .. m.xp):match("," .. level .. ":([%d%.]+)")))
+                if xp and xp > 1.3 * classicXp(level, m.max) then xp = nil end
+            end
             local r = { mob = m, kph = 3600 / cycle, timed = own.p, xpKnown = xp ~= nil }
-            r.copper = r.kph * (m.copper + (skin and m.max <= skin and m.skin or 0))
-            r.xp = r.kph * (xp or classicXp(level, (m.min + m.max) / 2))
+            local copper
+            copper, r.best = Data.Value(m, r.kph, skin and m.max <= skin)
+            r.copper = r.kph * copper
+            r.xp = r.kph * (xp or classic)
             r.by = by(r)
             if r.by > 0 then out[#out + 1] = r end
         end
@@ -147,7 +127,7 @@ local function rank(level, minSpawns, fits, by)
     for _, r in ipairs(out) do
         if not had[r.mob.id] then had[r.mob.id] = true; best[#best + 1] = r end
     end
-    return best, pace
+    return best, pace, scan
 end
 Finder.Rank = rank
 
@@ -159,9 +139,6 @@ function classicXp(level, mobLevel)
     for i = #ZERO_AT, 1, -1 do if level < ZERO_AT[i][1] then zero = ZERO_AT[i][2] end end
     return base * math.max(0, 1 - below / zero)
 end
-
---- Is XP recorded for a normal mob believable, or is a rested bonus in it? As the service's FarmMath.Believable.
-function AskBot.FarmData.Believable(xp, level, mobLevel) return xp <= 1.3 * classicXp(level, mobLevel) end
 
 local function goldFits(level) return function(m) return m.min >= level - 10 and m.max <= level + 2 end end
 local function xpFits(level) return function(m) return m.min >= level and m.max <= level + 2 end end
@@ -187,7 +164,7 @@ local function show(list, max, text)
             if i == 1 then
                 Out.autoPin(at.place, at.spawn, "farm")
                 local names = {}
-                for id in m.best:gmatch("%d+") do names[#names + 1] = AskBot.Quests.itemName(tonumber(id)) end
+                for n = 1, math.min(3, #r.best) do names[n] = AskBot.Quests.itemName(r.best[n][1]) end
                 if #names > 0 then say(GREY .. "    Best drops: " .. table.concat(names, ", ") .. "|r") end
             end
         end
@@ -199,38 +176,28 @@ local function age(t)
     return h < 1 and "under an hour" or h < 48 and math.floor(h) .. " h" or math.floor(h / 24) .. " days"
 end
 
-local function footer(pace)
-    local data = computed and (preferComputed or not serviceData()) and computed or AskBotServiceData
-    local old = (time and time() or 0) - (data.scan or 0) > STALE_DAYS * 86400
+local function footer(pace, scan)
+    local old = not scan or (time and time() or 0) - scan > STALE_DAYS * 86400
     say(GREY .. "  " .. (pace.fights > 0 and string.format("Your pace: %.1f s a fight over %d normal mobs%s. ", pace.fight, pace.fights,
             pace.buffed and ", with extra buffs like now" or "")
         or string.format("Guessing %d s a fight until %d normal mobs near this level are timed. ", KILL_SECONDS, MIN_TIMED))
-        .. "|r" .. (old and "|cffff8040" or GREY) .. "AH prices are " .. age(data.scan) .. " old" .. (old and ": scan and /reload." or ".") .. "|r")
-end
-
-local function noData()
-    local data = AskBotServiceData
-    if type(data) == "table" and data.version ~= 1 then
-        return say("The farm data in AskBot_Data is from a different version: update AskBot and the planner service.")
-    end
-    say("I need farm data for that. The planner service writes it (Windows, set up from AskBot's GitHub: planner/README.md); restart the game once after the first time.")
-    say(GREY .. "  Without it, " .. GOLD .. "/ab farm Linen Cloth|r" .. GREY .. " says where an item drops, and " .. GOLD .. "/ab farm|r" .. GREY .. " times your kills.|r")
+        .. "|r" .. (old and "|cffff8040" or GREY) .. (scan and "AH prices are " .. age(scan) .. " old" .. (old and ": scan again." or ".")
+            or "No AH scan by AHDB (Auction House DataBase): drops count at vendor prices.") .. "|r")
 end
 
 local function askLink(q) return Out.makeLink(q, function() AskBot.Ask(q) end) end
 
 function Finder.answer(kind)
-    if not farms() then return noData() end
     local level, max = UnitLevel("player") or 1, AskBot.Option("maxResults")
     if kind == "farm" then
-        local list, pace = rank(level, MIN_SPAWNS, goldFits(level), function(r) return r.copper end)
+        local list, pace, scan = rank(level, MIN_SPAWNS, goldFits(level), function(r) return r.copper end)
         if #list == 0 then return say("I don't know a farm for level " .. level .. ".") end
         say("Best gold farms for level " .. level .. ":")
         show(list, max, gold)
-        footer(pace)
+        footer(pace, scan)
         return say("  " .. askLink("where should I grind"))
     end
-    local xp, pace = rank(level, MIN_GRIND_SPAWNS, xpFits(level), function(r) return r.xp end)
+    local xp, pace, scan = rank(level, MIN_GRIND_SPAWNS, xpFits(level), function(r) return r.xp end)
     local rich = rank(level, MIN_GRIND_SPAWNS, goldFits(level), function(r) return r.copper end)
     if #xp + #rich == 0 then return say("I don't know a grinding spot for level " .. level .. ".") end
     local each = math.max(1, math.min(2, max))
@@ -243,35 +210,25 @@ function Finder.answer(kind)
         say("Grinding for XP at level " .. level .. " (pinned):")
         show(xp, each, function(r) return xpText(r) .. ", " .. gold(r) end)
     end
-    footer(pace)
+    footer(pace, scan)
     say("  " .. askLink("best farm"))
 end
 
 --- "farm <item>": the mobs near your level that give the most of it an hour. False if there's nothing to say.
 function Finder.answerItem(id, name)
-    if AskBot.asker or not farms() then return false end
+    if AskBot.asker then return false end
     local level, rates = UnitLevel("player") or 1, {}
-    local key = "," .. id .. ":"
-    local list, pace = rank(level, MIN_SPAWNS, function(m)
+    local list, pace, scan = rank(level, MIN_SPAWNS, function(m)
         if not goldFits(level)(m) then return false end
-        local _, last = m.drops:find(key, 1, true)
-        rates[m.id] = last and tonumber(m.drops:match("^[%d%.]+", last + 1))
+        rates[m.id] = Data.PerKill(m, id)
         return rates[m.id] ~= nil
-    end, function(r) return r.kph * rates[r.mob.id] / 10000 end)
+    end, function(r) return r.kph * rates[r.mob.id] end)
     if #list == 0 then return false end
     say("Farming " .. GOLD .. name .. "|r at level " .. level .. ":")
     show(list, AskBot.Option("maxResults"), function(r)
         return string.format(r.by >= 10 and "%d an hour" or "%.1f an hour", r.by >= 10 and math.floor(r.by + 0.5) or r.by) .. ", " .. gold(r) .. " in all"
     end)
-    footer(pace)
+    footer(pace, scan)
     say("  " .. askLink("what drops " .. name))
     return true
-end
-
---- Farms worked out in game: shows its best ones now, and uses them this session unless the service's are there.
-function Finder.UseLocal(list, scan)
-    computed, preferComputed = { farms = list, scan = scan }, true
-    local ok, err = pcall(Finder.answer, "farm")
-    preferComputed = false
-    if not ok then error(err, 0) end
 end

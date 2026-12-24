@@ -3157,34 +3157,35 @@ do
     UnitExists, UnitGUID, UnitName, IsInGroup, CanLootUnit = realExists, realGUID, realName, realGroup, nil
 end
 
--- Where to farm: AskBot_Data as the planner service writes it, ranked with your own kill times ----
+-- Where to farm, ranked with your own kill times ----
 do
-    local savedFarm, savedMax = AskBotDB.farm, AskBotDB.maxResults
+    local savedFarm, savedMax, realTables, savedSell, savedADB = AskBotDB.farm, AskBotDB.maxResults, AskBot.FarmTables, AskBot.Prices.VendorSell, AuctionDB
     AskBotDB.farm, AskBotDB.maxResults = nil, 3
-    AskBotServiceData = nil
-    ask("where should I grind", "I need farm data for that.")
-    ask("best farm", "I need farm data for that.")
-    ask("farm linen cloth", "Linen Cloth", { "I need farm data", "an hour" }) -- as before: where it drops
+    ask("best farm", { "Best gold farms for level 20:", "an hour" }) -- the real tables
+    AskBot.Prices.VendorSell = function() return 0 end
     local realTime = time
     time = os.time
     local t = time()
     local function row(id, name, lo, hi, spawns, copper, skin, xp, drops)
-        return table.concat({ id, name, lo, hi, 1436, 50, 50, spawns, 5, 300, copper, skin, xp, "2589", "," .. drops .. "," }, "|")
+        return table.concat({ id, name, lo, hi, 300, copper, 1e6, xp, "1436,50,50," .. spawns .. ",5", skin, drops, "" }, "|"):gsub("1e%+06", "1000000"), nil
     end
-    AskBotServiceData = { version = 1, built = t, scan = t - 7200, house = "h", forever = "b", farms = {
-        row(1, "Rich Wolf", 18, 19, 20, 100, 0, "", "2589:1000"),
-        row(2, "Poor Wolf", 20, 21, 20, 50, 0, "20:300", "2589:5000,12589:9"),
-        row(3, "High Wolf", 30, 31, 20, 999, 0, "", "2589:9999"),
-        row(4, "Lone Wolf", 20, 20, 2, 999, 0, "", "2589:9999"),
-        row(5, "Few Wolves", 20, 20, 5, 90, 0, "", "12589:9999") } }
+    local function tables(list) AskBot.FarmTables = { mobs = list, items = { "2589:?,12589:?" } } end
+    AuctionDB = { PlayerHouse = function() return "Alliance" end, SavedHouse = function() return { items = {}, scans = { { t - 7200 } } } end, RecentHistory = function() return {} end }
+    local data = {
+        (row(1, "Rich Wolf", 18, 19, 20, 100, "", "", "2589:10")),
+        (row(2, "Poor Wolf", 20, 21, 20, 50, "", "20:150", "2589:50,12589:0.09")),
+        (row(3, "High Wolf", 30, 31, 20, 999, "", "", "2589:99.99")),
+        (row(4, "Lone Wolf", 20, 20, 2, 999, "", "", "2589:99.99")),
+        (row(5, "Few Wolves", 20, 20, 5, 90, "", "", "12589:99.99")) }
+    tables(data)
     -- Guessed: 20 + 4 + 5 s a kill; Few Wolves by respawns, 300 / 5 s.
     local text = ask("best farm", { "Best gold farms for level 20:", "Rich Wolf|r lvl 18-19: 1g 24s an hour", "Poor Wolf|r lvl 20-21: 62s 6c an hour",
-        "Few Wolves|r lvl 20: 54s an hour", "Guessing 20 s a fight until 5 normal mobs", "AH prices are 2 h old.", "Westfall 50.0, 50.0", "Best drops: Linen Cloth" },
+        "Few Wolves|r lvl 20: 54s an hour", "Guessing 20 s a fight until 5 normal mobs", "AH prices are 2 h old.", "Westfall 50.0, 50.0" },
         { "High Wolf", "Lone Wolf", "your pace", "other continent" })
     if not text:find("Westfall 50.0, 50.0 %([%d,]+ yds, ") then failures = failures + 1; print("   !! FAIL: farm without a distance") end
     if not (text:find("Rich Wolf", 1, true) < text:find("Poor Wolf", 1, true)) then failures = failures + 1; print("   !! FAIL: farm order") end
     if lastPinTitle ~= "Rich Wolf (farm)" then failures = failures + 1; print("   !! FAIL: best farm pinned: " .. tostring(lastPinTitle)) end
-    ask("where should I grind", { "Grinding for gold at level 20:", "Rich Wolf", "Grinding for XP at level 20 (pinned):", "Poor Wolf|r lvl 20-21: 37,241 XP an hour, 62s 6c an hour" }, { "Few Wolves" })
+    ask("where should I grind", { "Grinding for gold at level 20:", "Rich Wolf", "Grinding for XP at level 20 (pinned):", "Poor Wolf|r lvl 20-21: 18,621 XP an hour, 62s 6c an hour" }, { "Few Wolves" })
     if lastPinTitle ~= "Poor Wolf (farm)" then failures = failures + 1; print("   !! FAIL: XP grind pinned: " .. tostring(lastPinTitle)) end
     ask("farm linen cloth", { "Farming |cffffd100Linen Cloth|r at level 20:", "Poor Wolf|r lvl 20-21: 62 an hour, 62s 6c an hour in all", "Rich Wolf|r lvl 18-19: 12 an hour",
         "[what drops Linen Cloth]" }, { "Few Wolves", "High Wolf" })
@@ -3192,16 +3193,15 @@ do
     ask("what drops linen cloth", "Linen Cloth", { "Farming" })
     ask("farm coarse thread", nil, { "Farming" }) -- no mob here drops it
     -- The other side's home zones are left out; a mob with a spot elsewhere is ranked there, once.
-    local data = AskBotServiceData.farms
-    data[6] = (row(6, "Barrens Boar", 20, 20, 20, 500, 0, "", ""):gsub("|1436|", "|1413|"))
-    data[7] = (row(1, "Rich Wolf", 18, 19, 20, 400, 0, "", "2589:1000"):gsub("|1436|", "|1411|"))
-    AskBotServiceData = { version = 1, built = t, scan = t - 7200, farms = data }
+    data[6] = ((row(6, "Barrens Boar", 20, 20, 20, 500, "", "", "")):gsub("|1436,", "|1413,"))
+    data[7] = ((row(1, "Rich Wolf", 18, 19, 20, 400, "", "", "2589:10")):gsub("|1436,", "|1411,"))
+    tables(data)
     ask("best farm", { "Rich Wolf|r lvl 18-19: 1g 24s an hour", "Westfall" }, { "Barrens Boar", "Durotar" })
     faction = "Horde"
     ask("best farm", { "Barrens Boar", "The Barrens 50.0, 50.0", "Durotar" }, { "Westfall" })
     faction = "Alliance"
     data[6], data[7] = nil, nil
-    AskBotServiceData = { version = 1, built = t, scan = t - 7200, farms = data }
+    tables(data)
     -- Your own times: 10 s fights, 25 s from kill to kill.
     AskBotDB.farm = { v = 1, loot = {}, skin = {}, chars = { [AskBot.Farm.CharKey()] = { kills = {
         [1] = { [20] = { n = 100, f = 1000, p = 100, s = 2500, x = 0, xs = 0 }, [10] = { n = 99, f = 9999, p = 0, s = 0, x = 0, xs = 0 } } } } } }
@@ -3219,54 +3219,57 @@ do
     if not (pace.fight == 5 and pace.buffed and pace.other > 9 and pace.other < 12) then failures = failures + 1; print("   !! FAIL: time between buffed fights", pace.fight, pace.other) end
     AskBot.Farm.ExtraBuffs = realBuffs
     ask("best farm", "Your pace: 10.0 s a fight over 100 normal mobs.")
-    AskBotServiceData = { version = 1, built = t, scan = t - 5 * 86400, farms = {} }
+    tables({})
     ask("best farm", "I don't know a farm for level 20.")
-    AskBotServiceData = { version = 2, farms = {} }
-    ask("best farm", "different version")
+    tables(data)
+    AuctionDB = nil
+    ask("best farm", "No AH scan by AHDB")
     if not AskBot.IsPersonalQuestion("where should I farm") then failures = failures + 1; print("   !! FAIL: farms are personal") end
     time = realTime
-    AskBotServiceData, AskBotDB.farm, AskBotDB.maxResults = nil, savedFarm, savedMax
+    AskBotDB.farm, AskBotDB.maxResults, AskBot.FarmTables, AskBot.Prices.VendorSell, AuctionDB = savedFarm, savedMax, realTables, savedSell, savedADB
 end
 
--- Farms worked out in game from forever-db (made-up data in its form).
+-- What a kill is worth, by hand (FarmData.lua), and the real tables it ships with.
 do
-    local function check(what, ok, got) if not ok then failures = failures + 1; print("   !! FAIL: forever-db: " .. what, got) end end
-    local FD = { nfac = { [3] = "A" }, nsvc = {}, seen = { c1 = { [2589] = { 50, 100 } } }, skin = {}, gold = { [1] = { 100, 1, 2, 90 } }, resp = {},
-        kxp = { [1] = { [20] = 100, [19] = 290 } }, iprice = {}, ctype = {}, item = { [2589] = { "Linen Cloth", 1, 0, 5, 7 }, [77] = { "Quest Thing", 1, 0, 5, 12 } },
-        drop = { [2589] = { 1, 5000, 2, 5000, 3, 9000 }, [77] = { 1, 9000 } }, umaa = { { 1436, 0, 40, 0, 0, 0, 0, -1000, -1000, 0, 1000, 1000 } },
-        npc = { [1] = { "Test Wolf", nil, 18, 19, 0 }, [2] = { "Test Elite", nil, 18, 19, 1 }, [3] = { "Test Guard", nil, 18, 19, 0 } },
-        spw = { c1 = { { 0, 0, 0, 35, 0, 70, 0, 900, 900 } }, c2 = { { 0, 0, 0, 35, 0, 70, 0 } }, c3 = { { 0, 500, 0, 535, 0, 570, 0 } } },
-        spm = { c1 = { [1436] = { 500, 500 } }, c2 = {}, c3 = { [1436] = { 500, 250 } } } }
-    -- Three mobs 35 yards apart, but the elite shares each point: half a mob each is under the minimum of 3.
-    local pauses = 0
-    local function compute() return AskBot.FarmData.Compute(FD, function(id) if id == 2589 then return 100, 1e9 end end, function() return 10 end,
-        { A = {}, H = {} }, function() pauses = pauses + 1 end) end
-    check("shared spawn points count in part", #compute() == 0)
-    FD.spw.c2 = nil
-    local f = compute()
-    check("one farm: no elites, guards or stragglers", #f == 1 and f[1].id == 1 and f[1].spawns == 3 and f[1].walk == 5, #f)
-    check("its spot", f[1].map == 1436 and f[1].x == 50 and f[1].y == 48.3, f[1].x .. ", " .. f[1].y)
-    -- Coin (10 * 100 + 90 * 100) / 100 = 100; cloth 0.5 * 100 * 0.95 = 47.5; no quest items.
-    check("copper a kill", math.abs(f[1].copper - 147.5) < 0.01, f[1].copper)
-    check("rested XP not believed", f[1].xp == "20:100", f[1].xp)
-    check("drops", f[1].drops == ",2589:5000," and f[1].best == "2589", f[1].drops)
-    check("pauses", pauses > 0)
-    local day = 86400
-    local quote, sold = AskBot.FarmData.Stats({ { 0, 90, 90, 50 }, { day, 100, 100, 40 }, { 2 * day, 110, 110, 60 }, { 3 * day, 120, 120, 40 } }, 3 * day)
-    check("price and sales", quote == 110 and math.abs(sold - 30 / 3 * 0.6) < 0.01, tostring(quote) .. " " .. tostring(sold))
+    local function check(what, ok, got) if not ok then failures = failures + 1; print("   !! FAIL: farm data: " .. what, got) end end
+    local Data, real, savedFarm, savedADB, savedSell = AskBot.FarmData, AskBot.FarmTables, AskBotDB.farm, AuctionDB, AskBot.Prices.VendorSell
+    local list, seen, bad = Data.List(), {}, 0
+    for _, m in ipairs(list) do
+        seen[m.id] = true
+        if not (m.min and m.max and m.respawn and m.map and m.x and m.y and m.spawns >= 2.9 and m.walk and m.loot.coin) then bad = bad + 1 end
+    end
+    local n = 0
+    for _ in pairs(seen) do n = n + 1 end
+    check("every row is read", n == #real.mobs and n > 1000 and bad == 0, n .. " of " .. #real.mobs .. ", bad " .. bad)
 
-    C_AddOns = C_AddOns or {}
-    local savedLoad, why = C_AddOns.LoadAddOn, nil
-    C_AddOns.LoadAddOn = function() return nil, "MISSING" end
-    AskBot.FarmData.Build(false, function(list, w) why = not list and w end)
-    check("says when it's missing", why == "ForeverDB can't be loaded (MISSING)", why)
-    C_AddOns.LoadAddOn = function(name) if name == "ForeverDB" then ForeverDB = FD end return true end
-    AskBotServiceData = nil
-    SlashCmdList.ASKBOT("debug foreverdb")
-    advance(1)
-    ask("best farm", { "Test Wolf|r lvl 18-19:", "AH prices are" }, { "I need farm data" })
-    AskBot.FarmFinder.UseLocal(nil, 0)
-    C_AddOns.LoadAddOn, ForeverDB = savedLoad, nil
+    AskBot.Prices.VendorSell = function() end
+    AskBot.FarmTables = { mobs = { "1|Test Wolf|18|19|300|100|90|19:290|1436,50,48.3,20,5|77:50|88:0.5,2589:50|2:1,3;4:2" }, items = { "77:20,88:1000v,2589:10,9000:5000v" } }
+    AskBotDB.farm, AuctionDB = nil, nil
+    local m = Data.List()[1]
+    check("no scan", Data.Refresh() == nil)
+    -- Coin 100, cloth 0.5 * 10, thing 0.005 * 1000; skin 0.5 * 20. Rare: 77 and 9000 at 0.02%, 88 at 0.04%.
+    local rare = 0.0002 * (20 + 5000) + 0.0004 * 1000
+    check("at vendor prices", math.abs(Data.Value(m, 100) - 110 - rare) < 0.001 and math.abs(Data.Value(m, 100, true) - 120 - rare) < 0.001, Data.Value(m, 100))
+    local day, points = 86400, {}
+    -- Four a day gone of 100: 0.6 sold, 0.3 of them yours. So 100 * 0.6 * 0.3 = 18 a day at up to 95 copper.
+    for d = 0, 7 do points[#points + 1] = { d * day, 100, 100, d % 2 == 0 and 300 or 100 } end
+    AuctionDB = { PlayerHouse = function() return "Alliance" end, SavedHouse = function() return { items = {}, scans = { { 7 * day } } } end,
+        RecentHistory = function(_, id) return id == 2589 and points or {} end }
+    check("the scan's time", Data.Refresh() == 7 * day)
+    local quote, sold = Data.Stats(points, 7 * day)
+    check("price and sales", quote == 100 and math.abs(sold - 600 / 6 * 0.6) < 0.001, sold)
+    -- 100 kills an hour, 2 hours: 100 cloths; the AH takes 18 at 95 * (1 - 0.15), the rest go to the vendor at 10.
+    local want = 100 + 5 + rare + (18 * 95 * 0.85 + 82 * 10) / 200
+    local copper, best = Data.Value(m, 100)
+    check("at the AH's", math.abs(copper - want) < 0.001 and best[1][1] == 2589, copper .. " not " .. want)
+    -- 100 corpses of your own: cloth on 80, 2 at a time; coin 200.
+    AskBotDB.farm = { loot = { [1] = { n = 100, c = 20000, i = { [2589] = { 80, 160 } } } } }
+    AuctionDB = nil
+    Data.Refresh()
+    local coin, cloth = (100 * 100 + 200 * 100) / 200, 0.65 * 161 / 81 * 10
+    check("your own loot", math.abs(Data.Value(m, 100) - (coin + cloth + 5 + rare)) < 0.001, Data.Value(m, 100))
+    check("how many a kill", math.abs(Data.PerKill(m, 2589) - 0.65 * 161 / 81) < 0.001 and Data.PerKill(m, 88) == nil and Data.PerKill(m, 5) == nil)
+    AskBot.FarmTables, AskBotDB.farm, AuctionDB, AskBot.Prices.VendorSell = real, savedFarm, savedADB, savedSell
 end
 
 -- The mountains between Loch Modan and the Wetlands: on foot only through Dun Algaz (real map positions).

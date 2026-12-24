@@ -34,7 +34,7 @@ open-world mob from 10 levels below you to 2 above, ranked by gold an hour: coin
 where each chance and price comes from. They need the **forever-db** addon by Fatedfr
 ([CurseForge](https://www.curseforge.com/wow/addons/forever-db), project 1807282; the ForeverDB addon by foreverdb.net is a different one):
 only its folders `ForeverDB` and `ForeverDB_Full`. `build_world.lua` reads them into `world.json` in the data folder, again within
-about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: never commit or share `world.json`.
+about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: `world.json` stays on this PC. AskBot itself ships a trimmed copy with credits (`FarmTables.lua`, made by `luajit tools/build_farm_tables.lua`; run it before a release when forever-db has updated).
 - **Your own times and loot**: AskBot (`Farming.lua`) times your kills while you're solo in the open world and counts what each corpse gives. Saved on
   `/reload` or logout. On a mob you've farmed, your kill-to-kill time and your drops take over as they add up. Other mobs use your average fight and
   the looting and resting between fights, from kills within 3 levels, plus the run to the nearest mob (7 yards a second) or what respawns if that's less.
@@ -50,10 +50,9 @@ about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: never
 - **Guessed** (all in `service/AskBot.Planner.Core/Guesses.cs`, and listed on the pages): the numbers above, a 300 s respawn where it isn't known
   (nearly everywhere), and one item per drop until you've looted the item yourself (forever-db has no quantities). XP neither you nor forever-db
   has recorded follows Classic's rule, and so does recorded XP over 1.3 times it: forever-db's has the rested bonus in it now and then.
-- **In game**: after each rebuild the service writes the same farms to a small addon, `Interface\AddOns\AskBot_Data`, for `/ab where should I grind`,
-  `/ab best farm` and `/ab farm <item>`. Restart the game once after it first appears. The game reads it at login or `/reload`, but the service
-  rebuilds a few seconds after a `/reload`, so new AH prices show in game from the next one; your kill times are live. It counts 2 hours a day and
-  no elites. After uninstalling the service, delete that folder.
+- **In game**: `/ab where should I grind`, `/ab best farm` and `/ab farm <item>` need no service: AskBot has its own copy of the mobs and drops, and
+  works out the same ranking live. The service still writes `Interface\AddOns\AskBot_Data`, which nothing reads any more. After uninstalling the
+  service, delete that folder.
 - The other side's home zones are left out (for Alliance: Durotar, Mulgore, Tirisfal Glades, Silverpine Forest and the Barrens); the pages have a
   box for including them, and picking such a zone works too. Your side is your auction house's, and in game your character's.
 - Left out: rares, bosses, dungeons, spots with fewer than 3 mobs, quest items, and NPCs friendly to either side.

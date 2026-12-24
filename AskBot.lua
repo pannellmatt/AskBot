@@ -501,8 +501,6 @@ local function onSlash(msg, editBox)
         AskBot.Farm.Command(cmd:match("reset$"))
     elseif cmd == "debug farm" then
         AskBot.Farm.Debug()
-    elseif cmd == "debug foreverdb" or cmd == "debug foreverdb full" then
-        AskBot.FarmData.Debug(cmd:find("full") ~= nil)
     elseif cmd == "debug share" then
         local last = AskBot.lastAsk
         say("Last !ask: " .. (last and (tostring(last.sender) .. " (GUID " .. tostring(last.guid) .. ") asked \""
