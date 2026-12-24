@@ -3220,5 +3220,41 @@ do
     AskBotServiceData, AskBotDB.farm, AskBotDB.maxResults = nil, savedFarm, savedMax
 end
 
+-- The mountains between Loch Modan and the Wetlands: on foot only through Dun Algaz (real map positions).
+do
+    local D = AskBot.Data
+    local real = { [1424] = { 18.70, -0.046920, 33.31, -0.031291 }, [1432] = { -244.10, -0.054393, -73.02, -0.036486 }, [1437] = { -78.07, -0.036317, -9.48, -0.024216 } }
+    local saved, savedFms = hbd.GetWorldCoordinatesFromZone, D.FlightMasters
+    hbd.GetWorldCoordinatesFromZone = function(_, x, y, map)
+        local m = real[map]
+        if m then return (x * 100 - m[3]) / m[4], (y * 100 - m[1]) / m[2], 0 end
+    end
+    local function upvalue(f, name) for i = 1, 60 do local n, v = debug.getupvalue(f, i); if n == name then return v end end end
+    local graphs = upvalue(upvalue(D.Rank, "transportGraph"), "graphs")
+    local savedGraphs = {}
+    for k, v in pairs(graphs) do savedGraphs[k] = v; graphs[k] = nil end
+    local function check(what, ok, got) if not ok then failures = failures + 1; print("   !! FAIL: Dun Algaz: " .. what, got) end end
+    local function fm(id, map, x, y) return { id = id, name = "fm", spawns = { { uiMapId = map, wx = x, wy = y, inst = 0 } } } end
+    local ironforge, thelsamar = fm(1573, 1455, -1155, -4821), fm(1572, 1432, -2930, -5425)
+    D.FlightMasters = function() return { ironforge, thelsamar } end
+    local function route(x, y)
+        local r = D.Rank({ { name = "Watchman", spawns = D.SpawnsFromMapPoints({ { 1424, 78.7, 42.0 } }) } }, { x = x, y = y, inst = 0 })[1]
+        return D.RouteText(r.steps), r.time / 60
+    end
+    local d = D.WalkDistance(0, -1155, -4821, -577, -3711)
+    check("Ironforge to Menethil isn't straight", d > 3500 and d < 6000, d)
+    check("both ways the same", math.abs(d - D.WalkDistance(0, -577, -3711, -1155, -4821)) < 1)
+    check("same side is straight", math.abs(D.WalkDistance(0, -2930, -5425, -2930, -5325) - 100) < 1)
+    local text, minutes = route(-2900, -5300)
+    print("   Loch Modan > Hillsbrad: " .. text .. string.format(" (%.1f min)", minutes))
+    check("not by Ironforge", not text:find("fly", 1, true), text)
+    check("the run is told before a boat", not text:find("boat", 1, true) or text:find("run to Menethil Harbor, boat Menethil Harbor > Southshore", 1, true), text)
+    text, minutes = route(-1000, -3700) -- in the Wetlands
+    print("   Wetlands > Hillsbrad: " .. text .. string.format(" (%.1f min)", minutes))
+    for k in pairs(graphs) do graphs[k] = nil end
+    for k, v in pairs(savedGraphs) do graphs[k] = v end
+    hbd.GetWorldCoordinatesFromZone, D.FlightMasters = saved, savedFms
+end
+
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))
 os.exit(failures == 0 and 0 or 1)

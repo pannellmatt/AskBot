@@ -608,12 +608,44 @@ function D.FlightMasters()
     return out, not useKnown
 end
 
+-- Mountains part the Wetlands from Dun Morogh and Loch Modan; the one way through on foot is Dun Algaz. The border from
+-- west to east as { world x, world y } (HereBeDragons' axes: x grows westwards, y northwards), from forever-db's area map.
+local WALL = { { 500, -4367 }, { 499, -4767 }, { -300, -4767 }, { -400, -4567 }, { -600, -4467 }, { -800, -4333 }, { -1000, -4200 },
+    { -2100, -4167 }, { -2101, -4567 }, { -3100, -4567 }, { -3101, -4667 }, { -3500, -4667 }, { -3501, -4567 }, { -3700, -4267 } }
+local PASS = { { 1432, 25.4, 10 }, { 1437, 53.9, 70.3 } } -- its south and north ends, roughly
+local pass
+
+local function northOfWall(x, y)
+    local a = WALL[1]
+    if x >= a[1] then return y > a[2] end
+    for i = 2, #WALL do
+        local b = WALL[i]
+        if x >= b[1] then return y > b[2] + (a[2] - b[2]) * (x - b[1]) / (a[1] - b[1]) end
+        a = b
+    end
+    return y > a[2]
+end
+
+--- Yards on foot between two points of one continent: a straight line, but through Dun Algaz where that's the only way.
+function D.WalkDistance(inst, x1, y1, x2, y2)
+    local straight = HBD:GetWorldDistance(inst, x1, y1, x2, y2)
+    if inst ~= 0 or not straight then return straight end
+    local north = northOfWall(x1, y1)
+    if north == northOfWall(x2, y2) then return straight end
+    pass = pass or D.SpawnsFromMapPoints(PASS)
+    local s, n = pass[1], pass[2]
+    if not (s.wx and n.wx) then return straight end
+    if north then x1, y1, x2, y2 = x2, y2, x1, y1 end
+    return HBD:GetWorldDistance(inst, x1, y1, s.wx, s.wy) + HBD:GetWorldDistance(inst, s.wx, s.wy, n.wx, n.wy)
+        + HBD:GetWorldDistance(inst, n.wx, n.wy, x2, y2)
+end
+
 local function nearestFlightMaster(inst, x, y, fms)
     local bestPlace, bestSpawn, bestDist
     for _, p in ipairs(fms) do
         for _, s in ipairs(p.spawns) do
             if s.wx and s.inst == inst then
-                local d = HBD:GetWorldDistance(inst, x, y, s.wx, s.wy)
+                local d = D.WalkDistance(inst, x, y, s.wx, s.wy)
                 if d and (not bestDist or d < bestDist) then
                     bestPlace, bestSpawn, bestDist = p, s, d
                 end
@@ -745,10 +777,10 @@ local function transportGraph(faction)
 end
 
 --- Walking or flying between two points on one continent: time, a fly step if flying
---- is quicker, and the straight-line distance.
+--- is quicker, and the yards on foot at the end (all of them when not flying).
 local function leg(ctx, a, b)
     if not (a.x and b.x) or a.inst ~= b.inst then return nil end
-    local d = HBD:GetWorldDistance(a.inst, a.x, a.y, b.x, b.y)
+    local d = D.WalkDistance(a.inst, a.x, a.y, b.x, b.y)
     if not d then return nil end
     local t, step = d / ctx.run, nil
     local fa, da = ctx.nearestFm(a)
@@ -756,7 +788,7 @@ local function leg(ctx, a, b)
     if fa and fb and fa ~= fb then
         local flight = HBD:GetWorldDistance(a.inst, fa.wx, fa.wy, fb.wx, fb.wy)
         local tf = da / ctx.run + flight * FLY_PATH_FACTOR / FLY_SPEED + db / ctx.run + FLY_OVERHEAD
-        if tf < t * 0.85 then t, step = tf, { kind = "fly", from = fa, to = fb } end
+        if tf < t * 0.85 then t, step, d = tf, { kind = "fly", from = fa, to = fb }, db end
     end
     return t, step, d
 end
@@ -768,12 +800,20 @@ local function withStep(steps, step)
     return out
 end
 
+local DOCK_RUN = 300 -- yards to a dock worth telling
+
+--- `steps` and a leg to dock `n`, with the run there if it's long.
+local function toDock(steps, step, yards, n)
+    local out = withStep(steps, step)
+    return yards > DOCK_RUN and withStep(out, { kind = "run", to = n }) or out
+end
+
 --- Quickest way from the origin to every dock (Dijkstra over docks and crossings).
 local function reachDocks(ctx, origin, graph)
     local cost, steps, done = {}, {}, {}
     for _, n in ipairs(graph.nodes) do
-        local t, step = leg(ctx, origin, n)
-        if t then cost[n], steps[n] = t, withStep({}, step) end
+        local t, step, yards = leg(ctx, origin, n)
+        if t then cost[n], steps[n] = t, toDock({}, step, yards, n) end
     end
     while true do
         local u
@@ -790,9 +830,9 @@ local function reachDocks(ctx, origin, graph)
         end
         for _, v in ipairs(graph.nodes) do
             if v ~= u and not done[v] and v.inst == u.inst then
-                local t, step = leg(ctx, u, v)
+                local t, step, yards = leg(ctx, u, v)
                 if t and (not cost[v] or cost[u] + t < cost[v]) then
-                    cost[v], steps[v] = cost[u] + t, withStep(steps[u], step)
+                    cost[v], steps[v] = cost[u] + t, toDock(steps[u], step, yards, v)
                 end
             end
         end
@@ -853,6 +893,8 @@ function D.RouteText(steps)
     for _, s in ipairs(steps or {}) do
         if s.kind == "hearth" then
             parts[#parts + 1] = "hearth to " .. s.name
+        elseif s.kind == "run" then
+            parts[#parts + 1] = "run to " .. s.to.name
         elseif s.kind == "fly" then
             parts[#parts + 1] = "fly " .. D.ZoneName(s.from.uiMapId) .. " > " .. D.ZoneName(s.to.uiMapId)
         else
@@ -914,7 +956,7 @@ function D.Rank(places, origin)
             local spawn, dist
             for _, s in ipairs(place.spawns) do
                 if s.wx and s.inst == origin.inst then
-                    local d = HBD:GetWorldDistance(origin.inst, origin.x, origin.y, s.wx, s.wy)
+                    local d = D.WalkDistance(origin.inst, origin.x, origin.y, s.wx, s.wy)
                     if d and (not dist or d < dist) then spawn, dist = s, d end
                 end
             end
@@ -931,8 +973,9 @@ function D.Rank(places, origin)
                 for _, s in ipairs(place.spawns) do
                     if s.wx then
                         for n, c in pairs(cost) do
-                            if n.inst == s.inst and #steps[n] > 0 then
-                                local guess = c + HBD:GetWorldDistance(n.inst, n.x, n.y, s.wx, s.wy) / ctx.run
+                            local last = steps[n][#steps[n]]
+                            if n.inst == s.inst and last and (last.kind == "boat" or last.kind == "zeppelin") then
+                                local guess = c + D.WalkDistance(n.inst, n.x, n.y, s.wx, s.wy) / ctx.run
                                 if not bestGuess or guess < bestGuess then bestSpawn, bestDock, bestGuess = s, n, guess end
                             end
                         end
