@@ -41,6 +41,13 @@ AskBot: Nearest Skinning trainer:
   - prices with their usual levels;
   - your sales history across all characters (`/ab sales`);
   - **what's worth selling or making today** (`/ab what should I sell`, or at login if you switch it on).
+- **Farming and grinding:**
+  - `/ab best farm`: the best gold farms near your level;
+  - `/ab where should I grind`: the best spots for XP and for gold;
+  - `/ab farm Wool Cloth`: the best places for one item;
+  - `/ab farm`: your session so far, with kills and gold an hour.
+
+  AskBot times your own solo kills, so gold and XP an hour come from how fast *you* kill. Drops count at your auction house's prices with AHDB, or vendor prices without it.
 - **Hunter pets:** `/ab pet upgrades`, with which beast to tame for each ability rank.
 - **Hints** *(switch on with `/ab hints on`)*: the best zone when you level up, grey quests to drop, and when your skinning range goes up.
 - **Let friends ask too:** `!ask where's the nearest flight master` in the chats you allow (`/ab share`), and AskBot answers from where *they* are.
@@ -61,6 +68,10 @@ AskBot: Nearest Skinning trainer:
 
 - **QuestieDB** and **HereBeDragons** (required).
 - Optional: **Questie**, **TomTom** (waypoints), **AtlasLootClassic** (loot and drop rates), **Auctionator** and **AHDB** (Auction House DataBase; prices and price history).
+
+## Credits
+
+Farm data: [forever-db](https://github.com/foreverfraddons/forever-db) by Fatedfr (GPL-3.0), with loot counts by the [Drop Tables contributors](https://github.com/valcheffnet/DropTables) (CC BY-SA 4.0). Recipes: ForeverRecipes by Ismail and contributors. Hunter pets: [TrueshotLodge](https://github.com/chazlander/TrueshotLodge) by Chazlander. All built in, so you don't need those addons.
 
 ## Support
 

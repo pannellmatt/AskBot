@@ -1,3 +1,29 @@
+# AskBot 1.12.0
+
+**New**
+- Ask where to farm. `/ab best farm` lists the best gold farms near your level, `/ab where should I grind` the best spots for XP and for gold, and `/ab farm Wool Cloth` the best places for one item. Each comes with a pin and the travel time.
+- The answers use your own speed. AskBot times your kills while you're solo in the open world, and once it has 5 it works out gold and XP an hour from your pace instead of a guess. What you loot counts towards the drop chances too.
+- Drops are valued at your auction house's prices with AHDB (Auction House DataBase) installed, and at vendor prices without it.
+- `/ab farm` shows how your session is going: seconds a fight, seconds from kill to kill, and kills and gold an hour. `/ab farm reset` starts again.
+- Kills with food, elixirs, world buffs or other players' buffs on are kept apart, so a buffed run doesn't change your usual pace.
+- Don't want your kills timed? Switch off "Time my kills" in the options.
+
+**Changed**
+- Hunter pets: 62 more beasts that teach abilities, and updated details for many others, from TrueshotLodge 1.60.1.55.
+- `/ab status` shows which version of the farm data AskBot has.
+
+**Fixed**
+- Routes between the Wetlands and Loch Modan or Dun Morogh go through Dun Algaz. Before, they went straight over the mountains, so they looked much quicker than they are.
+- A route with a long run to a boat or zeppelin now says so ("run to ...").
+
+The farm data comes from forever-db by Fatedfr, with loot counts by the Drop Tables contributors. Thank you both. It's built in, so you don't need that addon.
+
+Recipe data: ForeverRecipes 2.15.5 (unchanged). Farm data: forever-db 2026.12.23.309.
+
+---
+
+[![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell) Enjoying AskBot? You can [support it on Ko-fi](https://ko-fi.com/mpannell).
+
 # AskBot 1.11.1
 
 **Fixed**
