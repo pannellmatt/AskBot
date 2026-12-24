@@ -51,8 +51,8 @@ about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: `worl
   (nearly everywhere), and one item per drop until you've looted the item yourself (forever-db has no quantities). XP neither you nor forever-db
   has recorded follows Classic's rule, and so does recorded XP over 1.3 times it: forever-db's has the rested bonus in it now and then.
 - **In game**: `/ab where should I grind`, `/ab best farm` and `/ab farm <item>` need no service: AskBot has its own copy of the mobs and drops, and
-  works out the same ranking live. The service still writes `Interface\AddOns\AskBot_Data`, which nothing reads any more. After uninstalling the
-  service, delete that folder.
+  works out the same ranking live. An `Interface\AddOns\AskBot_Data` folder from an earlier
+  version of the service can be deleted.
 - The other side's home zones are left out (for Alliance: Durotar, Mulgore, Tirisfal Glades, Silverpine Forest and the Barrens); the pages have a
   box for including them, and picking such a zone works too. Your side is your auction house's, and in game your character's.
 - Left out: rares, bosses, dungeons, spots with fewer than 3 mobs, quest items, and NPCs friendly to either side.

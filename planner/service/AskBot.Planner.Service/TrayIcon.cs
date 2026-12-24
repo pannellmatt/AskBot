@@ -14,7 +14,6 @@ public sealed class TrayIcon : IDisposable
     private readonly WebApplication _app;
     private readonly BuildService _builds;
     private readonly WorldService _worlds;
-    private readonly AddonExporter _exporter;
     private readonly PlannerOptions _options;
     private readonly ILogger<TrayIcon> _log;
     private readonly Thread _thread;
@@ -27,7 +26,6 @@ public sealed class TrayIcon : IDisposable
         _app = app;
         _builds = app.Services.GetRequiredService<BuildService>();
         _worlds = app.Services.GetRequiredService<WorldService>();
-        _exporter = app.Services.GetRequiredService<AddonExporter>();
         _options = app.Services.GetRequiredService<IOptions<PlannerOptions>>().Value;
         _log = app.Services.GetRequiredService<ILogger<TrayIcon>>();
         _thread = new Thread(Run) { IsBackground = true, Name = "Tray icon" };
@@ -80,7 +78,7 @@ public sealed class TrayIcon : IDisposable
             {
                 // The world data's error is "not read yet" until the first try, which comes after the first build.
                 var worldError = _worlds.Tried ? _worlds.Error : null;
-                var now = TrayStatus.Of(_builds.Building, _builds.Last, _builds.LastGood?.SavedAt, worldError, _exporter.Error, TimeZoneInfo.Local);
+                var now = TrayStatus.Of(_builds.Building, _builds.Last, _builds.LastGood?.SavedAt, worldError, TimeZoneInfo.Local);
                 if (icon.Text != now.Tooltip) icon.Text = now.Tooltip;
                 status.Text = (now.Problem is null ? now.Text : "Something failed: see the Profession Planner").Replace("&", "&&");
                 rebuild.Enabled = !_builds.Building;

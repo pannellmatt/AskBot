@@ -129,16 +129,6 @@ public sealed class FarmRanker(World world, Market market)
         Rank(request with { IncludeElites = false }, house, m => m.MinLevel >= request.Level && m.MaxLevel <= request.Level + 2 && m.Type != "Critter",
             MinGrindSpawns, r => r.XpPerHour, count);
 
-    /// <summary>Every normal mob worth killing, whatever its level, with all its drops.</summary>
-    public IEnumerable<(Mob Mob, FarmResult Farm)> AllFarms(FarmRequest request, House house)
-    {
-        var pace = PaceOf(request);
-        foreach (var mob in world.Mobs.Where(m => m.Rank == 0 && m.Type != "Critter"))
-        {
-            if (Evaluate(mob, request, pace, house, Guesses.MinSpawns, int.MaxValue) is { } farm) yield return (mob, farm);
-        }
-    }
-
     private List<FarmResult> Rank(FarmRequest request, House house, Func<Mob, bool> fits, double minSpawns, Func<FarmResult, double> by, int count)
     {
         var pace = PaceOf(request);

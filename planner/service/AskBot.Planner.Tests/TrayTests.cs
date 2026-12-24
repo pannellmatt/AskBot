@@ -6,8 +6,8 @@ public class TrayTests
 {
     private static readonly BuildResult Good = new(true, null, 2000, 1, 1000);
 
-    private static TrayStatus Of(bool building = false, BuildResult? last = null, long? savedAt = null, string? world = null, string? addon = null) =>
-        TrayStatus.Of(building, last, savedAt, world, addon, TimeZoneInfo.Utc);
+    private static TrayStatus Of(bool building = false, BuildResult? last = null, long? savedAt = null, string? world = null) =>
+        TrayStatus.Of(building, last, savedAt, world, TimeZoneInfo.Utc);
 
     [Fact]
     public void Says_how_old_the_data_is()
@@ -22,9 +22,8 @@ public class TrayTests
     [Fact]
     public void Shows_the_worst_problem_first()
     {
-        Assert.Equal("Rebuild failed: broken", Of(false, Good with { Ok = false, Error = "broken" }, 1000, "no mobs", "disk full").Problem);
-        Assert.Equal("No farm data: no mobs", Of(false, Good, 1000, "no mobs", "disk full").Problem);
-        Assert.Equal("Couldn't write AskBot_Data: disk full", Of(false, Good, 1000, null, "disk full").Problem);
+        Assert.Equal("Rebuild failed: broken", Of(false, Good with { Ok = false, Error = "broken" }, 1000, "no mobs").Problem);
+        Assert.Equal("No farm data: no mobs", Of(false, Good, 1000, "no mobs").Problem);
     }
 
     [Fact]

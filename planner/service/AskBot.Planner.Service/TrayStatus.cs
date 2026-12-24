@@ -15,14 +15,13 @@ public sealed record TrayStatus(string Text, string? Problem)
         }
     }
 
-    public static TrayStatus Of(bool building, BuildResult? last, long? savedAt, string? worldError, string? addonError, TimeZoneInfo zone)
+    public static TrayStatus Of(bool building, BuildResult? last, long? savedAt, string? worldError, TimeZoneInfo zone)
     {
         var text = building ? "Rebuilding the data…"
             : savedAt is { } t ? $"Data from {TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds(t), zone):ddd d MMM, HH:mm}"
             : "No data yet";
         var problem = last is { Ok: false } ? $"Rebuild failed: {last.Error}"
             : worldError is not null ? $"No farm data: {worldError}"
-            : addonError is not null ? $"Couldn't write AskBot_Data: {addonError}"
             : null;
         return new TrayStatus(text, problem);
     }

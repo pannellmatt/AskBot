@@ -326,17 +326,6 @@ public class PlayedTests
         var played = Market.Parse(Encoding.UTF8.GetBytes("{\"played\":" + Me("") + ""","houses":{},"askbot":{},"auctionator":{}}""")).Played;
         Assert.Equal(["Me", "Old", "Me"], new[] { null, "Old", "gone" }.Select(n => played.Find(n)!.Name));
     }
-
-    [Fact]
-    public void Exports_every_farm_for_the_game()
-    {
-        var market = Market.Parse(Encoding.UTF8.GetBytes("{\"played\":" + Me("[1,20,100,1000,100,2500,0,0]") + ""","houses":{},"askbot":{"10":100},"auctionator":{}}"""));
-        var lua = FarmExport.Lua(World, market, new House("a \"b\"", 1000, new Dictionary<string, string>()), 2000);
-        Assert.Contains("version = 1, built = 2000, scan = 1000,", lua);
-        Assert.Contains("""house = "a \"b\"", forever = "b",""", lua);
-        // 10 copper and half of an item worth 100 a kill; nothing depends on how fast you kill.
-        Assert.Contains("\"2|m2|20|20|1|50|50|20|2.86|300|60|0||10|,10:5000,\",", lua);
-    }
 }
 
 public class TerritoryTests
@@ -370,12 +359,4 @@ public class TerritoryTests
     [Fact]
     public void The_side_is_the_auction_houses() =>
         Assert.Equal(['A', 'H', null], new[] { "eu-forever-pve Alliance", "eu-forever-pve Horde", "h" }.Select(Territory.SideOf));
-
-    [Fact]
-    public void The_game_gets_each_sides_spot()
-    {
-        var lua = FarmExport.Lua(World, Market.Parse("""{"houses":{},"askbot":{},"auctionator":{}}"""u8), House, 1);
-        Assert.Equal(["1|m|20|20|1440|", "2|m|20|20|1436|", "1|m|20|20|1413|"],
-            lua.Split('\n').Where(l => l.StartsWith("\"")).Select(l => l[1..16]));
-    }
 }
