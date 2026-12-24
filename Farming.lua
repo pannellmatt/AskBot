@@ -38,13 +38,13 @@ end
 local function store()
     AskBotDB = AskBotDB or {}
     local f = AskBotDB.farm
-    if type(f) ~= "table" then f = { v = 2 }; AskBotDB.farm = f end
+    if type(f) ~= "table" then f = { v = 3 }; AskBotDB.farm = f end
     f.chars, f.loot, f.skin = f.chars or {}, f.loot or {}, f.skin or {}
-    if (f.v or 1) < 2 then -- version 1 kept the rested bonus in the XP
+    if (f.v or 1) < 3 then -- version 1 kept the rested bonus in the XP; 2 halved it with any rested XP left
         for _, c in pairs(f.chars) do
             for _, levels in pairs(c.kills) do for _, e in pairs(levels) do e.x, e.xs = 0, 0 end end
         end
-        f.v = 2
+        f.v = 3
     end
     return f
 end
@@ -232,7 +232,27 @@ function Farm.OnLoot()
 end
 
 -- "Young Wolf dies, you gain 45 experience.", from the client's own text; "(+22 exp Rested bonus)" may follow, counted in
--- the 45. Solo, a number in brackets can only be that bonus. Without one, rested XP left over means the kill was doubled.
+-- the 45. Solo, a number in brackets can only be that bonus.
+-- The game doesn't always tell it, so otherwise it's the rested XP the kill used up, at most half of what you got.
+local pool           -- rested XP before the kill
+local unsettled = {} -- XP messages of the last half second: { e, xp, bonus, text }
+
+local function restedNow() return tonumber(readable(GetXPExhaustion and GetXPExhaustion())) or 0 end
+local function notePool() if #unsettled == 0 then pool = restedNow() end end
+
+local function settleXP()
+    local now, list = restedNow(), unsettled
+    unsettled = {}
+    if #list == 0 then return end
+    local used = pool and math.max(0, pool - now)
+    for _, k in ipairs(list) do
+        local bonus = k.bonus or math.min(k.xp / 2, used or now)
+        if used then used = math.max(0, used - bonus) end
+        k.e.x, k.e.xs = k.e.x + 1, k.e.xs + k.xp - bonus
+        store().xpText = string.format("%s [rested %s > %d]", k.text, pool or "?", now) -- the last one, to check the reading against
+    end
+    pool = now
+end
 local xpPattern
 function Farm.OnXP(text)
     text = readable(text)
@@ -248,10 +268,9 @@ function Farm.OnXP(text)
     seen.xp = seen.xp + 1
     local e = record(npc)
     local bonus = tonumber(text:match("%(%D-(%d+)"))
-    local rested = tonumber(readable(GetXPExhaustion and GetXPExhaustion())) or 0
-    if not bonus or bonus >= xp then bonus = rested > 0 and xp / 2 or 0 end
-    e.x, e.xs = e.x + 1, e.xs + xp - bonus
-    store().xpText = text .. " [rested " .. rested .. "]" -- the last one, to check the reading against
+    if bonus and bonus >= xp then bonus = nil end
+    unsettled[#unsettled + 1] = { e = e, xp = xp, bonus = bonus, text = text }
+    C_Timer.After(0.5, settleXP)
 end
 
 --- What this session's loot is worth: the AH's price after its cut, or a vendor's if that's more.
@@ -293,7 +312,7 @@ function Farm.Debug()
 end
 
 local handlers = {
-    PLAYER_REGEN_DISABLED = function() readBuffs(); combatAt = GetTime(); noteTarget() end,
+    PLAYER_REGEN_DISABLED = function() readBuffs(); notePool(); combatAt = GetTime(); noteTarget() end,
     -- The kill that ends a fight can be told just after it.
     PLAYER_REGEN_ENABLED = function()
         local was = combatAt
@@ -312,7 +331,7 @@ local handlers = {
         if guid and mine[guid] then Farm.OnKill(guid) end
     end,
     PLAYER_DEAD = stopRun,
-    PLAYER_ENTERING_WORLD = function() stopRun(); dead, looted = {}, {}; readBuffs() end,
+    PLAYER_ENTERING_WORLD = function() stopRun(); dead, looted = {}, {}; readBuffs(); notePool() end,
     LOOT_READY = Farm.OnLoot,
     LOOT_OPENED = Farm.OnLoot,
     CHAT_MSG_COMBAT_XP_GAIN = Farm.OnXP,

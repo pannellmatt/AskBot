@@ -3070,23 +3070,31 @@ do
     kill(5, "died") -- a pet's kill: told only as a death
     check("pace once 5 in a row, all gaps", e.n == 5 and e.p == 4 and math.abs(e.s - 100) < 0.01, e.n .. "/" .. e.p .. "/" .. e.s .. "/" .. e.f)
     check("xp without the rested bonus", e.x == 5 and e.xs == 300, e.xs)
-    local function xp(text, rested)
+    local function xp(text, before, after)
+        advance(1)
+        local rested = before
         GetXPExhaustion = function() return rested end
-        local before = e.xs
+        fire("PLAYER_REGEN_DISABLED")
+        rested = after
+        before = e.xs
         fire("CHAT_MSG_COMBAT_XP_GAIN", "Young Wolf dies, you gain 90 experience." .. text)
+        advance(1)
         GetXPExhaustion = nil
         e.x = e.x - 1
         local got = e.xs - before
         e.xs = before
         return got
     end
-    check("bonus without a plus", xp(" (45 exp Rested bonus)", 900) == 45)
-    check("rested, bonus not told", xp("", 900) == 45)
+    check("bonus without a plus", xp(" (45 exp Rested bonus)", 900, 900) == 45)
+    check("rested, bonus not told", xp("", 900, 810) == 45)
+    check("the last of the rested XP", xp("", 30, 0) == 60)
+    check("rested XP not used", xp("", 2, 2) == 90)
     check("not rested", xp("") == 90)
-    check("last XP message kept", said("debug farm"):find("you gain 90 experience. [rested 0]", 1, true))
+    check("last XP message kept", said("debug farm"):find("you gain 90 experience. [rested 0 > 0]", 1, true))
     AskBotDB.farm.v = 1
     fire("CHAT_MSG_COMBAT_XP_GAIN", "Young Wolf dies, you gain 60 experience.")
-    check("XP from before the fix forgotten", AskBotDB.farm.v == 2 and e.x == 1 and e.xs == 60 and e.n == 5, e.xs)
+    advance(1)
+    check("XP from before the fix forgotten", AskBotDB.farm.v == 3 and e.x == 1 and e.xs == 60 and e.n == 5, e.xs)
     local loot = AskBotDB.farm.loot[299]
     check("each corpse once, the empty one too", loot.n == 5 and loot.c == 420, loot.n .. "/" .. loot.c)
     check("times and count of an item", loot.i[2589][1] == 4 and loot.i[2589][2] == 8)

@@ -297,7 +297,7 @@ if outDir ~= here then
     -- Your own kills and loot (AskBot's Farming.lua), as rows of numbers.
     local farm = AskBotDB and type(AskBotDB.farm) == "table" and AskBotDB.farm or {}
     local function list(rows) return "[" .. table.concat(rows, ",") .. "]" end
-    local clean = (farm.v or 1) >= 2 -- before, XP had the rested bonus in it
+    local clean = (farm.v or 1) >= 3 -- before, XP had the rested bonus in it
     local chars = {}
     for name, c in pairs(farm.chars or {}) do
         local kills = {}
