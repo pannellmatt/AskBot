@@ -1,4 +1,4 @@
-// planner/farm.js: what farm.html and grind.html share: the settings, the calls to the service, and how a farm is shown.
+// planner/farm.js: what farm.html and grind.html (and, for its helpers, myfarms.html) share: the settings, the calls to the service, and how a farm is shown.
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -14,7 +14,7 @@
   const pct = (x) => (x >= 0.1 ? (x * 100).toFixed(0) : x >= 0.001 ? (x * 100).toFixed(1) : (x * 100).toFixed(2)) + "%";
   const when = (ts) => new Date(ts * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-  const FIELDS = ["character", "level", "killSeconds", "hoursPerDay", "skinning", "elites", "zone", "house", "enemyZones", "buffed", "vendorOnly"];
+  const FIELDS = ["character", "level", "killSeconds", "hoursPerDay", "skinning", "elites", "zone", "house", "enemyZones", "buffed", "vendorOnly", "onlyMine"];
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem("farmState2") || "{}"); } catch (e) {}
   const value = (el) => el.type === "checkbox" ? el.checked : el.value;
@@ -92,5 +92,5 @@
       + (f.warnings.length ? '<div class="small muted notes">' + f.warnings.map(esc).join(" · ") + "</div>" : "");
   }
 
-  window.FarmPage = { $, esc, money, start, where, levels, flags, drops };
+  window.FarmPage = { $, esc, money, start, where, levels, flags, drops, when };
 })();

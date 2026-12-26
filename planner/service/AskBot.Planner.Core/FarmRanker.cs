@@ -3,10 +3,11 @@ namespace AskBot.Planner.Core;
 /// <param name="Buffed">Use your kills with extra buffs on; otherwise those without.</param>
 /// <param name="Side">'A' or 'H': spots in the other side's home zones are left out, unless ZoneId asks for one. Null: none are.</param>
 /// <param name="VendorOnly">Count coin and vendor prices only, whatever the auction house pays.</param>
+/// <param name="OnlyMine">Only mobs the character has killed.</param>
 /// <param name="KillSeconds">A what-if, used for every mob; null: your own times, as AskBot recorded them.</param>
 public sealed record FarmRequest(int Level, double? KillSeconds, double HoursPerDay, bool Skinning, bool IncludeElites,
     int? ItemId = null, int? ZoneId = null, string? Character = null, char? Side = null, bool Buffed = false,
-    bool VendorOnly = false);
+    bool VendorOnly = false, bool OnlyMine = false);
 
 /// <summary>How fast you kill at a level.</summary>
 /// <param name="OtherSeconds">Between fights besides the run to the next mob: looting, resting.</param>
@@ -134,7 +135,9 @@ public sealed class FarmRanker(World world, Market market)
     private List<FarmResult> Rank(FarmRequest request, House house, Func<Mob, bool> fits, double minSpawns, Func<FarmResult, double> by, int count)
     {
         var pace = PaceOf(request);
+        var mine = request.OnlyMine ? (market.Played.Find(request.Character)?.Kills ?? []).Select(k => k.Npc).ToHashSet() : null;
         return world.Mobs
+            .Where(m => mine is null || mine.Contains(m.Id))
             // Rares and bosses: one spawn, often hours apart, so gold an hour means nothing.
             .Where(m => (m.Rank == 0 || (m.Rank == 1 && request.IncludeElites)) && fits(m))
             .Where(m => request.ItemId is not { } id || m.Drops.Any(d => d.Item == id) || (request.Skinning && m.Skins.Any(d => d.Item == id)))
@@ -146,14 +149,17 @@ public sealed class FarmRanker(World world, Market market)
             .ToList();
     }
 
-    private FarmResult? Evaluate(Mob mob, FarmRequest request, Pace pace, House house, double minSpawns, int shownDrops = 8)
+    /// <summary>What this mob should make with your usual speed, leaving out your own kills and loot of it. Null: no known spot.</summary>
+    public FarmResult? Expected(Mob mob, FarmRequest request, House house) => Evaluate(mob, request, PaceOf(request), house, 0, ownResults: false);
+
+    private FarmResult? Evaluate(Mob mob, FarmRequest request, Pace pace, House house, double minSpawns, int shownDrops = 8, bool ownResults = true)
     {
         // Your own times and loot of this very mob, unless a what-if is typed.
         var played = market.Played;
-        var mine = request.KillSeconds is null ? played.Find(request.Character)?.Near(request.Level, mob.Id, pace.Buffed) : null;
+        var mine = ownResults && request.KillSeconds is null ? played.Find(request.Character)?.Near(request.Level, mob.Id, pace.Buffed) : null;
         var fight = mine is { Fights: > 0 } ? World.Blend(pace.FightSeconds, Guesses.PaceWeight, mine.FightSeconds / mine.Fights, mine.Fights) : pace.FightSeconds;
-        var myLoot = played.Loot.GetValueOrDefault(mob.Id);
-        var mySkins = played.Skins.GetValueOrDefault(mob.Id);
+        var myLoot = ownResults ? played.Loot.GetValueOrDefault(mob.Id) : null;
+        var mySkins = ownResults ? played.Skins.GetValueOrDefault(mob.Id) : null;
 
         SpawnCluster? spot = null;
         double kph = 0;

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Farms</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc; --accent: #2f6fdb;
+    --orange: #d9730d; --yellow: #b58b00; --green: #2e8b3e; --grey: #8a8a8a; --bad: #c0392b;
+    --gold: #a97c00; --silver: #6f7a85; --copper: #a0522d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141416; --panel: #1d1d20; --ink: #ececec; --muted: #9a9aa0; --line: #2e2e33; --accent: #6ea0ff;
+      --orange: #ff9a3c; --yellow: #f2d03b; --green: #5bd06a; --grey: #9a9a9a; --bad: #ff6b5b;
+      --gold: #f2c94c; --silver: #c0c8d0; --copper: #e08a5a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 16px 20px 8px; }
+  h1 { margin: 0; font-size: 20px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  /* minmax(0, 1fr): a wide table scrolls in its .tw box instead of widening the page. */
+  main { padding: 8px 20px 40px; }
+  .bar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; } .bar select { width: auto; min-width: 180px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  label.f { display: block; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+  label.f > span { display: block; margin-bottom: 3px; }
+  select, input[type=number], textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--ink); font: inherit; }
+  textarea { min-height: 70px; resize: vertical; font-size: 12.5px; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { flex: 1; border: 0; padding: 6px; background: var(--bg); color: var(--ink); cursor: pointer; font: inherit; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .chk { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 13px; color: var(--ink); }
+  details { margin: 6px 0 10px; } summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .chip { font-size: 12px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+  .chip:hover { border-color: var(--bad); }
+  button.btn { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card .k { font-size: 12px; color: var(--muted); } .card .v { font-size: 18px; font-weight: 600; margin-top: 2px; }
+  section { margin-bottom: 14px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  .tw { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  td.wrap { white-space: normal; }
+  tr.grp td { padding-top: 12px; color: var(--text); font-weight: 500; border-bottom: none; }
+  .seg { display: inline-flex; gap: 4px; margin-left: 10px; font-size: 12px; font-weight: 400; }
+  .seg span { cursor: pointer; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line, #333); color: var(--muted); }
+  .seg span.on { color: var(--text); border-color: var(--muted); }
+  .o { color: var(--orange); } .y { color: var(--yellow); } .gr { color: var(--green); } .gy { color: var(--grey); }
+  .bad { color: var(--bad); } .muted { color: var(--muted); } .small { font-size: 12px; }
+  .alt { color: var(--muted); font-size: 12px; white-space: normal; }
+  .act { cursor: pointer; color: var(--muted); margin-left: 6px; font-size: 12px; user-select: none; }
+  .act:hover { color: var(--accent); }
+  .g { color: var(--gold); } .s { color: var(--silver); } .c { color: var(--copper); }
+  .warn { border-left: 3px solid var(--bad); padding: 8px 12px; background: var(--panel); border-radius: 6px; margin-bottom: 12px; }
+  #busy { color: var(--muted); font-size: 12px; margin-left: 8px; }
+  h1 a { font-size: 13px; font-weight: 400; margin-left: 10px; color: var(--accent); }
+  .tag { font-size: 11px; padding: 0 6px; border: 1px solid var(--orange); color: var(--orange); border-radius: 8px; }
+  .tag.mine { border-color: var(--green); color: var(--green); }
+  tr.farm { cursor: pointer; } tr.farm:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+  tr.more > td { padding: 4px 8px 14px 24px; white-space: normal; } tr.hit td { font-weight: 600; }
+  .q0 { color: var(--grey); } .q2 { color: var(--green); } .q3 { color: var(--accent); } .q4 { color: #a45ee5; }
+  .notes { margin-top: 6px; } .big { font-size: 18px; font-weight: 600; margin: 2px 0 6px; } .guesses li { margin: 3px 0; }
+  .pick { margin-bottom: 14px; }
+  #find { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <h1>My Farms <a href="farm.html">Farm Planner</a> <a href="grind.html">Recommended Grind</a> <a href="upgrades.html">Upgrade Finder</a> <a href="index.html">Profession Planner</a> <a href="sales.html">My Sales</a></h1>
+  <div class="sub">How your own farming went. AskBot records it while you're solo in the open world, and saves it when you log out or /reload.</div>
+  <div class="sub" id="dataline"></div>
+</header>
+<main>
+  <div class="bar">
+    <label class="f"><span>Character</span><select id="character"></select></label>
+    <label class="f"><span>Auction house</span><select id="house"></select></label>
+  </div>
+  <div id="out"><div class="muted">Loading…</div></div>
+</main>
+<script src="status.js"></script>
+<script src="farm.js"></script>
+<script>
+(function () {
+  "use strict";
+  const F = window.FarmPage, { $, esc, money } = F;
+  let data = null;
+  const open = new Set();
+  const lasted = (s) => s < 3600 ? Math.max(1, Math.round(s / 60)) + " min" : Math.floor(s / 3600) + " h " + Math.round(s % 3600 / 60) + " min";
+  const xp = (n) => n == null ? "—" : Math.round(n).toLocaleString();
+  const gold = (c) => c == null ? "—" : money(c);
+  const range = (a, b) => a === b ? a : a + "–" + b;
+  const items = (list, each) => '<table><tr><th>Loot</th><th class="n">' + (each ? "A kill" : "Count") + '</th><th class="n">' + (each ? "Worth a kill" : "Worth") + "</th></tr>"
+    + list.map((i) => '<tr><td class="q' + i.quality + '">' + esc(i.name) + '</td><td class="n">' + (each ? i.count.toFixed(2) : i.count) + '</td><td class="n">' + money(i.copper) + "</td></tr>").join("")
+    + (list.length ? "" : '<tr><td colspan="3" class="muted">No loot recorded.</td></tr>') + "</table>";
+  // Yours against expected: how much better or worse. With few kills it would only be luck.
+  const against = (mine, expected, few) => few || mine == null || !expected ? "" : ' <span class="small ' + (mine >= expected ? "gr" : "bad") + '">'
+    + (mine >= expected ? "+" : "−") + Math.round(Math.abs(mine / expected - 1) * 100) + "%</span>";
+  function row(key, cells, more, span) {
+    const on = open.has(key);
+    return '<tr class="farm" data-key="' + esc(key) + '">' + cells + "</tr>" + (on ? '<tr class="more"><td colspan="' + span + '">' + more() + "</td></tr>" : "");
+  }
+
+  function render() {
+    const h = [], d = data;
+    if (d.sessions.length) {
+      const sum = (k) => d.sessions.reduce((s, x) => s + x[k], 0), hours = Math.max(1, sum("seconds")) / 3600;
+      const card = (k, v) => '<div class="card"><div class="k">' + k + '</div><div class="v">' + v + "</div></div>";
+      h.push('<div class="cards">', card("Sessions", d.sessions.length), card("Time farming", lasted(sum("seconds"))), card("Kills", sum("kills")),
+        card("Coin and loot", money(sum("copper"))), card("Gold an hour", money(sum("copper") / hours)), card("XP an hour", xp(sum("xp") / hours)), "</div>");
+      h.push('<section class="panel tw"><h2>Your best spots</h2><table><tr><th>Mostly</th><th>Zone</th><th>Your level</th><th class="n">Sessions</th><th class="n">Time</th><th class="n">Kills</th><th class="n">Gold an hour</th><th class="n">XP an hour</th></tr>',
+        d.spots.slice(0, 10).map((s) => "<tr><td>" + esc(s.mob) + "</td><td>" + esc(s.zone) + "</td><td>" + range(s.minLevel, s.maxLevel) + '</td><td class="n">' + s.sessions + '</td><td class="n">' + lasted(s.seconds)
+          + '</td><td class="n">' + s.kills + '</td><td class="n">' + money(s.copperPerHour) + '</td><td class="n">' + xp(s.xpPerHour) + "</td></tr>").join(""), "</table></section>");
+      h.push('<section class="panel tw"><h2>Sessions</h2><table><tr><th>When</th><th>Character</th><th>Where</th><th>Mobs</th><th class="n">Time</th><th class="n">Kills</th><th class="n">Coin and loot</th><th class="n">Gold an hour</th><th class="n">XP an hour</th></tr>',
+        d.sessions.map((s) => row("s" + s.character + s.start, "<td>" + F.when(s.start) + "</td><td>" + esc(s.character) + ' <span class="muted">' + s.level + "</span></td><td>" + (s.mapX ? F.where(s) : esc(s.zone))
+          + '</td><td class="wrap small">' + s.mobs.slice(0, 3).map((m) => esc(m.name) + " ×" + m.kills).join(", ") + (s.mobs.length > 3 ? ' <span class="muted">+' + (s.mobs.length - 3) + " more</span>" : "")
+          + (s.buffedKills ? ' <span class="tag" title="' + s.buffedKills + ' kills with food, elixirs, other players\' or world buffs on">buffed</span>' : "")
+          + '</td><td class="n">' + lasted(s.seconds) + '</td><td class="n">' + s.kills + '</td><td class="n">' + money(s.copper) + '</td><td class="n">' + money(s.copperPerHour) + '</td><td class="n">' + xp(s.xpPerHour) + "</td>",
+          () => '<div class="small muted">Coin ' + money(s.coin) + " · " + xp(s.xp) + " XP" + (s.restedXp ? ", and " + xp(s.restedXp) + " rested bonus (not in XP an hour)" : "")
+            + (s.mobs.length > 3 ? " · " + s.mobs.map((m) => esc(m.name) + " ×" + m.kills).join(", ") : "") + "</div>" + items(s.items, false), 9)).join(""), "</table></section>");
+    } else {
+      h.push('<div class="warn">No sessions yet. AskBot 1.14.0 or newer saves each stretch of 10 or more kills: when, where, what you killed and what it brought in. Farm solo in the open world, then /reload.</div>');
+    }
+    h.push('<section class="panel tw"><h2>By mob</h2>');
+    if (d.mobs.length) h.push('<table><tr><th>Mob</th><th>Level</th><th class="n">Kills</th><th class="n">A fight</th><th class="n">Kill to kill</th><th class="n">Gold an hour</th><th class="n">Expected</th><th class="n">XP an hour</th><th class="n">Expected</th><th>Best drops</th></tr>',
+      d.mobs.map((m) => row("m" + m.npcId, "<td>" + esc(m.name) + (m.few ? ' <span class="tag" title="Under 10 kills in a row or 10 corpses: luck decides">few kills</span>' : "") + "</td><td>" + (m.maxLevel ? F.levels(m) : "?")
+        + '</td><td class="n">' + m.kills + '</td><td class="n">' + (m.fightSeconds == null ? "—" : m.fightSeconds.toFixed(1) + " s") + '</td><td class="n">' + (m.secondsPerKill == null ? "—" : m.secondsPerKill.toFixed(1) + " s")
+        + '</td><td class="n">' + gold(m.copperPerHour) + against(m.copperPerHour, m.expectedCopperPerHour, m.few) + '</td><td class="n muted">' + gold(m.expectedCopperPerHour)
+        + '</td><td class="n">' + xp(m.xpPerHour) + against(m.xpPerHour, m.expectedXpPerHour, m.few) + '</td><td class="n muted">' + xp(m.expectedXpPerHour)
+        + '</td><td class="wrap muted small">' + m.drops.slice(0, 3).map((x) => esc(x.name)).join(", ") + "</td>",
+        () => '<div class="small muted">' + m.corpses + " corpses looted" + (m.copperPerKill == null ? "" : ", worth " + money(m.copperPerKill) + " each with the coin") + ".</div>" + items(m.drops, true), 10)).join(""), "</table>");
+    else h.push('<div class="muted">No kills recorded yet.</div>');
+    h.push('<div class="small muted notes">Click a row for its loot. Loot is valued at today&rsquo;s prices: what your AH would take in a day after its cut, the rest at a vendor. It isn&rsquo;t what you sold it for: see My Sales for that. '
+      + "Breaks over 3 minutes are left out of the time. &ldquo;Expected&rdquo; is what the Farm Planner would say with your usual speed, had you never fought that mob. By mob covers everything AskBot has timed, and its loot is from all your characters.</div></section>");
+    $("out").innerHTML = h.join("");
+  }
+
+  function options(sel, list, now) {
+    sel.innerHTML = list.map((o) => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + "</option>").join("");
+    sel.value = now || list[0][0];
+  }
+  let turn = 0;
+  async function load() {
+    const q = new URLSearchParams(), mine = ++turn;
+    for (const id of ["character", "house"]) if ($(id).value) q.set(id, $(id).value);
+    let r, body;
+    try { r = await fetch("/api/myfarms?" + q); body = await r.json().catch(() => ({})); } catch (e) { r = null; }
+    if (mine !== turn) return; // A newer request is on its way.
+    if (!r || !r.ok) {
+      $("out").innerHTML = '<div class="warn">' + esc(!r ? "The planner service isn't answering." : body.error || "Something went wrong.") + "</div>";
+      if (r && r.status === 503) setTimeout(load, 5000);
+      return;
+    }
+    data = body;
+    options($("character"), [["", "All characters"]].concat(body.characters.map((c) => [c.name, c.name + " (" + c.level + ")"])), body.character);
+    options($("house"), body.houses.map((x) => [x, x]), body.house);
+    $("dataline").textContent = body.house + " · AH scan " + F.when(body.scan);
+    render();
+  }
+  for (const id of ["character", "house"]) $(id).addEventListener("change", load);
+  $("out").addEventListener("click", (e) => {
+    const tr = e.target.closest("tr.farm");
+    if (!tr) return;
+    if (!open.delete(tr.dataset.key)) open.add(tr.dataset.key);
+    render();
+  });
+  load();
+})();
+</script>
+</body>
+</html>

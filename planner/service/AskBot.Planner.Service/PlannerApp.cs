@@ -17,6 +17,7 @@ public static class PlannerApp
         ["sales.html"] = "text/html; charset=utf-8",
         ["grind.html"] = "text/html; charset=utf-8",
         ["farm.html"] = "text/html; charset=utf-8",
+        ["myfarms.html"] = "text/html; charset=utf-8",
         ["upgrades.html"] = "text/html; charset=utf-8",
         ["farm.js"] = "text/javascript; charset=utf-8",
         ["engine.js"] = "text/javascript; charset=utf-8",

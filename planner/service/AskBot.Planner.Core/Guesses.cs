@@ -23,6 +23,10 @@ public static class Guesses
 
     /// <summary>Your average fight is used from this many timed kills.</summary>
     public const int MinTimedKills = 5;
+    /// <summary>My Farms: fewer kills or corpses of a mob than this are marked as too few to go by.</summary>
+    public const int EnoughKills = 10;
+    /// <summary>My Farms: hours a day of a mob its loot is sold from, the Farm page's own default.</summary>
+    public const double SessionHours = 2;
 
     /// <summary>
     /// Recorded XP per kill follows Classic's rule, but a tenth of forever-db's is double: the rested bonus left in. More

@@ -56,6 +56,7 @@ public sealed class TrayIcon : IDisposable
             var first = menu.Items.Add("Farm Planner", null, (_, _) => OpenPage("farm.html"));
             first.Font = new Font(first.Font, FontStyle.Bold); // What a double click opens.
             menu.Items.Add("Recommended Grind", null, (_, _) => OpenPage("grind.html"));
+            menu.Items.Add("My Farms", null, (_, _) => OpenPage("myfarms.html"));
             menu.Items.Add("Upgrade Finder", null, (_, _) => OpenPage("upgrades.html"));
             menu.Items.Add("Profession Planner", null, (_, _) => OpenPage("index.html"));
             menu.Items.Add("My Sales", null, (_, _) => OpenPage("sales.html"));

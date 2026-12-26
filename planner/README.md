@@ -61,6 +61,11 @@ about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: `worl
 - Drops: the AH takes 30% of an item's daily sales, at a price falling to 70%, less the 5% cut; a vendor gets the rest. Items with little AH
   history, soulbound and grey items, and white gear go to the vendor. Vendor prices: AskBot's, else Auctionator's, else forever-db's; a 0 never
   beats a real price. Tick "Vendor prices only" to leave the AH out (in game: `/ab best vendor farm`, `/ab where should I grind for vendor gold`).
+- **My Farms** (`myfarms.html`): how your own farming went. *Sessions*: each stretch of 10 or more kills in one zone, with when, where, mobs, time, coin,
+  loot and XP, and your best spots from them. AskBot 1.14.0 and newer record these (`AskBotDB.farm.sessions`, the last 500); a new one starts after
+  10 minutes without a kill, in another zone, or at `/ab farm reset`. *By mob*: every mob AskBot has timed, next to what the Farm page would say had you
+  never fought it (under 10 kills in a row or 10 corpses: marked "few kills"). Loot is at today's prices, not what it sold for. On the Farm page,
+  "Only mobs this character has farmed" keeps the list to those.
 - Drop chances counted on few corpses are pulled towards the item's usual chance, and unbelievable ones are left out.
 - **Guessed** (all in `service/AskBot.Planner.Core/Guesses.cs`, and listed on the pages): the numbers above, a 300 s respawn where it isn't known
   (nearly everywhere), and one item per drop until you've looted the item yourself (forever-db has no quantities). XP neither you nor forever-db

@@ -240,6 +240,15 @@ public class PlayedTests
     private static readonly FarmRequest Request = new(20, null, 2, false, false);
     private const double Walk = 20 / Guesses.YardsPerSecond;
 
+    [Fact]
+    public void Only_mobs_you_have_farmed()
+    {
+        var ranker = Ranker(Me("[1,20,1,10,0,0,0,0]"));
+        Assert.Equal([1], ranker.Farms(Request with { OnlyMine = true }, House, 10).Select(f => f.NpcId));
+        Assert.Empty(ranker.Farms(Request with { OnlyMine = true, Character = "Old" }, House, 10));
+        Assert.Empty(Ranker("null").Farms(Request with { OnlyMine = true }, House, 10));
+    }
+
     private static FarmRanker Ranker(string played) => new(World, Market.Parse(Encoding.UTF8.GetBytes(
         "{\"played\":" + played + ""","houses":{},"askbot":{"10":100,"12":100},"auctionator":{}}""")));
 
@@ -339,6 +348,83 @@ public class PlayedTests
     {
         var played = Market.Parse(Encoding.UTF8.GetBytes("{\"played\":" + Me("") + ""","houses":{},"askbot":{},"auctionator":{}}""")).Played;
         Assert.Equal(["Me", "Old", "Me"], new[] { null, "Old", "gone" }.Select(n => played.Find(n)!.Name));
+    }
+}
+
+public class MyFarmsTests
+{
+    private static readonly World World = World.Parse(Encoding.UTF8.GetBytes(
+        """{"build":"b","zones":{"1":"Zone"},"items":{"10":["Ten",1,7,0,5,9]},"mobs":[{"id":1,"name":"Wolf","min":20,"max":20,"rank":0,"type":null,"coin":10,"coinKills":90,"respawn":null,"unknown":0,"xp":[],"spawns":["""
+        + string.Join(',', Enumerable.Range(0, 20).Select(i => $"[1,0,{i * 20},0,50,50,1]")) + """],"drops":[10,5000,0],"skin":[]}]}"""));
+
+    private static readonly House House = new("h", 1000, new Dictionary<string, string>());
+
+    // Two characters: 20 kills of the wolf, 25 s apart, 100 XP; 4 of a mob forever-db lacks. 20 wolf corpses: 400 copper and 10 of item 10 (100 copper each).
+    private static MyFarms Mine(string more = "") => new(World, Market.Parse(Encoding.UTF8.GetBytes("""
+        {"played":{"chars":[{"name":"A","class":"MAGE","level":20,"last":2,"kills":[[1,20,10,100,10,250,10,1000,0],[7,20,4,40,0,0,0,0,0]]},
+          {"name":"B","class":"MAGE","level":21,"last":1,"kills":[[1,21,10,100,10,250,10,1000,1]]}],"loot":[[1,20,400,10,8,10]],"skin":[]
+        """ + more + """},"houses":{},"askbot":{"10":100},"auctionator":{}}""")));
+
+    private const string Sessions = """
+        ,"sessions":[{"who":"A","level":20,"map":1,"x":40.04,"y":60,"start":1000,"end":2800,"kills":60,"seconds":1800,"coin":500,"xp":6000,"rested":3000,"buffed":2,"mobs":[7,10,1,50],"items":[10,5,99,1]},
+         {"who":"B","level":22,"map":1,"x":0,"y":0,"start":5000,"end":5900,"kills":30,"seconds":900,"coin":2000,"xp":0,"rested":0,"buffed":0,"mobs":[1,30],"items":[]},
+         {"who":"B","level":22,"map":5,"x":0,"y":0,"start":3000,"end":3900,"kills":30,"seconds":900,"coin":100,"xp":0,"rested":0,"buffed":0,"mobs":[7,30],"items":[]}],"names":{"7":"Odd One"}
+        """;
+
+    [Fact]
+    public void A_mob_by_your_own_kills_and_loot()
+    {
+        var mobs = Mine(Sessions).Mobs(null, House);
+        Assert.Equal(["Wolf", "Odd One"], mobs.Select(m => m.Name));
+        var wolf = mobs[0];
+        Assert.Equal((20, 10.0, 25.0, 20, false), (wolf.Kills, wolf.FightSeconds, wolf.SecondsPerKill, wolf.Corpses, wolf.Few));
+        Assert.Equal(70, wolf.CopperPerKill!.Value, 6); // 20 coin, half a Ten
+        Assert.Equal(70 * 144, wolf.CopperPerHour!.Value, 6);
+        Assert.Equal((100, 14400), (wolf.XpPerKill, wolf.XpPerHour));
+        Assert.Equal((4, null, null, null, true), (mobs[1].Kills, mobs[1].SecondsPerKill, mobs[1].CopperPerHour, mobs[1].ExpectedCopperPerHour, mobs[1].Few));
+        // One character's kills only.
+        Assert.Equal(10, Mine().Mobs("B", House).Single().Kills);
+    }
+
+    [Fact]
+    public void Expected_leaves_your_results_on_that_mob_out()
+    {
+        // Looting it 20 times with no Ten and no coin changes yours, not what was expected.
+        var normal = Mine().Mobs("A", House)[0];
+        var poor = new MyFarms(World, Market.Parse(Encoding.UTF8.GetBytes("""
+            {"played":{"chars":[{"name":"A","class":"MAGE","level":20,"last":2,"kills":[[1,20,10,100,10,250,10,1000,0]]}],"loot":[[1,20,0]],"skin":[]},"houses":{},"askbot":{"10":100},"auctionator":{}}
+            """))).Mobs("A", House)[0];
+        Assert.Equal(0, poor.CopperPerHour);
+        // 10 coin and half a Ten. (Tens come 1 1/9 at a time in the first: 10 in 8 drops, and one drop's worth of guess.)
+        Assert.Equal(60 * 144, poor.ExpectedCopperPerHour!.Value, 6);
+        Assert.Equal((10 + 50 * 11.0 / 9) * 144, normal.ExpectedCopperPerHour!.Value, 6);
+    }
+
+    [Fact]
+    public void Sessions_newest_first_and_the_spots_they_make()
+    {
+        var sessions = Mine(Sessions).Sessions(null, House);
+        Assert.Equal([5000, 3000, 1000], sessions.Select(s => s.Start));
+        var first = sessions[2];
+        Assert.Equal(("Zone", 40.0, 60, 2, 3000), (first.Zone, first.MapX, first.Kills, first.BuffedKills, first.RestedXp));
+        Assert.Equal(["Wolf", "Odd One"], first.Mobs.Select(m => m.Name));
+        Assert.Equal(["Ten", "Item 99"], first.Items.Select(i => i.Name));
+        Assert.Equal((1000, 2000, 12000), (first.Copper, first.CopperPerHour, first.XpPerHour));
+        Assert.Equal("Unknown zone", sessions[1].Zone);
+
+        // The two wolf sessions: 3,000 copper in 45 minutes.
+        var spots = MyFarms.Spots(sessions);
+        Assert.Equal(["Wolf", "Odd One"], spots.Select(s => s.Mob));
+        Assert.Equal((2, 90, 4000.0, 20, 22), (spots[0].Sessions, spots[0].Kills, spots[0].CopperPerHour, spots[0].MinLevel, spots[0].MaxLevel));
+        Assert.Single(Mine(Sessions).Sessions("A", House));
+    }
+
+    [Fact]
+    public void Nothing_recorded_is_no_error()
+    {
+        var none = new MyFarms(World, Market.Parse(Encoding.UTF8.GetBytes("""{"played":null,"houses":{},"askbot":{},"auctionator":{}}""")));
+        Assert.Empty(none.Mobs(null, House));
+        Assert.Empty(none.Sessions(null, House));
     }
 }
 
