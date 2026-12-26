@@ -3185,6 +3185,26 @@ do
     if not text:find("Westfall 50.0, 50.0 %([%d,]+ yds, ") then failures = failures + 1; print("   !! FAIL: farm without a distance") end
     if not (text:find("Rich Wolf", 1, true) < text:find("Poor Wolf", 1, true)) then failures = failures + 1; print("   !! FAIL: farm order") end
     if lastPinTitle ~= "Rich Wolf (farm)" then failures = failures + 1; print("   !! FAIL: best farm pinned: " .. tostring(lastPinTitle)) end
+    -- Vendor prices only: a cloth is worth 200 on the AH and 100 at a vendor.
+    do
+        local savedAH, vendorSell = AuctionDB, AskBot.Prices.VendorSell
+        local points = {}
+        for d = 0, 7 do points[#points + 1] = { t - 7300 - (7 - d) * 86400, 200, 200, d % 2 == 0 and 30000 or 100 } end
+        AuctionDB = { PlayerHouse = savedAH.PlayerHouse, SavedHouse = function() return { items = {}, scans = { { t - 7300 } } } end, RecentHistory = function(_, id) return id == 2589 and points or {} end }
+        AskBot.Prices.VendorSell = function(id) return id == 2589 and 100 or 0 end
+        -- 124.1 kills an hour: Poor Wolf 50 + 0.5 * 100, Rich Wolf 100 + 0.1 * 100.
+        local vendorText = { "Rich Wolf|r lvl 18-19: 1g 36s an hour", "Poor Wolf|r lvl 20-21: 1g 24s an hour", "Coin and vendor prices only." }
+        for _, q in ipairs({ "best vendor farm", "vendor farm", "best farm for vendor gold", "where should I farm for the vendor", "farm vendor gold", "best farm vendor only" }) do
+            ask(q, { "Best farms for vendor gold at level 20:", "[best farm]", unpack(vendorText) }, { "AH prices are", "No AH scan" })
+        end
+        ask("where should I grind for vendor gold", { "Grinding for vendor gold at level 20:", unpack(vendorText) }, { "for XP", "Few Wolves", "AH prices are" })
+        if lastPinTitle ~= "Rich Wolf (farm)" then failures = failures + 1; print("   !! FAIL: vendor grind pinned: " .. tostring(lastPinTitle)) end
+        -- And the AH counts again in the next answer.
+        local ah = ask("best farm", { "Best gold farms for level 20:", "AH prices are 2 h old.", "[best vendor farm]" }, { "Coin and vendor", "Poor Wolf|r lvl 20-21: 1g 24s an hour" })
+        if not (ah:find("Poor Wolf", 1, true) < ah:find("Rich Wolf", 1, true)) then failures = failures + 1; print("   !! FAIL: AH farm order") end
+        if not AskBot.IsPersonalQuestion("best vendor farm") then failures = failures + 1; print("   !! FAIL: vendor farms are personal") end
+        AuctionDB, AskBot.Prices.VendorSell = savedAH, vendorSell
+    end
     ask("where should I grind", { "Grinding for gold at level 20:", "Rich Wolf", "Grinding for XP at level 20 (pinned):", "Poor Wolf|r lvl 20-21: 18,621 XP an hour, 62s 6c an hour" }, { "Few Wolves" })
     if lastPinTitle ~= "Poor Wolf (farm)" then failures = failures + 1; print("   !! FAIL: XP grind pinned: " .. tostring(lastPinTitle)) end
     ask("farm linen cloth", { "Farming |cffffd100Linen Cloth|r at level 20:", "Poor Wolf|r lvl 20-21: 62 an hour, 62s 6c an hour in all", "Rich Wolf|r lvl 18-19: 12 an hour",

@@ -14,7 +14,7 @@
   const pct = (x) => (x >= 0.1 ? (x * 100).toFixed(0) : x >= 0.001 ? (x * 100).toFixed(1) : (x * 100).toFixed(2)) + "%";
   const when = (ts) => new Date(ts * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-  const FIELDS = ["character", "level", "killSeconds", "hoursPerDay", "skinning", "elites", "zone", "house", "enemyZones", "buffed"];
+  const FIELDS = ["character", "level", "killSeconds", "hoursPerDay", "skinning", "elites", "zone", "house", "enemyZones", "buffed", "vendorOnly"];
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem("farmState2") || "{}"); } catch (e) {}
   const value = (el) => el.type === "checkbox" ? el.checked : el.value;

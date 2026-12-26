@@ -234,6 +234,7 @@ public sealed class FarmEndpointTests : ServiceFixture
 
         var farms = JsonDocument.Parse(await _http.GetStringAsync("/api/farms?level=20&killSeconds=20")).RootElement;
         Assert.Equal("Mob", farms.GetProperty("result").GetProperty("farms")[0].GetProperty("name").GetString());
+        using (var vendorOnly = await _http.GetAsync("/api/farms?level=20&vendorOnly=true")) Assert.Equal(HttpStatusCode.OK, vendorOnly.StatusCode);
         var grind = JsonDocument.Parse(await _http.GetStringAsync("/api/grind?level=20")).RootElement.GetProperty("result");
         Assert.Equal((1, 1), (grind.GetProperty("gold").GetArrayLength(), grind.GetProperty("xp").GetArrayLength()));
         Assert.Contains("Ten", await _http.GetStringAsync("/api/items?q=te"));

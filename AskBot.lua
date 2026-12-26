@@ -261,7 +261,7 @@ local HELP_TOPICS = {
     { "professions", "Professions", { "how do I level tailoring", "tailoring for profit", "mats for 5 Linen Bag",
         "recipe for Linen Bag", "when can I learn [recipe]", "level blacksmithing vendor", "where can I mine copper", "Peacebloom",
         "where should I mine", "skinning here" } },
-    { "farming", "Farming", { "where should I grind", "best farm", "farm Linen Cloth", "farm", "farm reset" } },
+    { "farming", "Farming", { "where should I grind", "best farm", "best vendor farm", "farm Linen Cloth", "farm", "farm reset" } },
     { "auction house", "Auction house", { "price of Linen Cloth", "refresh prices", "ah quests", "cost to complete [quest]",
         "my sales", "what should I sell", "sales tips on" } },
     { "hunter/rogue", "Hunters and rogues", { "pet upgrades", "pet upgrades for cat", "where should I level lockpicking",

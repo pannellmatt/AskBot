@@ -41,6 +41,7 @@ AskBot: Nearest Skinning trainer:
   - **what's worth selling or making today** (`/ab what should I sell`, or at login if you switch it on).
 - **Farming and grinding:**
   - `/ab best farm`: the best gold farms near your level;
+  - `/ab best vendor farm`: the same, counting only coin and what vendors pay;
   - `/ab where should I grind`: the best spots for XP and for gold;
   - `/ab farm Wool Cloth`: the best places for one item;
   - `/ab farm`: your session so far, with kills and gold an hour.

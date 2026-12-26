@@ -2,9 +2,11 @@ namespace AskBot.Planner.Core;
 
 /// <param name="Buffed">Use your kills with extra buffs on; otherwise those without.</param>
 /// <param name="Side">'A' or 'H': spots in the other side's home zones are left out, unless ZoneId asks for one. Null: none are.</param>
+/// <param name="VendorOnly">Count coin and vendor prices only, whatever the auction house pays.</param>
 /// <param name="KillSeconds">A what-if, used for every mob; null: your own times, as AskBot recorded them.</param>
 public sealed record FarmRequest(int Level, double? KillSeconds, double HoursPerDay, bool Skinning, bool IncludeElites,
-    int? ItemId = null, int? ZoneId = null, string? Character = null, char? Side = null, bool Buffed = false);
+    int? ItemId = null, int? ZoneId = null, string? Character = null, char? Side = null, bool Buffed = false,
+    bool VendorOnly = false);
 
 /// <summary>How fast you kill at a level.</summary>
 /// <param name="OtherSeconds">Between fights besides the run to the next mob: looting, resting.</param>
@@ -214,7 +216,7 @@ public sealed class FarmRanker(World world, Market market)
             // Under 1% your own luck says little until you've had three. Not listed at all: your own count, on the low side.
             var rate = corpses == 0 || (d.Chance is > 0 and < 0.01 && had < 3) ? d.Chance
                 : World.Blend(d.Chance, Guesses.ChanceWeight, (double)had / corpses, corpses);
-            var sale = item.VendorOnly ? null : house.Price(item.Id);
+            var sale = item.VendorOnly || request.VendorOnly ? null : house.Price(item.Id);
             var vendor = market.Vendor(item.Id, item.VendorSell);
             var o = FarmMath.ValueDrop(kills, new DropInput(rate, sale, vendor.Copper, skinned ? SkinCount(item.Id) : played.PerDrop(item.Id)));
             var source = o.AhUnits > 0

@@ -60,7 +60,7 @@ about 5 minutes of an addon update. That data is GPL-3.0 and CC BY-SA 4.0: `worl
   Spawns within 60 yards of each other are one spot; a spawn point shared by several kinds of mob counts in part for each.
 - Drops: the AH takes 30% of an item's daily sales, at a price falling to 70%, less the 5% cut; a vendor gets the rest. Items with little AH
   history, soulbound and grey items, and white gear go to the vendor. Vendor prices: AskBot's, else Auctionator's, else forever-db's; a 0 never
-  beats a real price.
+  beats a real price. Tick "Vendor prices only" to leave the AH out (in game: `/ab best vendor farm`, `/ab where should I grind for vendor gold`).
 - Drop chances counted on few corpses are pulled towards the item's usual chance, and unbelievable ones are left out.
 - **Guessed** (all in `service/AskBot.Planner.Core/Guesses.cs`, and listed on the pages): the numbers above, a 300 s respawn where it isn't known
   (nearly everywhere), and one item per drop until you've looted the item yourself (forever-db has no quantities). XP neither you nor forever-db

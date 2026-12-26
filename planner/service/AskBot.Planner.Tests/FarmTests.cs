@@ -196,6 +196,20 @@ public class FarmRankerTests
     }
 
     [Fact]
+    public void Vendor_only_ignores_the_auction_house()
+    {
+        // Item 10 sells well at 10,000; a vendor pays 100.
+        var history = string.Join(' ', Enumerable.Range(0, 8).Select(d => $"{d * 86400},10000,10000,{(d % 2 == 0 ? 3000 : 100)}"));
+        var house = new House("h", 7 * 86400, new Dictionary<string, string> { ["10"] = history });
+        FarmResult Mob(bool vendorOnly) => _ranker.Farms(Request with { VendorOnly = vendorOnly }, house, 10).Single(f => f.NpcId == 1);
+        Assert.StartsWith("AH", Mob(false).Drops[0].PriceSource);
+        var vendor = Mob(true);
+        Assert.StartsWith("vendor", vendor.Drops[0].PriceSource);
+        Assert.Equal(vendor.KillsPerHour * (10 + 0.5 * 100), vendor.CopperPerHour, 6);
+        Assert.True(Mob(false).CopperPerHour > vendor.CopperPerHour);
+    }
+
+    [Fact]
     public void Grinds_need_12_mobs_and_xp_needs_your_level()
     {
         Assert.Equal([5, 1], Ids(_ranker.GoldGrind(Request, House, 10)));

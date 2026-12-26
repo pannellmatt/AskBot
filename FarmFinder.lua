@@ -1,6 +1,7 @@
 -- FarmFinder.lua
--- "where should I grind", "best farm" and "farm <item>": where to kill things, from FarmData.lua (mobs, drops and what they sell
--- for) and your own kill times (Farming.lua). Only normal mobs. One with a different best spot for each side is listed twice.
+-- "where should I grind", "best farm", "best vendor farm" and "farm <item>": where to kill things, from FarmData.lua
+-- (mobs, drops and what they sell for) and your own kill times (Farming.lua). Only normal mobs. One with a different best
+-- spot for each side is listed twice.
 -- The numbers below match planner/service/AskBot.Planner.Core/Guesses.cs and FarmRanker.cs.
 
 local _, AskBot = ...
@@ -28,8 +29,24 @@ local FARM = { "^best farms?$", "^best gold farms?$", "^best farms? for gold$", 
     "^where can i farm gold$", "^where do i farm gold$", "^where to farm gold$", "^farm gold$", "^best place to farm", "^best places to farm",
     "^best spot to farm", "^best gold per hour$", "^best gph$" }
 
---- "grind" or "farm" when the question asks for one, else nil.
+-- "best vendor farm", "where should I grind for vendor gold": the same questions, counting vendor prices only.
+local VENDOR = { " for vendors? gold$", " for vendors?$", " for the vendor$", " to vendor$", " at vendor prices$", " vendor prices only$", " vendor only$", " vendor gold$" }
+local function withoutVendor(q)
+    for _, p in ipairs(VENDOR) do
+        local rest, n = q:gsub(p, "")
+        if n > 0 then return rest end
+    end
+    return (q:gsub("vendor ", "", 1))
+end
+
+--- "grind" or "farm" when the question asks for one, else nil; and true when it's for vendor prices only.
 function Finder.question(q)
+    if q:find("vendor", 1, true) then
+        local rest = withoutVendor(q)
+        if rest:find("vendor", 1, true) then return nil end
+        local kind = (rest == "farm" or rest == "farming") and "farm" or Finder.question(rest)
+        return kind, kind and true
+    end
     for _, p in ipairs(GRIND) do if q:find(p) then return "grind" end end
     for _, p in ipairs(FARM) do if q:find(p) then return "farm" end end
 end
@@ -92,11 +109,11 @@ end
 
 local classicXp
 
---- The mobs `fits` accepts, best `by` first, each with your kills, gold and XP an hour.
-local function rank(level, minSpawns, fits, by)
+--- The mobs `fits` accepts, best `by` first, each with your kills, gold (vendor: without the AH) and XP an hour.
+local function rank(level, minSpawns, fits, by, vendor)
     local pace, kills, skin, out = Finder.Pace(level), myKills(), skinLevel(), {}
     local hostile = HOME[UnitFactionGroup("player") == "Alliance" and "Horde" or "Alliance"]
-    local scan = Data.Refresh()
+    local scan = Data.Refresh(vendor)
     for _, m in ipairs(Data.List()) do
         if m.spawns >= minSpawns and not hostile[m.map] and fits(m) then
             local own = near(kills[m.id], level, pace.buffed)
@@ -176,26 +193,35 @@ local function age(t)
     return h < 1 and "under an hour" or h < 48 and math.floor(h) .. " h" or math.floor(h / 24) .. " days"
 end
 
-local function footer(pace, scan)
-    local old = not scan or (time and time() or 0) - scan > STALE_DAYS * 86400
+local function footer(pace, scan, vendor)
+    local old = not vendor and (not scan or (time and time() or 0) - scan > STALE_DAYS * 86400)
     say(GREY .. "  " .. (pace.fights > 0 and string.format("Your pace: %.1f s a fight over %d normal mobs%s. ", pace.fight, pace.fights,
             pace.buffed and ", with extra buffs like now" or "")
         or string.format("Guessing %d s a fight until %d normal mobs near this level are timed. ", KILL_SECONDS, MIN_TIMED))
-        .. "|r" .. (old and "|cffff8040" or GREY) .. (scan and "AH prices are " .. age(scan) .. " old" .. (old and ": scan again." or ".")
+        .. "|r" .. (old and "|cffff8040" or GREY) .. (vendor and "Coin and vendor prices only."
+            or scan and "AH prices are " .. age(scan) .. " old" .. (old and ": scan again." or ".")
             or "No AH scan by AHDB (Auction House DataBase): drops count at vendor prices.") .. "|r")
 end
 
 local function askLink(q) return Out.makeLink(q, function() AskBot.Ask(q) end) end
 
-function Finder.answer(kind)
+function Finder.answer(kind, vendor)
     local level, max = UnitLevel("player") or 1, AskBot.Option("maxResults")
     if kind == "farm" then
-        local list, pace, scan = rank(level, MIN_SPAWNS, goldFits(level), function(r) return r.copper end)
+        local list, pace, scan = rank(level, MIN_SPAWNS, goldFits(level), function(r) return r.copper end, vendor)
         if #list == 0 then return say("I don't know a farm for level " .. level .. ".") end
-        say("Best gold farms for level " .. level .. ":")
+        say((vendor and "Best farms for vendor gold at level " or "Best gold farms for level ") .. level .. ":")
         show(list, max, gold)
-        footer(pace, scan)
-        return say("  " .. askLink("where should I grind"))
+        footer(pace, scan, vendor)
+        return say("  " .. askLink(vendor and "best farm" or "best vendor farm") .. "  " .. askLink("where should I grind"))
+    end
+    if vendor then
+        local list, pace = rank(level, MIN_GRIND_SPAWNS, goldFits(level), function(r) return r.copper end, true)
+        if #list == 0 then return say("I don't know a grinding spot for level " .. level .. ".") end
+        say("Grinding for vendor gold at level " .. level .. ":")
+        show(list, max, gold)
+        footer(pace, nil, true)
+        return say("  " .. askLink("where should I grind") .. "  " .. askLink("best vendor farm"))
     end
     local xp, pace, scan = rank(level, MIN_GRIND_SPAWNS, xpFits(level), function(r) return r.xp end)
     local rich = rank(level, MIN_GRIND_SPAWNS, goldFits(level), function(r) return r.copper end)

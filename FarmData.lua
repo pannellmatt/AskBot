@@ -136,10 +136,13 @@ end
 --------------------------------------------------------------------------------------------
 
 local price, scanned, house      -- of the last look at AHDB
+local noAuction                  -- everything to the vendor, whatever the AH pays
 local auction, vendor, perDrop = {}, {}, {}
 
 --- Call before a round of Value: takes in a new scan, your new loot and prices seen since. Returns the scan's time, or nil.
-function FarmData.Refresh()
+--- vendorPrices: Value then counts coin and vendor prices only.
+function FarmData.Refresh(vendorPrices)
+    noAuction = vendorPrices
     local newPrice, scan, name = housePrices()
     if scan ~= scanned or name ~= house then auction = {} end
     price, scanned, house = newPrice, scan, name
@@ -167,6 +170,7 @@ end
 --- Copper a kill of `units` of an item: the AH takes only so many a day, at a falling price, and a vendor gets the rest.
 local function worth(id, units, killsADay)
     local v, s = vendorPrice(id), auction[id]
+    if noAuction then return units * v end
     if s == nil then
         local quote, sold
         if price and not vendorOnly[id] then quote, sold = price(id) end
