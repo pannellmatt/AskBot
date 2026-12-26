@@ -255,7 +255,8 @@
       ". Raise the recipe price limit, check your level and specialisation, or mark a recipe you know.</div>");
     if (res.unknownBags.length) $("bagsWarn").textContent = "Not recognised: " + res.unknownBags.join(", "); else $("bagsWarn").textContent = "";
     h.push('<div class="cards">',
-      card(profit ? "Expected net" : "Expected cost", money(profit ? -res.net : res.net)),
+      card(res.net < 0 ? "Expected profit" : "Expected cost", '<span class="' + (res.net < 0 ? "gr" : "") + '">' + (res.net < 0 ? "+" : "") + money(Math.abs(res.net)) + "</span>" +
+        '<div class="small muted" style="font-weight:400">You spend ' + money(res.spent + res.recipeCost + res.training) + ", then get back " + money(res.value) + (profit ? " selling what you made" : " from a vendor") + "</div>"),
       card("Crafts", Math.round(res.crafts)),
       card("Reagents", money(res.spent)),
       card("Recipes + training", money(res.recipeCost + res.training)),
@@ -275,7 +276,7 @@
       h.push("<tr><td>" + s.from + "–" + s.to + '</td><td class="wrap">' + recipes +
         (many ? '<div class="alt">Make these in any order: they come out about even, and taking turns spreads your buying (and selling) across them.</div>' : "") +
         "</td><td>" + s.batch.map((u) => thresholds(u.r)).join("<br>") + '</td><td class="n">' + fmtCrafts(s.crafts) + '</td><td class="n">' +
-        money(profit ? -s.score : s.score) + '</td><td class="alt">' + (alts || "—") + "</td></tr>");
+        (!profit && s.score < 0 ? '<span class="gr" title="This step should make money">makes ' + money(-s.score) + "</span>" : money(profit ? -s.score : s.score)) + '</td><td class="alt">' + (alts || "—") + "</td></tr>");
     }
     h.push("</table></div></section>");
 
