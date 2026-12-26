@@ -1050,7 +1050,7 @@ ask("what do i need before deadmines", { "The Deadmines|r (lvl 17-24): entrance 
     "[20] Warrior Errand", "Later: ", "Underground Assault|r|cffaaaaaa (needs 22)",
     "Not available yet: |cff71d5ff|Haddon:askbot:" }, { "Test of Righteousness", "Bounty on Murlocs" })
 ask("vc quests", "The Deadmines|r (lvl 17-24)")
-ask("prep for the deadmines", "Red Silk Bandanas")
+for _, q in ipairs({ "prep for the deadmines", "prep deadmines", "prep vc", "prepare the deadmines" }) do ask(q, "Red Silk Bandanas") end
 ask("what do i need before oh brother", { "Red Silk Bandanas" }, { "entrance" }) -- a quest, not the dungeon
 doable[142], doable[146] = nil, nil
 ask("rares near me", { "Rare mobs nearest you:", "Leprithus|r lvl 19 |cffc0c0c0(rare)", "Foreman Grills", "(rare elite)" })

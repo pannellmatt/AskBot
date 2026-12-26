@@ -44,7 +44,7 @@ local INTENTS = {
         "^who is on (.+)$", "^who is doing (.+)$", "^does anyone have (.+)$", "^does anyone need (.+)$",
         "^group progress for (.+)$", "^group progress on (.+)$", "^party progress for (.+)$" } },
     { "prep", {
-        "^prep for (.+)$", "^prepare for (.+)$", "^preparing for (.+)$", "^get ready for (.+)$", "^ready for (.+)$",
+        "^prep for (.+)$", "^prepare for (.+)$", "^preparing for (.+)$", "^prep (.+)$", "^prepare (.+)$", "^get ready for (.+)$", "^ready for (.+)$",
         "^am i ready for (.+)$", "^(.+) prep$", "^quests for (.+)$", "^quests in (.+)$", "^what quests are in (.+)$",
         "^what quests are there for (.+)$", "^what quests for (.+)$", "^which quests for (.+)$",
         "^dungeon quests for (.+)$", "^(.+) quests$" } },
