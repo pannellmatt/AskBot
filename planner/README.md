@@ -139,7 +139,9 @@ income (price less the AH cut), cost each, profit, cash profit, sold vs expired,
 from what you crafted or bought before it, oldest first (a craft at its mats' recorded cost: what you paid for AH-bought
 mats, the vendor price for vendor mats, the typical AH price for your own); units beyond that at the cheapest recipe's
 mats at the AH prices when it sold, else nothing (gathered or looted), and the Profit card says how much of the profit
-that is. Cash profit counts only the gold you paid: your own gathered mats are free. The "Listed at last update" panel
+that is. Cash profit counts only the gold you paid: your own gathered mats are free. **By profession** adds both up per
+profession, with the item that made the most of each (click a profession for all its items). Each unit counts for where it
+came from: your craft, your gathering, or "Resold" if you bought it on the AH. The "Listed at last update" panel
 shows each character's auctions as of the last Auctions tab visit and postings since. Filter by period, character or
 item name; click a column to sort.
 In game, `/ab sales` gives the last 7 days.

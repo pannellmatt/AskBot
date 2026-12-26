@@ -51,6 +51,9 @@
   .legend { display: inline-flex; gap: 12px; font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 10px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
   .pick { font-size: 12.5px; margin: -4px 0 10px; } .pick a { color: var(--accent); cursor: pointer; }
+  tr.prof { cursor: pointer; } tr.prof:hover, tr.prof.on { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  tr.prof button { all: unset; cursor: pointer; font-weight: 600; } tr.prof button:focus-visible { outline: 2px solid var(--accent); }
+  tr.sub > td { padding: 4px 8px 12px 24px; }
   .axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 3px; }
   .warn { border-left: 3px solid var(--bad); padding: 8px 12px; background: var(--panel); border-radius: 6px; margin-bottom: 12px; }
 </style>
@@ -139,14 +142,39 @@
   //   mats' lots, so bars smelted from bought ore cost what the ore did;
   // - sold: each unit is costed from the lots you had before the sale, oldest first (never from a
   //   later purchase); units beyond them fall to the cheapest recipe's mats at the AH prices of the
-  //   time (an estimate), else to nothing (gathered or looted).
+  //   time (an estimate), else to nothing (gathered or looted, leather you didn't craft included).
   const side = house && house.side === "A" ? 0 : 1;
   const recipeFor = {};
   if (PD) for (const rc of PD.recipes) if (rc[6] && !recipeFor[rc[6]]) recipeFor[rc[6]] = rc;
-  const lots = {}, costOf = new Map();
+
+  // Which profession earned it, by where each unit came from: your crafts and recipe estimates go to the recipe's
+  // profession, AH-bought units are resold, and the rest to the gathering profession that yields the item, else loot.
+  // Leather and transmuted elements have recipes too, but unless you crafted them they were skinned or looted.
+  // MINED, HERBS and FISHED match Gathering.lua (test.js checks).
+  const RESOLD = "Resold (AH bought)", LOOTED = "Looted and other";
+  const MINED = "Copper Ore,Rough Stone,Tin Ore,Coarse Stone,Incendicite Ore,Silver Ore,Lesser Bloodstone Ore,Iron Ore,Heavy Stone,Indurium Ore,Gold Ore,Mithril Ore,Solid Stone,Truesilver Ore,Dark Iron Ore,Thorium Ore,Dense Stone";
+  const HERBS = "Peacebloom,Silverleaf,Earthroot,Mageroyal,Swiftthistle,Briarthorn,Stranglekelp,Bruiseweed,Wild Steelbloom,Grave Moss,Kingsblood,Liferoot,Fadeleaf,Goldthorn,Khadgar's Whisker,Wintersbite,Firebloom,Purple Lotus,Arthas' Tears,Sungrass,Blindweed,Ghost Mushroom,Gromsblood,Golden Sansam,Dreamfoil,Mountain Silversage,Plaguebloom,Icecap,Black Lotus,Frilled Lichen";
+  const FISHED = "Raw Sagefish,Oily Blackmouth,Firefin Snapper,Deviate Fish,Speckled Tastyfish";
+  const gathered = {};
+  for (const [prof, list] of [["Mining", MINED], ["Herbalism", HERBS], ["Fishing", FISHED]]) for (const n of list.split(",")) gathered[n] = prof;
+  function gatheredBy(name) {
+    if (gathered[name]) return gathered[name];
+    if (name === "Ruined Leather Scraps" || (/ (Leather|Hide)$/.test(name) && !/^(Cured|Enchanted) /.test(name)) || /(Turtle|Scorpid|Whelp|Chromatic|Deviate|Pristine) Scale$/.test(name)) return "Skinning";
+    if (/^(Strange|Soul|Vision|Dream|Illusion) Dust$|^(Lesser|Greater) (Magic|Astral|Mystic|Nether|Eternal) Essence$|^(Small|Large) (Glimmering|Glowing|Radiant|Brilliant) Shard$/.test(name)) return "Enchanting";
+    return /^(Essence of|Elemental) (Earth|Fire|Water|Air|Undeath)$|^Living Essence$/.test(name) ? LOOTED : null;
+  }
+  function profOf(how, name, id) {
+    if (how === "bought") return RESOLD;
+    const rc = recipeFor[id || nameToId[name]];
+    return (how !== "crafted" && gatheredBy(name)) || (rc ? rc[1] : LOOTED);
+  }
+  const lots = {}, costOf = new Map(), lostBy = new Map();
   const LOT_SECS = 30 * 86400;
   for (const r of rows) {
     const id = r.id || nameToId[r.name], key = id || r.name;
+    // A lost deposit, or a sale of unknown count, goes with what you had of the item at the time.
+    if (r.k === "expired" || r.k === "cancelled" || (r.k === "sold" && !(r.q > 0)))
+      lostBy.set(r, profOf(lots[key] && lots[key].length ? lots[key][0].how : "none", r.name, r.id));
     if (!(r.q > 0)) continue;
     if (r.k === "bought") (lots[key] = lots[key] || []).push({ q: r.q, val: r.price / r.q, cash: r.price / r.q, how: "bought" , t: r.t });
     else if (r.k === "crafted") {
@@ -171,19 +199,25 @@
       }
       (lots[key] = lots[key] || []).push({ q: r.q, val: r.price / r.q, cash: cash / r.q, how: "crafted", partial: r.partial, t: r.t });
     } else if (r.k === "sold") {
-      const c = { cost: 0, cash: 0, units: {}, partial: false };
+      const c = { cost: 0, cash: 0, units: {}, partial: false, profs: {} };
+      const part = (how, q, cost, cash) => {
+        const p = profOf(how, r.name, r.id), x = c.profs[p] || (c.profs[p] = { q: 0, cost: 0, cash: 0 });
+        x.q += q; x.cost += cost; x.cash += cash;
+      };
       const l = lots[key] || [];
       let need = r.q;
       while (need > 0 && l.length) {
         const use = Math.min(need, l[0].q);
         c.cost += use * l[0].val; c.cash += use * l[0].cash; need -= use; l[0].q -= use;
         c.units[l[0].how] = (c.units[l[0].how] || 0) + use;
+        part(l[0].how, use, use * l[0].val, use * l[0].cash);
         if (l[0].partial) c.partial = true;
         if (l[0].q <= 1e-9) l.shift();
       }
       if (need > 0) {
-        const e = recipeEstimate(r.name, r.id, r.t);
+        const e = gatheredBy(r.name) ? null : recipeEstimate(r.name, r.id, r.t); // skinned leather cost nothing, though a recipe makes it
         if (e != null) { c.cost += e * need; c.cash += e * need; c.units.recipe = need; } else c.units.none = need;
+        part(e != null ? "recipe" : "none", need, (e || 0) * need, (e || 0) * need);
       }
       costOf.set(r, c);
     }
@@ -195,24 +229,24 @@
     ". Built " + when(S.built) + ": run update.cmd for newer ones.";
   const chars = [...new Set(rows.map((r) => r.c))].sort();
   $("char").innerHTML = "<option value=\"\">All characters</option>" + chars.map((c) => "<option>" + esc(c) + "</option>").join("");
-  let sortKey = "profit", sortDir = -1, pickDay = null;
+  let sortKey = "profit", sortDir = -1, pickDay = null, openProf = null;
 
   function render() {
     const days = +$("days").value, ch = $("char").value, find = $("find").value.trim().toLowerCase();
     const end = Math.max(S.built, rows.length ? rows[rows.length - 1].t : 0);
     const since = days ? end - days * 86400 : 0;
-    // What an expiry or cancel lost: the deposit per auction from the item's latest posting, else from a sale's
-    // mail (it returns that auction's deposit), else the AH's rule: 2.5% of the vendor price per hour listed,
-    // for the item's usual duration (8 h if never seen).
+    // What an expiry or cancel lost: its units at the deposit per unit of the item's latest posting (often
+    // another stack size), else of a sale's mail (it returns the deposit), else the AH's rule: 2.5% of the
+    // vendor price per hour listed, for the item's usual duration (8 h if never seen).
     const depEach = {}, depSale = {}, hoursOf = {};
     for (const r of rows) {
-      if (r.k === "posted" && r.deposit) depEach[r.name] = r.deposit / Math.max(1, r.stacks);
+      if (r.k === "posted" && r.deposit) depEach[r.name] = r.deposit / Math.max(1, r.stacks) / Math.max(1, r.q);
       if (r.k === "posted" && r.hours) hoursOf[r.name] = r.hours;
-      if (r.k === "sold" && r.deposit) depSale[r.name] = r.deposit;
+      if (r.k === "sold" && r.deposit && r.q > 0) depSale[r.name] = r.deposit / r.q;
     }
     const lostDeposit = (r) => {
-      if (depEach[r.name]) return depEach[r.name];
-      if (depSale[r.name]) return depSale[r.name];
+      if (depEach[r.name]) return depEach[r.name] * Math.max(1, r.q);
+      if (depSale[r.name]) return depSale[r.name] * Math.max(1, r.q);
       const vend = PD && PD.sell && PD.sell[r.id];
       return vend ? Math.floor(vend * Math.max(1, r.q || 1) * 0.025 * (hoursOf[r.name] || 8)) : 0;
     };
@@ -312,6 +346,44 @@
           "\nClick to see only this day\"><div class=\"zero\" style=\"top:" + zero + "%\"></div>" + barOf("inc", v) + barOf("pro", pro[i]) + barOf("cash", cash[i]) + "</div>";
       }).join(""),
       "</div><div class=\"axis\"><span>" + dayName(last - nDays + 1) + "</span><span>" + lastLabel + "</span></div></div>");
+
+    // Per profession: what the units it made, gathered or resold earned; click one for its items.
+    const profs = {};
+    const add = (p, r, d) => {
+      const g = profs[p] || (profs[p] = { name: p, units: 0, net: 0, profit: 0, cash: 0, items: {} });
+      const x = g.items[r.name] || (g.items[r.name] = { name: r.name, units: 0, net: 0, profit: 0, cash: 0 });
+      for (const y of [g, x]) for (const k in d) y[k] += d[k];
+    };
+    for (const r of sel) {
+      if (r.k === "expired" || r.k === "cancelled") { const d = lostDeposit(r); if (d) add(lostBy.get(r), r, { profit: -d, cash: -d }); }
+      else if (r.k === "sold" && !(r.q > 0)) add(lostBy.get(r), r, { net: r.net });
+      else if (r.k === "sold") for (const [p, c] of Object.entries(costOf.get(r).profs)) {
+        const net = r.net * c.q / r.q;
+        add(p, r, { units: c.q, net, profit: net - c.cost, cash: net - c.cash });
+      }
+    }
+    const signed = (v) => "<span class=\"" + (v < 0 ? "bad" : "good") + "\">" + money(v) + "</span>";
+    const best = (g, k) => {
+      const x = Object.values(g.items).sort((a, b) => b[k] - a[k])[0];
+      return x[k] > 0 ? esc(x.name) + " " + signed(x[k]) : "<span class=\"muted\">none made a profit</span>";
+    };
+    const groups = Object.values(profs).sort((a, b) => b.profit - a.profit);
+    if (groups.length) {
+      h.push("<div class=\"panel\"><h2>By profession</h2><div class=\"tw\"><table><tr><th>Profession</th><th class=\"n\">Sold</th><th class=\"n\">Income</th><th class=\"n\">Profit</th><th class=\"n\">Cash profit</th><th>Most profit from</th><th>Most cash profit from</th></tr>");
+      for (const g of groups) {
+        const open = g.name === openProf;
+        h.push("<tr class=\"prof" + (open ? " on" : "") + "\" data-prof=\"" + esc(g.name) + "\"><td><button aria-expanded=\"" + open + "\">" + (open ? "▾ " : "▸ ") + esc(g.name) + "</button></td><td class=\"n\">" + (Math.round(g.units) || "") +
+          "</td><td class=\"n\">" + money(g.net) + "</td><td class=\"n\">" + signed(g.profit) + "</td><td class=\"n\">" + signed(g.cash) + "</td><td>" + best(g, "profit") + "</td><td>" + best(g, "cash") + "</td></tr>");
+        if (!open) continue;
+        h.push("<tr class=\"sub\"><td colspan=\"7\"><table><tr><th>Item</th><th class=\"n\">Sold</th><th class=\"n\">Income</th><th class=\"n\">Profit</th><th class=\"n\">Profit each</th><th class=\"n\">Cash profit</th><th class=\"n\">Cash profit each</th></tr>");
+        for (const x of Object.values(g.items).sort((a, b) => b.profit - a.profit))
+          h.push("<tr><td>" + esc(x.name) + "</td><td class=\"n\">" + (Math.round(x.units) || "") + "</td><td class=\"n\">" + (x.net ? money(x.net) : "") + "</td><td class=\"n\">" + signed(x.profit) +
+            "</td><td class=\"n\">" + (x.units ? signed(x.profit / x.units) : "") + "</td><td class=\"n\">" + signed(x.cash) + "</td><td class=\"n\">" + (x.units ? signed(x.cash / x.units) : "") + "</td></tr>");
+        h.push("</table></td></tr>");
+      }
+      h.push("</table></div><div class=\"small muted\" style=\"margin-top:6px\">Click a profession for its items. Each unit counts for where it came from: your craft, your gathering, or the AH if you bought it to resell. " +
+        "Mats you gathered and then crafted with count towards the craft: Profit takes off their AH value, Cash profit counts them as free. Crafts and gathering from before AskBot recorded them are placed by what the item is.</div></div>");
+    }
 
     // Per item.
     const list = Object.values(items);
@@ -423,6 +495,8 @@
   document.addEventListener("click", (e) => {
     const dayEl = e.target.closest && e.target.closest("[data-day]");
     if (dayEl) { const d = +dayEl.dataset.day; pickDay = pickDay === d ? null : d; render(); return; }
+    const profEl = e.target.closest && e.target.closest("[data-prof]");
+    if (profEl && profEl.dataset.prof) { const p = profEl.dataset.prof; openProf = openProf === p ? null : p; render(); return; }
     const th = e.target.closest && e.target.closest("[data-sort]");
     const k = th && th.dataset.sort;
     if (!k) return;

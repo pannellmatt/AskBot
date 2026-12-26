@@ -139,6 +139,15 @@ console.log("skipped:", r2.skipped.slice(0, 6).map((x) => `${x.r[13]} ${g(x.cost
   const bars = (els.out.innerHTML.match(/class="day[ "]/g) || []).length;
   assert(bars === 41, "sales page: all time from the first entry, got " + bars + " days");
   els.days.value = "7";
+  // A cancelled single loses one unit's deposit (70c), not that of the stack of 3 posted since (210c).
+  const dep = { PLANNER_DATA: D, Planner: P, SALES_DATA: { built: now, listed: [], rows: [
+    [now - 5000, "posted", "Me-Forever", 260798, "SAF-T Jumbo Dynamite", 1, 6395, 70, 0, 0, 8, 1],
+    [now - 4000, "cancelled", "Me-Forever", 260798, "SAF-T Jumbo Dynamite", 1, 0, 0, 0, 0, 0, 1],
+    [now - 3000, "posted", "Me-Forever", 260798, "SAF-T Jumbo Dynamite", 3, 19167, 210, 0, 0, 8, 1],
+  ] } };
+  new Function("window", "document", src)(dep, doc);
+  const lost = els.out.innerHTML.match(/Deposits lost \(est\.\)[\s\S]*?<\/div><\/div>/)[0].replace(/<[^>]*>/g, "");
+  assert.strictEqual(lost, "Deposits lost (est.)70c", "sales page: deposit lost is per unit");
   // Each sold unit is costed from what was bought or made before it, oldest first; the rest fall to the next
   // source. 2 bought at 1c, 5 sold for 50c, then 10 bought at 10c: 2c of cost, 48c profit (not 5 x 8.5c of cost),
   // and 3 of the 5 (30c of the income) had no recorded cost.
@@ -151,5 +160,45 @@ console.log("skipped:", r2.skipped.slice(0, 6).map((x) => `${x.r[13]} ${g(x.cost
   const f = els.out.innerHTML;
   assert(f.includes("Profit</div><div class=\"v\"><span class=\"good\"><span class=\"c\">48c</span>"), "sales page: FIFO cost, profit 48c");
   assert(f.includes("<span class=\"c\">30c</span> of this is from items with no recorded cost"), "sales page: profit with no recorded cost");
+  // By profession: each unit goes to where it came from. Of 3 Light Leather, 1 was bought (resold) and 2 skinned, though a
+  // recipe makes it; the elixirs were crafted from bought and gathered mats; a Waylaid crate of ore isn't mining.
+  const prof = { PLANNER_DATA: D, Planner: P, SALES_DATA: { built: now, listed: [], rows: [
+    [now - 9000, "bought", "Me-Forever", 2318, "Light Leather", 1, 40, 0, 0, 0, 0, 1],
+    [now - 8000, "sold", "Me-Forever", 2318, "Light Leather", 3, 300, 0, 0, 300, 0, 1],
+    [now - 7000, "crafted", "Me-Forever", 3390, "Elixir of Lesser Agility", 2, 1000, 0, 0, 0, 0, 1, 0],
+    [now - 6000, "sold", "Me-Forever", 3390, "Elixir of Lesser Agility", 2, 5000, 0, 0, 5000, 0, 1],
+    [now - 5000, "sold", "Me-Forever", 2449, "Earthroot", 2, 60, 0, 0, 60, 0, 1],
+    [now - 4000, "sold", "Me-Forever", 248683, "Waylaid Crate: Apprentice Ore", 1, 500, 0, 0, 500, 0, 1],
+    [now - 3000, "posted", "Me-Forever", 2449, "Earthroot", 1, 30, 7, 0, 0, 8, 1],
+    [now - 2000, "expired", "Me-Forever", 2449, "Earthroot", 1, 0, 0, 0, 0, 0, 1],
+  ] } };
+  new Function("window", "document", src)(prof, doc);
+  const text = (s) => s.replace(/<\/t[dh]>/g, "|").replace(/<[^>]*>/g, "");
+  const profRows = () => Object.fromEntries([...els.out.innerHTML.matchAll(/<tr class="prof[^>]*data-prof="([^"]*)">([\s\S]*?)<\/tr>/g)].map((m) => [m[1], text(m[2]).split("|")]));
+  const pr = profRows();
+  assert.deepStrictEqual(Object.keys(pr).sort(), ["Alchemy", "Herbalism", "Looted and other", "Resold (AH bought)", "Skinning"], "sales page: professions");
+  assert.deepStrictEqual(pr["Resold (AH bought)"].slice(1, 5), ["1", "1s 0c", "60c", "60c"], "sales page: resold leather");
+  assert.deepStrictEqual(pr.Skinning.slice(1, 5), ["2", "2s 0c", "2s 0c", "2s 0c"], "sales page: skinned leather has no recipe cost");
+  assert.deepStrictEqual(pr.Herbalism.slice(1, 6), ["2", "60c", "53c", "53c", "Earthroot 53c"], "sales page: herbs less a lost deposit");
+  assert.deepStrictEqual(pr.Alchemy.slice(1, 4), ["2", "50s 0c", "40s 0c"], "sales page: crafts less their mats");
+  // The professions add up to the Profit and Cash profit cards.
+  const copper = (s) => { const n = (u) => +((s.match(new RegExp("(\\d+)" + u)) || [0, 0])[1]); return (s.includes("−") ? -1 : 1) * (n("g") * 10000 + n("s") * 100 + n("c")); };
+  const cards = text(els.out.innerHTML.slice(0, els.out.innerHTML.indexOf("<h2>")).replace(/<div class="card">/g, "\n")).split("\n");
+  const cardOf = (k) => copper(cards.find((c) => c.startsWith(k)).slice(k.length));
+  const total = (i) => Object.values(pr).reduce((s, x) => s + copper(x[i]), 0);
+  assert(Math.abs(total(4) - cardOf("Cash profit (gold you kept)")) <= 3, "sales page: professions add up to cash profit");
+  // Click one for its items; click again to close.
+  const openP = (p) => onClick({ target: { closest: (s) => s === "[data-prof]" ? { dataset: { prof: p } } : null } });
+  openP("Skinning");
+  assert(els.out.innerHTML.includes("aria-expanded=\"true\">▾ Skinning") && /class="sub"[\s\S]*?Light Leather/.test(els.out.innerHTML), "sales page: a profession's items");
+  openP("Skinning");
+  assert(!els.out.innerHTML.includes("class=\"sub\"><td"), "sales page: closed again");
+  // The page's gathered items are Gathering.lua's.
+  const lua = require("fs").readFileSync(__dirname + "/../Gathering.lua", "utf8");
+  for (const [v, letter] of [["MINED", "M"], ["HERBS", "H"], ["FISHED", "F"]]) {
+    const have = page.match(new RegExp("const " + v + " = \"([^\"]*)\""))[1].split(",");
+    for (const m of lua.matchAll(new RegExp("= \\{ " + letter + ", \\w+, \\{([^}]*)\\}", "g")))
+      for (const n of m[1].matchAll(/"([^"]+)"/g)) assert(have.includes(n[1]), "sales page: " + n[1] + " in " + v);
+  }
   console.log("SALES PAGE OK");
 }
