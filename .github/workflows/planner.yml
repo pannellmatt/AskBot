@@ -59,7 +59,13 @@ jobs:
 
           Download **AskBotPlanner.exe** and run it. Windows may say it doesn't know the publisher, because the program isn't signed: choose *More info*, then *Run anyway*. To remove it, use Windows' Apps list.
 
-          It needs the addons **ForeverRecipes** and **AHDB** (Auction House DataBase) with one full auction house scan saved, and **forever-db** by Fatedfr for the Grind and Farm pages. The Upgrade Finder compares with what you wear once an AskBot newer than 1.12.0 has saved it; until then it compares with nothing.
+          It needs the addons **ForeverRecipes** and **AHDB** (Auction House DataBase) with one full auction house scan saved, and **forever-db** by Fatedfr for the Grind and Farm pages. The Upgrade Finder compares with what you wear once AskBot 1.13.0 or newer has saved it (log out or /reload); until then it compares with nothing.
+
+          **New in 0.3.0**
+          - My Sales: profit and cash profit by profession, with what made the most of each. Click a profession for its items.
+          - Grind and Farm pages: a "Vendor prices only" box, for farms that don't rely on the auction house.
+          - Profession planner: a route that makes money says "Expected profit", with what you spend and what you get back.
+          - Fixed: My Sales counts lost deposits by the units that didn't sell, and leather you skinned no longer has a crafting cost.
 
           SHA-256: ``$hash``
           "@ | Set-Content notes.md
