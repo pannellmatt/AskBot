@@ -1,3 +1,21 @@
+# AskBot 1.13.0
+
+**New**
+- Farms for vendor gold: `/ab best vendor farm` and `/ab where should I grind for vendor gold` count only coin and what vendors pay, whatever the auction house says.
+- AskBot notes what each of your characters wears, and their skills and finished quests, when you log out or /reload. The planner's Upgrade Finder (in the GitHub repository) uses it to work out the best set each could wear. It stays in AskBot's saved settings on your PC.
+
+**Fixed**
+- Gear upgrades: hit and crit were overrated by 10 to 14 times, so gear with either looked far better than it is. Forever gives them as ratings, and AskBot read each point as 1%. Some of your suggestions will change.
+- Gear upgrades: hit and crit now count for caster specs too.
+- Gear upgrades: attack power that only works against beasts or undead no longer counts as ordinary attack power.
+- `/ab prep stockades` works, as well as `/ab prep for stockades`.
+
+Recipe data: ForeverRecipes 2.15.5 (unchanged). Farm data: forever-db 2026.12.23.309 (unchanged).
+
+---
+
+[![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell) Enjoying AskBot? You can [support it on Ko-fi](https://ko-fi.com/mpannell).
+
 # AskBot 1.12.0
 
 **New**
