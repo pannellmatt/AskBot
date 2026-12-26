@@ -1264,6 +1264,24 @@ ask("should i use " .. link(9005), "[Apprentice Wand]|h|r: Warriors can't use Wa
 ask(link(872), { "Rockslicer", "  |cff1eff00|Hitem:872::|h[Rockslicer]|h|r (Two-hander): ", "(train Two-Handed Axes)" })
 -- "Equip:" bonuses the game's stat list leaves out are read from the tooltip
 ask("debug item 9022", { "stats: none reported", "from Equip: lines: SP=7" })
+-- Hit and crit come as ratings (10 and 14 to a percent), and count for spells too; attack power against beasts isn't attack power.
+do
+    gear[9801] = { "Test Trident", "INVTYPE_2HWEAPON", 2, 1, 18, 23, { ITEM_MOD_HIT_RATING_SHORT = 16, ITEM_MOD_CRIT_RATING_SHORT = 7, ITEM_MOD_ATTACK_POWER_VS_BEAST_SHORT = 33 } }
+    tooltips[9801] = { "Test Trident", "Equip: +33 Attack Power when fighting Beasts." }
+    gear[9802] = { "Test Slayer Ring", "INVTYPE_FINGER", 4, 0, 18, 22, {} }
+    tooltips[9802] = { "Test Slayer Ring", "Equip: +20 Attack Power when fighting Undead." }
+    gear[9803] = { "Test Ring", "INVTYPE_FINGER", 4, 0, 18, 22, {} }
+    tooltips[9803] = { "Test Ring", "Equip: +20 Attack Power." }
+    local function near(what, got, want)
+        if math.abs((got or -1) - want) > 0.001 then failures = failures + 1; print("   !! FAIL: " .. what .. ": " .. tostring(got) .. ", not " .. want) end
+    end
+    local G, melee, caster = AskBot.Gear, { HIT = 10, CRIT = 10, AP = 0.5 }, { SPELLHIT = 8, SPELLCRIT = 6, CRIT = 0 }
+    near("hit and crit rating", G.Score(link(9801), melee), 21)
+    near("hit and crit rating for spells", G.Score(link(9801), caster), 15.8)
+    near("attack power against undead", G.Score(link(9802), melee), 0)
+    near("attack power", G.Score(link(9803), melee), 10)
+    gear[9801], gear[9802], gear[9803] = nil, nil, nil
+end
 ask("is " .. link(9022) .. " an upgrade as healer", "not an upgrade for Arms Warrior")  -- no healer spec: talents decide
 -- "/ab target"
 ask("target", "Target something first")

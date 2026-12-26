@@ -27,6 +27,8 @@ local STAT_KEYS = {
     ITEM_MOD_POWER_REGEN0_SHORT = "MP5", ITEM_MOD_MANA_REGENERATION_SHORT = "MP5",
 }
 Gear.STAT_KEYS = STAT_KEYS
+-- Forever has hit and crit as ratings, at every level: this much is 1% (as in WoWSims' Forever data).
+local PER_PERCENT = { HIT = 10, SPELLHIT = 10, CRIT = 14, SPELLCRIT = 14 }
 
 -- Levelling-oriented weights per stat point (hit/crit are per 1%). DPS is melee weapon DPS,
 -- RDPS is the ranged slot's DPS. Rough on purpose: good enough to rank gear while levelling.
@@ -378,13 +380,16 @@ function Gear.Stats(link)
     local cached = statCache[link]
     if cached then return cached[1], cached[2] end
     local stats, fromTooltip = {}, {}
+    local versus -- attack power against beasts, undead and the like: no use against the rest, so it isn't counted
     for stat, value in pairs(itemStats(link)) do
         local key = STAT_KEYS[stat]
-        if key and type(value) == "number" then stats[key] = (stats[key] or 0) + value end
+        if key and type(value) == "number" then stats[key] = (stats[key] or 0) + value / (PER_PERCENT[key] or 1) end
+        versus = versus or stat:find("ATTACK_POWER_VS", 1, true)
     end
     for _, text in ipairs(tooltipLines(link)) do
         for _, rule in ipairs(EQUIP_LINES) do
             local n = tonumber(text:match(rule[1]))
+            if n and rule[2]:find("AP$") and (versus or text:find("when fighting", 1, true) or text:find("against", 1, true)) then break end
             if n then
                 if not stats[rule[2]] or fromTooltip[rule[2]] then
                     stats[rule[2]] = (stats[rule[2]] or 0) + n * (rule[3] or 1)
@@ -446,6 +451,9 @@ function Gear.Score(item, weights, ranged)
     for key, value in pairs((Gear.Stats(link))) do
         if key == "DPS" and ranged then key = "RDPS" end
         local w = weights[key]
+        -- One rating serves weapons and spells alike; a spec's weights may have one or the other.
+        local spell = (key == "HIT" or key == "CRIT") and weights["SPELL" .. key]
+        if spell and spell > (w or 0) then w = spell end
         if w then score = score + w * value end
     end
     return score
