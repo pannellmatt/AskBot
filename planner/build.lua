@@ -311,6 +311,18 @@ if outDir ~= here then
         chars[#chars + 1] = '{"name":' .. js(name) .. ',"class":' .. js(c.class) .. ',"level":' .. (c.level or 0) .. ',"last":' .. (c.t or 0)
             .. ',"kills":' .. list(kills) .. "}"
     end
+    -- Each stretch of farming, the open one too once it's long enough to be kept.
+    local sessions, names = {}, {}
+    local function pairsRow(t) local row = {} for id, n in pairs(t or {}) do row[#row + 1] = id; row[#row + 1] = n end return list(row) end
+    local function num(v) return string.format("%.10g", tonumber(v) or 0) end
+    local function session(s)
+        sessions[#sessions + 1] = '{"who":' .. js(s.who) .. ',"level":' .. num(s.level) .. ',"map":' .. num(s.map) .. ',"x":' .. num(s.x) .. ',"y":' .. num(s.y)
+            .. ',"start":' .. num(s.t) .. ',"end":' .. num(s.e) .. ',"kills":' .. num(s.n) .. ',"seconds":' .. num(s.s) .. ',"coin":' .. num(s.c)
+            .. ',"xp":' .. num(s.xp) .. ',"rested":' .. num(s.r) .. ',"buffed":' .. num(s.b) .. ',"mobs":' .. pairsRow(s.mobs) .. ',"items":' .. pairsRow(s.items) .. "}"
+    end
+    for _, s in ipairs(farm.sessions or {}) do session(s) end
+    if farm.now and (farm.now.n or 0) >= 10 then session(farm.now) end
+    for id, name in pairs(farm.names or {}) do names[#names + 1] = '"' .. id .. '":' .. js(name) end
     local function lootRows(t)
         local rows = {}
         for npc, l in pairs(t or {}) do
@@ -338,7 +350,7 @@ if outDir ~= here then
             .. '},"ranks":{' .. table.concat(ranks, ",") .. '},"skills":' .. list(skills) .. ',"quests":' .. list(quests) .. "}"
     end
     local f = assert(io.open(outDir .. "/prices.json", "wb"))
-    f:write('{"played":{"chars":', list(chars), ',"loot":', lootRows(farm.loot), ',"skin":', lootRows(farm.skin), "},\n")
+    f:write('{"played":{"chars":', list(chars), ',"loot":', lootRows(farm.loot), ',"skin":', lootRows(farm.skin), ',"sessions":', list(sessions), ',"names":{', table.concat(names, ","), "}},\n")
     f:write('"worn":', list(worn), ",\n")
     f:write('"houses":{', table.concat(hs, ",\n"), '},\n"askbot":{', table.concat(own, ","), '},\n"auctionator":{', table.concat(other, ","), "}}\n")
     f:close()

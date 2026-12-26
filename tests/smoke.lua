@@ -3170,6 +3170,38 @@ do
     check("until it runs out", usual() == before + 2 and b.n == 1, usual())
     C_UnitAuras, C_Secrets, GetSpellInfo = savedAuras, savedSecrets, savedSpellInfo
     advance(3600)
+
+    -- Saved sessions: 25 s a kill, coin 105 and 2 cloth a corpse, 60 XP and 30 rested.
+    do
+        local savedTime, savedZone, savedPos, savedInfo, zone = time, C_Map.GetBestMapForUnit, C_Map.GetPlayerMapPosition, C_Map.GetMapInfo, 1436
+        time = function() return math.floor(1800000000 + GetTime()) end
+        C_Map.GetBestMapForUnit = function() return zone end
+        -- 9999: a cave in 1429.
+        C_Map.GetMapInfo = function(id) if id == 9999 then return { name = "Cave", mapType = 5, parentMapID = 1429 } end return savedInfo(id) end
+        C_Map.GetPlayerMapPosition = function() return { x = 0.4, y = 0.6 } end
+        local f = AskBotDB.farm
+        f.now, f.sessions = nil, nil
+        local n = 100
+        local function kills(count) for _ = 1, count do n = n + 1; kill(n) end end
+        kills(9)
+        check("still open", f.now and f.now.n == 9 and not f.sessions)
+        zone = 1429; kills(1)
+        check("under 10 kills not kept, another zone starts anew", not f.sessions and f.now.n == 1 and f.now.map == 1429)
+        zone = 9999; kills(3); zone = 1429
+        advance(400); kills(7) -- a break, not the end
+        local s = f.now
+        check("kills and place", s.n == 11 and s.mobs[299] == 11 and math.abs(s.x - 40) < 0.01 and math.abs(s.y - 60) < 0.01, s.n)
+        check("a break isn't counted", math.abs(s.s - (10 + 3 * 25 + 10 + 6 * 25)) <= 2, s.s)
+        check("coin, loot and XP", s.c == 11 * 105 and s.items[2589] == 22 and s.xp == 660 and s.r == 330, s.c .. "/" .. s.xp .. "/" .. s.r)
+        check("mob named", f.names[299] == "Young Wolf")
+        fire("PLAYER_ENTERING_WORLD"); kills(1)
+        check("goes on after a /reload", f.now == s and s.n == 12)
+        advance(700); kills(1)
+        check("10 minutes without a kill ends it", #f.sessions == 1 and f.sessions[1] == s and f.now.n == 1)
+        kills(9); said("farm reset")
+        check("reset ends it", #f.sessions == 2 and not f.now and f.sessions[2].n == 10)
+        time, C_Map.GetBestMapForUnit, C_Map.GetPlayerMapPosition, C_Map.GetMapInfo = savedTime, savedZone, savedPos, savedInfo
+    end
     said("farm reset")
     check("reset", said("farm"):find("No kills timed yet", 1, true))
     UnitExists, UnitGUID, UnitName, IsInGroup, CanLootUnit = realExists, realGUID, realName, realGroup, nil

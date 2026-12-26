@@ -8,6 +8,12 @@
 --       b = the same six for kills with an extra buff on (food, elixirs, other players', world buffs), kept apart so
 --       they don't pass for your usual pace or XP.
 --   loot[npcId], skin[npcId] = { n = corpses, c = copper, i = { [itemId] = { times, count } } }
+--   now, sessions = each stretch of farming, oldest first (now: the latest, still open or not yet filed):
+--       { who, level, map = zone's uiMapID, x, y = middle of the kills in percent (p of them had a place), t = start, e = last kill (epoch), n = kills,
+--       s = seconds without the breaks, c = copper looted, xp = XP without the rested bonus, r = that bonus, b = kills with
+--       an extra buff on, mobs = { [npcId] = kills }, items = { [itemId] = count, skinned ones too } }
+--       A new one starts after 10 minutes without a kill, in another zone, on another character or at /ab farm reset.
+--       Under 10 kills it isn't kept.   names[npcId] = name of the mobs in them.
 -- A gap over 3 minutes is a break, not farming. Gaps count only once 5 kills in a row came without a break, so
 -- the odd kill on the way to a quest doesn't pass for a farming pace.
 
@@ -18,6 +24,7 @@ local Farm = {}
 AskBot.Farm = Farm
 
 local BREAK, RUN, LONGEST_FIGHT = 180, 5, 300
+local SESSION_GAP, SESSION_KILLS, MAX_SESSIONS = 600, 10, 500
 
 -- The client can make values "secret" (unreadable to addons): treated as not there.
 local function readable(v)
@@ -104,6 +111,61 @@ local function record(npc)
     return e.b
 end
 
+-- The saved stretch of farming, kept across a /reload.
+local function closeSession()
+    local f = store()
+    local s = f.now
+    f.now = nil
+    if not s or (s.n or 0) < SESSION_KILLS then return end
+    f.sessions = f.sessions or {}
+    f.sessions[#f.sessions + 1] = s
+    while #f.sessions > MAX_SESSIONS do table.remove(f.sessions, 1) end
+end
+
+--- The open one, if it's this character's and not over.
+local function openSession()
+    local s = store().now
+    return s and time and s.who == Farm.CharKey() and time() - s.e <= SESSION_GAP and s or nil
+end
+
+local function zoneNow()
+    local map = AskBot.Data.CurrentZoneMap()
+    local pos = map and C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(map, "player")
+    if not pos then return map end
+    local x, y = pos.x, pos.y
+    if pos.GetXY then x, y = pos:GetXY() end
+    return map, readable(x), readable(y)
+end
+
+--- fight: how long this kill took, when known.
+local function noteSession(npc, name, fight, buffed)
+    if not time then return end
+    local at, s, map, x, y = time(), openSession(), zoneNow()
+    if s and map and s.map and s.map ~= map then s = nil end
+    if not s then
+        closeSession()
+        s = { who = Farm.CharKey(), level = UnitLevel("player") or 0, map = map, t = at - math.floor(fight or 0), e = at,
+            n = 0, s = 0, c = 0, xp = 0, r = 0, b = 0, mobs = {}, items = {} }
+        store().now = s
+    end
+    s.map = s.map or map
+    local gap = at - s.e
+    s.s = s.s + ((s.n == 0 or gap > BREAK) and (fight or 0) or gap)
+    s.n, s.e = s.n + 1, at
+    if buffed then s.b = s.b + 1 end
+    s.mobs[npc] = (s.mobs[npc] or 0) + 1
+    if type(x) == "number" and type(y) == "number" and x > 0 and y > 0 then
+        s.p = (s.p or 0) + 1 -- kills with a known place
+        s.x = (s.x or 0) + (x * 100 - (s.x or 0)) / s.p
+        s.y = (s.y or 0) + (y * 100 - (s.y or 0)) / s.p
+    end
+    if name then
+        local f = store()
+        f.names = f.names or {}
+        f.names[npc] = name
+    end
+end
+
 -- This session, for /ab farm. seen: what the game's events gave us, for /ab debug farm.
 local session
 local seen = { kills = 0, secret = 0, loot = 0, xp = 0 }
@@ -114,7 +176,7 @@ newSession()
 local combatAt, lastKill         -- GetTime() of the fight's start and of the last kill
 local run = {}                   -- the gaps of a run still shorter than RUN kills
 local runKills = 0
-local mine, dead, looted, names = {}, {}, {}, {} -- by GUID: fought, died, corpse counted; names[name] = npcId
+local mine, dead, looted, names, nameOfNpc = {}, {}, {}, {}, {} -- by GUID: fought, died, corpse counted; names[name] = npcId
 
 local function stopRun() run, runKills, lastKill = {}, 0, nil end
 
@@ -144,9 +206,10 @@ function Farm.OnKill(guid)
     session.kills = session.kills + 1
     -- Several at once: each kill's time runs from the one before, so together they add up to the fight.
     local from = combatAt and math.max(combatAt, lastKill or 0)
-    if from and now - from <= LONGEST_FIGHT then
-        e.n, e.f = e.n + 1, e.f + (now - from)
-        session.fights, session.fought = session.fights + 1, session.fought + (now - from)
+    local fight = from and now - from <= LONGEST_FIGHT and now - from or nil
+    if fight then
+        e.n, e.f = e.n + 1, e.f + fight
+        session.fights, session.fought = session.fights + 1, session.fought + fight
     end
     if lastKill and now - lastKill <= BREAK then
         runKills = runKills + 1
@@ -163,6 +226,7 @@ function Farm.OnKill(guid)
     end
     lastKill = now
     C_Timer.After(1.5, function() pcall(countEmpty, guid, npc) end)
+    noteSession(npc, nameOfNpc[npc], fight, #Farm.ExtraBuffs() > 0)
 end
 
 local function noteTarget()
@@ -171,7 +235,7 @@ local function noteTarget()
     local npc = npcOf(guid)
     if not npc then return end
     local name = readable(UnitName("target"))
-    if type(name) == "string" then names[name] = npc end
+    if type(name) == "string" then names[name], nameOfNpc[npc] = npc, name end
     if not combatAt then return end
     local tapped = UnitIsTapDenied and readable(UnitIsTapDenied("target"))
     mine[guid] = not tapped or nil
@@ -221,11 +285,14 @@ function Farm.OnLoot()
             t[npc] = e
             e.n, e.c = e.n + 1, e.c + c.c
             session.copper = session.copper + c.c
+            local s = openSession()
+            if s then s.c = s.c + c.c end
             for id, count in pairs(c.i) do
                 local i = e.i[id] or { 0, 0 }
                 e.i[id] = i
                 i[1], i[2] = i[1] + 1, i[2] + count
                 session.items[id] = (session.items[id] or 0) + count
+                if s then s.items[id] = (s.items[id] or 0) + count end
             end
         end
     end
@@ -249,6 +316,8 @@ local function settleXP()
         local bonus = k.bonus or math.min(k.xp / 2, used or now)
         if used then used = math.max(0, used - bonus) end
         k.e.x, k.e.xs = k.e.x + 1, k.e.xs + k.xp - bonus
+        local s = openSession()
+        if s then s.xp, s.r = s.xp + k.xp - bonus, s.r + bonus end
         store().xpText = string.format("%s [rested %s > %d]", k.text, pool or "?", now) -- the last one, to check the reading against
     end
     pool = now
@@ -284,7 +353,7 @@ end
 
 --- "/ab farm": how this session's killing has gone; "/ab farm reset" starts it again.
 function Farm.Command(what)
-    if what == "reset" then newSession(); stopRun(); return say("Farm timer started again.") end
+    if what == "reset" then newSession(); stopRun(); closeSession(); return say("Farm timer started again.") end
     if AskBot.Option("farmLog") == false then return say("Kill timing is off (\"Time my kills\" in /ab options).") end
     if session.kills == 0 then
         return say("No kills timed yet this session. AskBot times them by itself while you're solo in the open world.")
