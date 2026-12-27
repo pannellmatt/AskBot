@@ -1,6 +1,6 @@
 # Pushing a version tag (v1.8.1) builds the addon zip with the BigWigs packager, uploads it to
 # CurseForge (project 1862021, from AskBot.toc) and makes the GitHub release, both with the notes
-# in CHANGELOG.md.
+# from that version's section of CHANGELOG.md.
 name: Release
 
 on:
@@ -21,4 +21,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # The packager uses the whole file as the notes, so leave only this version's section in it.
+      - name: Keep only this version's notes
+        run: |
+          awk -v heading="# AskBot ${GITHUB_REF_NAME#v}" '/^# AskBot /{on = ($0 == heading)} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || { echo "CHANGELOG.md has no section for $GITHUB_REF_NAME"; exit 1; }
+          cp "$RUNNER_TEMP/notes.md" CHANGELOG.md
       - uses: BigWigsMods/packager@v2
