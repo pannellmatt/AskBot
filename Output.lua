@@ -15,9 +15,16 @@ local GOLD, GREY = "|cffffd100", "|cffaaaaaa"
 -- Answers go to the chat window the last /askbot was typed in (remembered per character),
 -- falling back to the default chat window.
 local outputFrame
+Out.lead = nil
 Out.outputSink = nil -- when answering someone else in chat, lines are collected here instead
 
-local function say(msg)
+local say
+function say(msg)
+    if Out.lead then -- a line to go before the answer, once there is one
+        local lead = Out.lead
+        Out.lead = nil
+        say(lead)
+    end
     if Out.outputSink then
         Out.outputSink[#Out.outputSink + 1] = msg
         return
@@ -28,6 +35,16 @@ local function say(msg)
     end
     (frame or DEFAULT_CHAT_FRAME):AddMessage(PREFIX .. msg)
 end
+
+-- While AskBot.Ask answers (Out.catchMisses), a name an answer couldn't find is noted instead of said: the question is
+-- asked again with the closest name (Questions.lua). `said` is what to say if that fails too.
+Out.catchMisses, Out.missed = false, nil
+
+local function miss(said, subject)
+    if not Out.catchMisses then return say(said) end
+    Out.missed = Out.missed or { said = said, subject = subject }
+end
+Out.miss = miss
 
 local function useChatFrameOf(editBox)
     local frame = editBox and editBox.chatFrame

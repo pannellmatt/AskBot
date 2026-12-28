@@ -1348,7 +1348,7 @@ end
 local function answerQuestCost(query, questId)
     local P = AskBot.Prices
     local id, inLog = resolveQuest(query, questId)
-    if not id then return say("I couldn't find a quest called \"" .. tostring(query) .. "\".") end
+    if not id then return Out.miss("I couldn't find a quest called \"" .. tostring(query) .. "\".", query) end
     local o = QuestDB.objectives(id) or {}
     if not (o[3] and #o[3] > 0) then
         return say(questLabel(id) .. " doesn't ask for items, so there's nothing to buy.")
@@ -1624,7 +1624,7 @@ end
 --- same spot, each with its XP and where to get it.
 function answerQuestsNear(query, questId)
     local id = questId or resolveQuest(query)
-    if not id then return say("I couldn't find a quest called \"" .. tostring(query) .. "\".") end
+    if not id then return Out.miss("I couldn't find a quest called \"" .. tostring(query) .. "\".", query) end
     local name = QuestDB.name(id) or ("quest " .. id)
     if #objectiveSpawns(id) == 0 then
         if #questObjectives(id) == 0 then

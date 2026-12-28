@@ -18,6 +18,7 @@ Gathering.lua
 Options.lua
 Compat.lua
 Data.lua
+Spelling.lua
 RecipeData.lua
 PetData.lua
 Integrations.lua
@@ -44,3 +45,4 @@ Worn.lua
 FarmTables.lua
 FarmData.lua
 FarmFinder.lua
+MobDrops.lua

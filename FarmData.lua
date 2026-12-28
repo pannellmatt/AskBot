@@ -218,6 +218,24 @@ function FarmData.Value(m, kph, skinning)
     return copper, best
 end
 
+--- What one of an item sells for now: the AH less its cut, or a vendor if that pays more. 0: nothing known. Refresh first.
+function FarmData.Price(id)
+    local quote = price and not vendorOnly[id] and price(id) or nil
+    if not quote and not vendorOnly[id] then quote = AskBot.Prices.Auction(id) end
+    return max(vendorPrice(id), quote and quote * (1 - CUT) or 0)
+end
+
+--- Everything mob `m` drops and its skins, each { item, chance, price }, and the copper a kill is worth. Refresh first.
+function FarmData.Drops(m)
+    local farm = AskBotDB and AskBotDB.farm
+    local function read(field, own)
+        local list, out = chances(m.loot, field), {}
+        for i = 1, #list, 2 do out[#out + 1] = { list[i], withYours(list[i], list[i + 1], own), FarmData.Price(list[i]) } end
+        return out
+    end
+    return read("drops", farm and farm.loot and farm.loot[m.id]), read("skins", farm and farm.skin and farm.skin[m.id]), (FarmData.Value(m, 60))
+end
+
 --- How many of an item a kill gives; nil when it's under 1 in 100.
 function FarmData.PerKill(m, item)
     local drops = chances(m.loot, "drops")

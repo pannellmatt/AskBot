@@ -694,7 +694,7 @@ ask("what does vancleef drop", { "Edwin VanCleef|r (The Deadmines) drops:", "Cap
 ask("deadmines loot", { "The Deadmines|r (levels 17-24), bosses:", "[Rhahk'Zor]", "[Edwin VanCleef]", "Entrance:" })
 ask("vancleef", "Edwin VanCleef|r (The Deadmines) drops:")
 ask("where does rockslicer drop", { "Rhahk'Zor|r", "3.9%", "The Deadmines, entrance Westfall 42.6, 71.8" })
-ask("what does hogger drop", "AtlasLoot has no loot table")
+ask("what does hogger drop", "I don't know what \"hogger\" drops")
 ask("price of linen cloth", { "AH 12s 50c", "seen today", "vendors pay 13c" })
 ask("how much is rockslicer worth", "no AH price yet")
 ask("|cffffffff|Hitem:2589::|h[Linen Cloth]|h|r price", "AH 12s 50c")
@@ -1791,7 +1791,7 @@ ask("show all skinning trainers", { "Nearest Skinning trainer", "Put 2 icons on 
 if hbd.worldIcons ~= 2 then failures = failures + 1; print("   !! FAIL: world icons " .. hbd.worldIcons) end
 ask("clear", "Pin cleared")
 if hbd.worldIcons ~= 0 then failures = failures + 1; print("   !! FAIL: icons not cleared") end
-ask("show all flying carpets", "Nothing to put on the map")
+ask("show all flying carpets", "Sorry", { "Nothing to put on the map" })
 
 -- Hearthstone: learned by using it (you arrive in Auberdine), then used for travel times
 do
@@ -3428,6 +3428,63 @@ do
             end
         end
     end
+end
+
+-- What an ordinary mob drops (MobDrops.lua), names spelt nearly right (Spelling.lua), questions without an answer.
+do
+    local function check(what, ok, got) if not ok then failures = failures + 1; print("   !! FAIL: " .. what .. " (" .. tostring(got) .. ")") end end
+    local real, savedFarm, savedMissed, savedADB = AskBot.FarmTables, AskBotDB.farm, AskBotDB.missed, AuctionDB
+    AskBotDB.farm, AskBotDB.missed, AuctionDB = nil, nil, nil
+    AskBot.FarmTables = { mobs = { "10|Defias Thug|9|10|300|20|90||1436,45,45,20,5|2318:40|2589:30,9030:2|1:1" }, items = { "9020:5000v,2589:13,9030:1v,2318:15" } }
+    -- Linen at the AH's 9s less 5%.
+    ask("what does defias thug drop", { "Defias Thug|r lvl 9-10 drops", "[Linen Cloth]", "30%", "8s 55c", "a kill at vendors", "Rare: ", "0.01%", "50s", "Skinning: ", "40%",
+        "Westfall 45.0, 45.0" }, { "AtlasLoot", "couldn't find" })
+    ask("defias thug drops", "Defias Thug|r lvl 9-10 drops")
+    ask("linen cloth drops", "Linen Cloth|r drops from")
+    ask("what does vancleef drop", "Edwin VanCleef|r (The Deadmines) drops:")
+    ask("what does defais thug drop", { "Showing", "defias thug", "for \"defais thug\"", "Defias Thug|r lvl 9-10 drops" })
+
+    -- An elite the tables leave out: Questie's drops, looked up over a few frames.
+    npcs[9448] = { "Hogger", nil, 0, nil, { [W] = { { 30, 30 } } }, 11, 11 }
+    table.insert(AskBot.Data.npcNames, { "hogger", 9448, "Hogger" })
+    table.insert(items[9030].npcDrops, 9448)
+    local function frame() for _ = 1, 10 do for _, f in ipairs(frames) do if f.scripts.OnUpdate then f.scripts.OnUpdate(f) end end end end
+    local from = #output + 1
+    ask("what does hogger drop")
+    frame()
+    local text = table.concat(output, "\n", from)
+    check("an elite's drops from Questie", text:find("Hogger|r drops, as far as Questie knows", 1, true) and text:find("Strange Note", 1, true), text)
+    local lines = AskBot.AnswerFor("what does hogger drop", { name = "Guildie", class = "MAGE", level = 20 })
+    check("someone else's question gets its answer now or not at all", lines[1] and lines[1]:find("I don't know what", 1, true), lines[1])
+    npcs[9448] = nil
+    table.remove(AskBot.Data.npcNames)
+    table.remove(items[9030].npcDrops)
+
+    ask("where can i mine coper", { "Showing", "for \"coper\"", "Copper Vein" }, { "couldn't find" })
+    ask("where is gryan stoutmantel", { "Showing", "Gryan Stoutmantle|r" }, { "Sorry" })
+    ask("where can i get linen cloths", "Linen Cloth|r drops from", { "couldn't find" })
+    ask("nearest alchmy trainer", { "Showing", "for \"alchmy trainer\"", "Alchemy trainer" }, { "Sorry" })
+    ask("where can i mine copper", "Copper Vein", { "Showing" })
+    ask("get to deadmine", { "Showing", "Quickest way to |cffffd100The Deadmines" }, { "couldn't find" })
+    ask("how do i get to redrige", { "Showing", "Quickest way to |cffffd100Redridge Mountains" })
+    check("a name spelt right is left alone", AskBot.Spelling.Fix("linen cloth", "drop") == nil and AskBot.Spelling.Fix("thanks") == nil)
+    check("a name that was found in the end isn't missed", AskBotDB.missed == nil, AskBotDB.missed and AskBotDB.missed[1] and AskBotDB.missed[1].q)
+
+    ask("missed", "No questions I couldn't answer")
+    for _ = 1, 2 do ask("What is the meaning of life?", "Sorry", { "Showing" }) end
+    ask("who gives zorblax fizzwhip", "couldn't find a quest", { "Showing" })
+    ask("missed", { "[what is the meaning of life]", " x2", "[who gives zorblax fizzwhip]" })
+    AskBot.AnswerFor("what is love", { name = "Guildie", class = "MAGE", level = 20 })
+    check("other players' questions aren't kept", #AskBotDB.missed == 2, #AskBotDB.missed)
+    ask("missed clear", "Forgot")
+    check("cleared", AskBotDB.missed == nil)
+    -- An answer called from a link, outside a question, still says what it couldn't find.
+    local n = #output
+    AskBot.Quests.answerQuest("zorblax fizzwhip", "auto")
+    check("said outside a question too", #output == n + 1, #output - n)
+    local dist = AskBot.Spelling.Distance
+    check("letters off", dist("coper", "copper", 2) == 1 and dist("mantel", "mantle", 1) == 1 and dist("abcd", "wxyz", 2) == nil and dist("same", "same", 1) == 0)
+    AskBot.FarmTables, AskBotDB.farm, AskBotDB.missed, AuctionDB = real, savedFarm, savedMissed, savedADB
 end
 
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))

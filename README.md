@@ -24,6 +24,8 @@ Built for **World of Warcraft: Forever**.
 
 ## What you can ask
 
+**Typos are fine:** when a name isn't found, AskBot answers for the closest one and says so: *Showing copper for "coper"*.
+
 ### Levelling helper
 - `/ab where should I quest next?`: the best zones for you right now, then the nearest quest givers.
 - `/ab quickest route to Loch Modan` (or `how do I get to`, `fastest way to`, `directions to`): the quickest way to the zone's flight master (else its inn or a quest giver there), using your hearthstone, known flight paths, boats and zeppelins.
@@ -139,6 +141,7 @@ AskBot knows the recipes ForeverRecipes lists for Forever (camping recipes aside
 What a boss drops, with drop rates, plus a pin on the dungeon entrance.
 
 - `/ab what does VanCleef drop`
+- `/ab what does Defias Pillager drop` (or `Defias Pillager drops`): any ordinary mob's drops with their chance and price, its best rare drops, what skinning it gives and where most of them are. Elites and rares list what Questie knows they drop. This part doesn't need AtlasLoot.
 - `/ab Deadmines loot`
 
 ### Prices *(with Auctionator)*
@@ -254,6 +257,7 @@ A free program that works from your own game data, on your own PC: a profession 
 | `/ab clear` | Remove the waypoint and any "show all" map icons |
 | `/ab again` | Ask your last question again |
 | `/ab history` | Your recent questions, as links |
+| `/ab missed` | Your questions AskBot couldn't answer, as links (`/ab missed clear` forgets them). Kept in AskBot's saved settings on your PC. |
 | `/ab hearth` | Where your hearthstone goes and when it's ready |
 | `/ab status` | AskBot's version and what it has loaded (recipe data, AtlasLoot, Auctionator, AHDB) |
 | `/ab forget flights` | Forget learned flight paths |

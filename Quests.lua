@@ -412,7 +412,7 @@ local function answerQuest(query, mode, questIds, anything)
         hits, others = D.FindByName(D.questNames, query)
     end
     if not hits then
-        say("I couldn't find " .. (anything and "anything" or "a quest") .. " called \"" .. query .. "\".")
+        Out.miss("I couldn't find " .. (anything and "anything" or "a quest") .. " called \"" .. query .. "\".", query)
         return
     end
 
@@ -509,7 +509,7 @@ local function answerItem(query, mode, hits, others)
         end
     end
     if not hits then
-        say("I couldn't find an item called \"" .. query .. "\".")
+        Out.miss("I couldn't find an item called \"" .. query .. "\".", query)
         return
     end
     local name = hits[1][3]
@@ -713,10 +713,12 @@ local function answerInstanceLoot(instance)
     sayEntrance(instance)
 end
 
---- "what does X drop": X is a boss or an instance. Returns false if nothing matched.
+--- "what does X drop": X is a boss, an instance or any other mob (MobDrops.lua). quietIfMissing: only bosses and
+--- instances, and returns false if nothing matched.
 local function answerLoot(subject, quietIfMissing)
     if AskBot.Loot.status ~= "ready" then
         if quietIfMissing then return false end
+        if AskBot.MobDrops.Answer(subject, true, true) then return true end
         lootUnavailable()
         return true
     end
@@ -729,6 +731,8 @@ local function answerLoot(subject, quietIfMissing)
         didYouMean(instOthers, "what does %s drop")
         return true
     end
+    -- A mob by its exact name beats a boss or instance with the word somewhere in its name.
+    if not quietIfMissing and not (bosses and bosses[1][1] == key) and AskBot.MobDrops.Answer(subject) then return true end
     if bosses then
         answerBossLoot(bosses[1][2])
         didYouMean(bossOthers, "what does %s drop")
@@ -740,7 +744,8 @@ local function answerLoot(subject, quietIfMissing)
         return true
     end
     if quietIfMissing then return false end
-    say("AtlasLoot has no loot table for \"" .. subject .. "\". It covers dungeon and raid bosses.")
+    if AskBot.MobDrops.Answer(subject, true) then return true end
+    Out.miss("I don't know what \"" .. subject .. "\" drops.", subject)
     return true
 end
 
@@ -784,7 +789,7 @@ local function answerPrice(query, hits)
         if not hits and query:sub(-1) == "s" then hits, others = D.FindByName(D.itemNames, query:sub(1, -2), accept) end
     end
     if not hits then
-        say("I couldn't find an item called \"" .. query .. "\".")
+        Out.miss("I couldn't find an item called \"" .. query .. "\".", query)
         return
     end
     local id = hits[1][2]
@@ -1034,7 +1039,7 @@ end
 local function answerChain(query, questId)
     if AskBot.asker then return say("That depends on which quests you've done, so it needs your own AskBot.") end
     local id, inLog = resolveQuest(query, questId, false)
-    if not id then return say("I couldn't find a quest called \"" .. tostring(query) .. "\" for you.") end
+    if not id then return Out.miss("I couldn't find a quest called \"" .. tostring(query) .. "\" for you.", query) end
     local name = QuestDB.name(id) or ("quest " .. id)
     local status = questStatus(id, inLog)
 
@@ -1087,7 +1092,7 @@ end
 local function answerAfter(query, questId)
     if AskBot.asker then return say("That depends on which quests you've done, so it needs your own AskBot.") end
     local id, inLog = resolveQuest(query, questId, true)
-    if not id then return say("I couldn't find a quest called \"" .. tostring(query) .. "\" for you.") end
+    if not id then return Out.miss("I couldn't find a quest called \"" .. tostring(query) .. "\" for you.", query) end
 
     local nexts, seen = {}, {}
     local function add(n)
@@ -1332,7 +1337,7 @@ local function answerWhoHas(query, questId)
             if questAvailable(e[2]) then ids[#ids + 1] = e[2]; name = e[3] end
         end
     end
-    if #ids == 0 then return say("I couldn't find a quest called \"" .. tostring(query) .. "\".") end
+    if #ids == 0 then return Out.miss("I couldn't find a quest called \"" .. tostring(query) .. "\".", query) end
 
     local parts = {}
     if not AskBot.asker then
@@ -1430,7 +1435,7 @@ local function answerRep(query)
     query = query:gsub("^the ", ""):gsub(" faction$", "")
     query = FACTION_ALIASES[query] or query
     local hits = D.FindByName(factionNames(), query)
-    if not hits then return say("I don't know a faction called \"" .. query .. "\" that quests give reputation with.") end
+    if not hits then return Out.miss("I don't know a faction called \"" .. query .. "\" that quests give reputation with.") end
     local fid, fname = hits[1][2], hits[1][3]
     local inLog = {}
     for _, q in ipairs(questLogEntries()) do inLog[q.id] = true end

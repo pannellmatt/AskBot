@@ -33,6 +33,8 @@ local function runInBackground(fn, onDone)
     end)
 end
 
+AskBot.RunInBackground = runInBackground
+
 local function startIndexing()
     D.status = "indexing"
     if _G.AtlasLoot then AskBot.Loot.status = "loading" end
@@ -254,7 +256,7 @@ local HELP_TOPICS = {
         "who gives [quest]", "what do I need before [quest]", "what comes after [quest]", "what do I need before Deadmines",
         "quests near [quest]", "what quests take me to Ironforge", "quests for Stormwind rep", "quest starters" } },
     { "items", "Items and places", { "where can I buy Coarse Thread", "where does Linen Cloth drop", "[shift-click an item]",
-        "target", "what does VanCleef drop", "nearest flight master", "where's my class trainer", "what weapon master teaches bows",
+        "target", "what does VanCleef drop", "what does Defias Pillager drop", "nearest flight master", "where's my class trainer", "what weapon master teaches bows",
         "where is Gryan Stoutmantle" } },
     { "gear", "Gear", { "upgrades", "upgrades legs", "upgrades as tank", "what boss drops are good for me", "is [item] an upgrade",
         "anything in my bags an upgrade" } },
@@ -268,7 +270,7 @@ local HELP_TOPICS = {
         "rogue lockpicking quests" } },
     { "group", "Group and friends", { "where is my party", "where is <name>", "who has [quest]",
         "share guild on (friends ask with !ask)" } },
-    { "commands", "Commands", { "clear", "again", "history", "hearth", "show all skinning trainers", "status", "options",
+    { "commands", "Commands", { "clear", "again", "history", "missed", "hearth", "show all skinning trainers", "status", "options",
         "version", "hints", "hints on", "forget flights", "forget prices", "debug item [item]" } },
 }
 -- Examples that change something: shown, never run by a click.
@@ -528,6 +530,8 @@ local function onSlash(msg, editBox)
             parts[#parts + 1] = makeLink(question, function() AskBot.Ask(question) end)
         end
         say("Recent questions: " .. table.concat(parts, " "))
+    elseif cmd == "missed" or cmd == "missed clear" then
+        AskBot.ShowMissed(cmd == "missed clear")
     elseif cmd:match("^debug skills") then
         say("Skill APIs: GetSkillLineInfo " .. (GetSkillLineInfo and "yes" or "no") .. ", GetProfessions "
             .. (GetProfessions and "yes" or "no") .. ", GetTradeSkillLine " .. (GetTradeSkillLine and "yes" or "no")

@@ -61,7 +61,7 @@ local INTENTS = {
     { "loot", {
         "^what does (.+) drop$", "^what do (.+) drop$", "^what drops in (.+)$", "^what drops from (.+)$",
         "^what can i get from (.+)$", "^loot from (.+)$", "^drops from (.+)$", "^loot (.+)$",
-        "^(.+) loot table$", "^(.+) loot$" } },
+        "^(.+) loot table$", "^(.+) loot$", "^(.+) drops$" } },
     { "price", {
         "^how much is (.+) worth$", "^how much are (.+) worth$", "^how much does (.+) sell for$",
         "^how much do (.+) sell for$", "^how much is (.+)$", "^how much are (.+)$", "^what is (.+) worth$",
@@ -325,6 +325,7 @@ local function answer(question)
         local places = Out.mapCapture
         Out.mapCapture = nil
         if not ok then error(err, 0) end
+        if Out.missed then return end
         if #places == 0 then return say(GREY .. "Nothing to put on the map for that.|r") end
         local MAX = 200
         local n = showOnMap(places, showAll, MAX)
@@ -446,6 +447,10 @@ local function answer(question)
     elseif intent == "after" then
         return answerAfter(subject)
     elseif intent == "loot" then
+        -- "linen cloth drops": what drops it.
+        if exactHits(D.itemNames, subject) and not exactHits(D.npcNames, subject) and not exactHits(AskBot.Loot.bossNames or {}, subject) then
+            return answerItem(subject, "drop")
+        end
         return answerLoot(subject)
     elseif intent == "price" then
         return answerPrice(subject)
@@ -498,13 +503,91 @@ local function answer(question)
     if D.FindByName(D.itemNames, subject2) then return answerItem(subject2, "get") end
     if answerLoot(subject2, true) then return end
 
-    say("Sorry, I don't know how to answer that yet. Try " .. GOLD .. (AskBot.asker and "!ask help" or "/askbot help") .. "|r.")
+    Out.miss("Sorry, I don't know how to answer that yet. Try " .. GOLD .. (AskBot.asker and "!ask help" or "/askbot help") .. "|r.", subject2)
+end
+
+-- Your own questions AskBot had no answer for, to see what to add next: AskBotDB.missed = { { q = question, n = times,
+-- t = last asked }, ... }, latest last. Only on this PC; other players' "!ask" questions aren't kept.
+local MAX_MISSED, SHOW_MISSED = 100, 10
+
+local function noteMissed(question)
+    AskBotDB = AskBotDB or {}
+    local list = AskBotDB.missed or {}
+    AskBotDB.missed = list
+    local q, n = normalize((AskBot.PlainQuestion(question))), 0
+    if q == "" then return end
+    for i = #list, 1, -1 do if list[i].q == q then n = list[i].n; table.remove(list, i) end end
+    list[#list + 1] = { q = q, n = n + 1, t = time and time() or 0 }
+    while #list > MAX_MISSED do table.remove(list, 1) end
+end
+
+--- "/ab missed", "/ab missed clear"
+function AskBot.ShowMissed(clear)
+    local list = AskBotDB and AskBotDB.missed or {}
+    if clear then
+        if AskBotDB then AskBotDB.missed = nil end
+        return say("Forgot the questions I couldn't answer.")
+    end
+    if #list == 0 then return say("No questions I couldn't answer so far.") end
+    say("Questions I couldn't answer" .. (#list > SHOW_MISSED and (" (latest " .. SHOW_MISSED .. " of " .. #list .. ")") or "") .. ":")
+    for i = #list, math.max(1, #list - SHOW_MISSED + 1), -1 do
+        local question = list[i].q
+        say("  " .. Out.makeLink(question, function() AskBot.Ask(question) end) .. (list[i].n > 1 and (GREY .. " x" .. list[i].n .. "|r") or ""))
+    end
+end
+
+--- The question with the name it couldn't find swapped for the closest one there is, and that name; nil if nothing is close.
+local function respell(question, subject)
+    if type(subject) ~= "string" or question:find("|H") then return nil end
+    local q = normalize((AskBot.PlainQuestion(question)))
+    local from, to = q:find(subject, 1, true)
+    if not from then return nil end
+    local intent
+    for _, entry in ipairs(INTENTS) do
+        for _, pattern in ipairs(entry[2]) do
+            local cap = q:match(pattern)
+            if cap and cleanSubject(cap) == subject then intent = entry[1]; break end
+        end
+        if intent then break end
+    end
+    if intent == "prep" then intent = nil end
+    local name = AskBot.Spelling.Fix(subject, intent)
+    if not name and (not intent or intent == "get") then
+        local rest = subject:match("^nearest (.+)$") or subject:match("^closest (.+)$")
+        local place = subject:match("^to (.+)$") -- "get to deadmine"
+        name = rest and AskBot.Spelling.Fix(rest) or place and AskBot.Spelling.Fix(place, "chain")
+        rest = rest or place
+        if name then from = to - #rest + 1 end
+    end
+    if name then return q:sub(1, from - 1) .. name .. q:sub(to + 1), name, q:sub(from, to) end
+end
+
+--- Answers, and when a name isn't found tries once more with the closest one ("Showing copper for \"coper\"").
+local function answerOrRespell(question)
+    Out.catchMisses, Out.missed, Out.lead = true, nil, nil
+    local ok, err = pcall(function()
+        answer(question)
+        local first = Out.missed
+        if not first then return end
+        Out.missed = nil
+        local again, name, typed = respell(question, first.subject)
+        if again then
+            Out.lead = GREY .. "Showing|r " .. GOLD .. name .. "|r " .. GREY .. "for \"" .. typed .. "\"|r"
+            answer(again)
+            Out.lead = nil
+            if not Out.missed then return end
+        end
+        say(first.said)
+        if not AskBot.asker then noteMissed(question) end
+    end)
+    Out.catchMisses, Out.missed, Out.lead = false, nil, nil
+    if not ok then error(err, 0) end
 end
 
 function AskBot.Ask(msg)
     if D.status == "ready" then
         -- Report errors in chat but still hand them to the error handler, so BugSack sees them.
-        xpcall(function() answer(msg) end, function(err)
+        xpcall(function() answerOrRespell(msg) end, function(err)
             say("Something went wrong answering that: " .. tostring(err))
             if geterrorhandler then geterrorhandler()(err) end
         end)
@@ -555,7 +638,7 @@ function AskBot.AnswerFor(question, asker)
     if D.status ~= "ready" then return { "I'm still starting up, ask again in a moment." } end
     local lines = {}
     Out.outputSink, AskBot.asker, D.originOverride = lines, asker, asker.origin or false
-    local ok, err = pcall(answer, question)
+    local ok, err = pcall(answerOrRespell, question)
     Out.outputSink, AskBot.asker, D.originOverride = nil, nil, nil
     if not ok then
         if geterrorhandler then geterrorhandler()(err) end

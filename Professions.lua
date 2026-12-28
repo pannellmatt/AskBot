@@ -1328,8 +1328,8 @@ local function professionQuestion(q, isServiceQuestion)
                 return true
             end
             if pattern ~= "^how do i make (.+)$" and pattern ~= "^how to make (.+)$" and pattern ~= "^can i make (.+)$" then
-                say(next(recordedProfessions()) and ("None of your recipes makes \"" .. s .. "\".")
-                    or "Open your profession window once so I can read your recipes, then ask again.")
+                if next(recordedProfessions()) then Out.miss("None of your recipes makes \"" .. s .. "\".", s); return true end
+                say("Open your profession window once so I can read your recipes, then ask again.")
                 return true
             end
         end
