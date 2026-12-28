@@ -21,6 +21,8 @@ local HOME = {
     Horde = { [1411] = true, [1412] = true, [1420] = true, [1421] = true, [1413] = true, [1454] = true, [1456] = true, [1458] = true },
 }
 
+Finder.HOME = HOME
+
 local GRIND = { "^where should i grind", "^where can i grind", "^where do i grind", "^where to grind", "^what should i grind",
     "^best grind", "^grind$", "^grinding$", "^grind spots?$", "^grinding spots?$", "^best place to grind", "^best places to grind",
     "^best spot to grind", "^where should i farm xp$", "^best xp farm" }
@@ -98,6 +100,21 @@ function Finder.Pace(level)
     if pace.fights == 0 then return all end
     pace.other = all.other
     return pace
+end
+
+--- What your last kills gave: XP a kill without the rested bonus, seconds from kill to kill (nil: too few in a row) and
+--- the level they were made at; nil without enough. This level's, else the nearest lower one's within PACE_LEVELS.
+function Finder.OwnPace(level)
+    for l = level, math.max(1, level - PACE_LEVELS), -1 do
+        local x, xs, p, s = 0, 0, 0, 0
+        for _, levels in pairs(myKills()) do
+            local e = levels[l]
+            for _, k in ipairs({ e or false, e and e.b or false }) do
+                if k then x, xs, p, s = x + (k.x or 0), xs + (k.xs or 0), p + (k.p or 0), s + (k.s or 0) end
+            end
+        end
+        if x >= MIN_TIMED and xs > 0 then return xs / x, p >= MIN_TIMED and s / p or nil, l end
+    end
 end
 
 local function blend(usual, weight, seen, count) return (weight * usual + count * seen) / (weight + count) end

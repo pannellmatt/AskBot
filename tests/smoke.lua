@@ -323,6 +323,9 @@ local objects = { [500] = { "Wanted Poster", { [W] = { { 53, 52 } } } }, [501] =
     [1618] = { "Peacebloom", { [W] = { { 55, 45 } } } },
     [439558] = { "Cold Iron Deposit", { [RR] = { { 10, 90 } } } },
     [92015] = { "Summoning Circle", { [SW] = { { 25, 77 } } } },
+    -- Mailboxes: one with a side, two without (a Horde city's, and a neutral one far off)
+    [142075] = { "Mailbox", { [SW] = { { 60, 60 } } }, 12 }, [696264] = { "Mailbox", { [OG] = { { 50, 50 } } } },
+    [556646] = { "Mailbox", { [W] = { { 52, 53 } } } }, [140908] = { "Mailbox", {} }, [143981] = { "Mailbox", { [W] = { { 51, 50 } } }, 29 },
     [502] = { "Strange Lockbox", { [W] = { { 20, 20 } } } },    -- Questie links the wrong half to it
 }
 -- Skills: Mining 70, no Herbalism
@@ -379,6 +382,7 @@ ObjectDB = {
     GetAllIds = function() return ids(objects) end,
     name = function(id) return objects[id] and objects[id][1] end,
     spawns = function(id) return objects[id][2] end,
+    factionID = function(id) return objects[id][3] end,
 }
 LibQuestieDB = {
     RequireContract = function() return true end,
@@ -3488,6 +3492,77 @@ do
     local dist = AskBot.Spelling.Distance
     check("letters off", dist("coper", "copper", 2) == 1 and dist("mantel", "mantle", 1) == 1 and dist("abcd", "wxyz", 2) == nil and dist("same", "same", 1) == 0)
     AskBot.FarmTables, AskBotDB.farm, AskBotDB.missed, AuctionDB = real, savedFarm, savedMissed, savedADB
+end
+
+-- Common.lua: levels, XP to level, what you can craft, mailboxes, how long to a place, and what to ask instead.
+do
+    local function check(name, ok, got) if not ok then failures = failures + 1; print("   !! FAIL: common: " .. name .. " (" .. tostring(got) .. ")") end end
+    local keep = { AskBotCharDB.professions, AskBotDB.farm, AskBotDB.missed, AskBot.ProfessionSkill, UnitXP, UnitXPMax, GetXPExhaustion, GetMaxPlayerLevel }
+    AskBotDB.missed, AskBotDB.farm = nil, nil
+
+    for _, q in ipairs({ "what level is deadmines", "what level is the deadmines?", "vc level", "deadmines levels", "what level should I be for vc" }) do
+        ask(q, { "The Deadmines|r: level ", "[quests]" }, { "Sorry", "don't know" })
+    end
+    ask("what level is defias thug", "Defias Thug|r: level 9-10.")
+    ask("what level is stormwind", "Stormwind City|r is a city")
+    ask("what level is deadmins", { "Showing", "The Deadmines|r: level " })
+    ask("what level is zorblax fizzwhip", "I don't know what level \"zorblax fizzwhip\" is.")
+    ask("zones for my level", nil, { "I don't know what level", "is a city" })
+    C_Map.GetMapLevels = function(map) if map == 1436 then return 10, 20 end return 0, 0 end
+    ask("what level is westfall", "Westfall|r: level 10-20.")
+    ask("westfall level range", "Westfall|r: level 10-20.")
+    C_Map.GetMapLevels = nil
+    local lo, hi = AskBot.Data.LevelBand({ 10, 12, 13, 60 })
+    check("a stray level doesn't stretch the band", lo == 10 and hi == 13, tostring(lo) .. "-" .. tostring(hi))
+
+    ask("how long to redridge", { "Quickest way to |cffffd100Redridge Mountains|r, ~" }, { "Sorry" })
+    ask("how far is the deadmines", "Quickest way to |cffffd100The Deadmines|r, ")
+    ask("how far away is gryan stoutmantle", "Gryan Stoutmantle|r", { "Sorry" })
+
+    ask("where is the mailbox", { "Nearest Mailbox:", "Westfall 52.0, 53.0", "Stormwind City 60.0, 60.0" }, { "Orgrimmar", "Westfall 51.0" })
+    ask("nearest mail box", "Westfall 52.0, 53.0")
+    faction = "Horde"
+    ask("mailbox", { "Westfall 51.0, 50.0" }, { "Stormwind City 60" })
+    faction = "Alliance"
+
+    UnitXP, UnitXPMax, GetXPExhaustion = function() return 4000 end, function() return 10000 end, function() return 2000 end
+    ask("how much xp to level", { "6,000 XP|r to level 21 (40% done, 2,000 rested)", "once I've seen a few" })
+    AskBotDB.farm = { v = 3, loot = {}, skin = {}, chars = { [AskBot.Farm.CharKey()] = { kills = {
+        [1] = { [20] = { n = 6, f = 60, p = 3, s = 90, x = 6, xs = 1200, b = { n = 4, f = 40, p = 3, s = 90, x = 4, xs = 800 } }, [19] = { n = 9, f = 9, p = 9, s = 9, x = 9, xs = 9 } } } } } }
+    -- 200 XP a kill: 2,000 rested go in 5 kills of 400, the other 4,000 in 20; 30 s a kill.
+    ask("how long to level", { "About |cffffd10025 kills|r, ~13 min", "(200 XP each before rested XP)" }, { "at level 19", "Quickest way" })
+    units.player[4] = 22
+    ask("how many kills to level", "going by your last kills at level 20")
+    units.player[4] = 60
+    ask("xp to level", "as high as it goes")
+    units.player[4] = 20
+    check("rested covers it all", AskBot.Common.KillsFor(1000, 100, 5000) == 5, AskBot.Common.KillsFor(1000, 100, 5000))
+    check("not rested", AskBot.Common.KillsFor(1000, 100, 0) == 10)
+    check("XP and crafts are personal", AskBot.IsPersonalQuestion("how much xp to level") and AskBot.IsPersonalQuestion("what can I craft")
+        and not AskBot.IsPersonalQuestion("what level is deadmines") and not AskBot.IsPersonalQuestion("nearest mailbox"))
+
+    AskBot.ProfessionSkill = function(prof) return prof ~= "Alchemy" and 50 or false end
+    local cloth, thread = { id = 2589, count = 2 }, { id = 2320, count = 1 }
+    AskBotCharDB.professions = {
+        Tailoring = { recipes = { a = { name = "Zz Bag", diff = "optimal", reagents = { cloth, thread } }, b = { name = "Aa Bolt", diff = "trivial", reagents = { cloth } },
+            c = { name = "Unreadable Robe", diff = "optimal", reagents = { { name = "Mystery", count = 1 } } } } },
+        Alchemy = { recipes = { d = { name = "Old Potion", diff = "optimal", reagents = { cloth } } } } }
+    ask("what can i craft", "don't make anything you know")
+    bags[2589], bags[2320] = 7, 2
+    local text = ask("what can I craft?", { "Zz Bag", " x2", "Aa Bolt", " x3", "counted alone" }, { "Unreadable", "Old Potion", "Sorry" })
+    check("best skill-up first", (text:find("Zz Bag") or 9e9) < (text:find("Aa Bolt") or 0))
+    ask("what can i make with tailoring", "Zz Bag")
+    ask("what can i cook", "Open your Cooking window once")
+    bags[2589], bags[2320] = nil, nil
+    AskBotCharDB.professions = nil
+    ask("what can i craft", "Open your profession window once")
+
+    ask("tell me about grinding quickly", { "Sorry", "You could ask:", "[where should I grind]" })
+    ask("what is the meaning of life", "Sorry", { "You could ask" })
+    for _, e in ipairs(AskBot.Common.Suggest("clear reset forget prices")) do check("nothing that changes something", not AskBot.HELP_NO_CLICK[e], e) end
+    local lines = AskBot.AnswerFor("tell me about grinding quickly", { name = "Guildie", class = "MAGE", level = 20 })
+    check("one line for other players", #lines == 1, #lines)
+    AskBotCharDB.professions, AskBotDB.farm, AskBotDB.missed, AskBot.ProfessionSkill, UnitXP, UnitXPMax, GetXPExhaustion, GetMaxPlayerLevel = unpack(keep, 1, 8)
 end
 
 print(failures == 0 and "\nALL PASSED" or ("\n" .. failures .. " FAILURE(S)"))

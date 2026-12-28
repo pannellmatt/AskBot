@@ -163,6 +163,8 @@ local function uiMapFor(areaId)
     return m or nil
 end
 
+D.UiMapFor = uiMapFor
+
 --- The zone map you're in; sub-zone maps (towns, caves) roll up to their zone.
 function D.CurrentZoneMap()
     local mapId = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
@@ -233,20 +235,22 @@ end
 --- follow Forever's changes (Scarlet Monastery is 33-38 there; AtlasLoot still says 26-45).
 --- Returns low, high, or nil for an area that isn't a dungeon with quests.
 local DUNGEON_LEVEL_SHARE = 0.75
+function D.LevelBand(levels)
+    table.sort(levels)
+    local count = math.ceil(#levels * DUNGEON_LEVEL_SHARE)
+    local low, high = levels[1], levels[count]
+    for first = 2, #levels - count + 1 do
+        local last = first + count - 1
+        if levels[last] - levels[first] < high - low then low, high = levels[first], levels[last] end
+    end
+    return low, high
+end
+
 function D.DungeonLevels(areaId)
     local d = dungeonFor(areaId)
     local levels = d and d.questLevels
     if not levels or #levels == 0 then return nil end
-    if not d.levels then
-        table.sort(levels)
-        local count = math.ceil(#levels * DUNGEON_LEVEL_SHARE)
-        local low, high = levels[1], levels[count]
-        for first = 2, #levels - count + 1 do
-            local last = first + count - 1
-            if levels[last] - levels[first] < high - low then low, high = levels[first], levels[last] end
-        end
-        d.levels = { low, high }
-    end
+    if not d.levels then d.levels = { D.LevelBand(levels) } end
     return d.levels[1], d.levels[2]
 end
 
@@ -421,6 +425,23 @@ end
 
 local YIELD_EVERY = 400
 
+-- Mailboxes, as places like the NPC services. Questie gives the older ones a faction template, but the ones Forever added
+-- none: those belong to the side whose home zone they're in, else to both.
+local MAILBOX_SIDE = { [12] = "A", [55] = "A", [80] = "A", [29] = "H", [104] = "H", [68] = "H" }
+local function addMailboxes(mailboxIds)
+    local list, home = {}, AskBot.FarmFinder.HOME
+    for _, id in ipairs(mailboxIds) do
+        local place = D.ObjectPlace(id)
+        local at = place and place.spawns[1]
+        if at then
+            local side = MAILBOX_SIDE[ObjectDB.factionID and ObjectDB.factionID(id) or 0]
+            place.faction = side or home.Alliance[at.uiMapId] and "A" or home.Horde[at.uiMapId] and "H" or "AH"
+            list[#list + 1] = place
+        end
+    end
+    D.byTarget.mailbox = list
+end
+
 function D.BuildIndex()
     local npcIds, questIds, itemIds = NpcDB.GetAllIds(), QuestDB.GetAllIds(), ItemDB.GetAllIds()
     local objectIds = ObjectDB.GetAllIds and ObjectDB.GetAllIds() or {}
@@ -517,10 +538,12 @@ function D.BuildIndex()
         step()
     end
 
-    -- Gathering nodes: mining veins, herbs, fishing schools
+    -- Gathering nodes: mining veins, herbs, fishing schools; and the mailboxes
+    local mailboxIds = {}
     for i = 1, #objectIds do
         local id = objectIds[i]
         local name = ObjectDB.name(id)
+        if name == "Mailbox" then mailboxIds[#mailboxIds + 1] = id end
         local def = name and AskBot.GatherNodeFor(name)
         if def then
             local node = D.gather[name]
@@ -534,6 +557,8 @@ function D.BuildIndex()
         end
         step()
     end
+
+    addMailboxes(mailboxIds)
 
     -- Quest givers and level ranges, for "quests near me"
     loadDungeons()

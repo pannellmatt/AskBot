@@ -113,7 +113,7 @@ local function clearPins()
 end
 
 local function placePin(place, spawn, label)
-    local title = place.name .. (label and (" (" .. label .. ")") or "")
+    local title = place.name .. (label and label ~= place.name and (" (" .. label .. ")") or "")
     local x, y = spawn.x / 100, spawn.y / 100
 
     if TomTom and TomTom.AddWaypoint then

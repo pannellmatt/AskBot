@@ -234,7 +234,8 @@ local function exactHits(list, query)
     if hits and hits[1][1] == D.NameKey(query) then return hits, others end
 end
 
-local NPC_PREFIXES = { "where is ", "where are ", "who is ", "find ", "where can i find ", "where do i find " }
+local NPC_PREFIXES = { "how long does it take to get to ", "how long will it take to get to ", "how long to get to ", "how long is it to ",
+    "how long to ", "how far away is ", "how far is it to ", "how far is ", "how far to ", "where is ", "where are ", "who is ", "find ", "where can i find ", "where do i find " }
 
 -- Answers for each SPECIAL entry, given the pattern's capture and the question. (A table, not
 -- an if-chain in answer(): Lua allows a function at most 60 upvalues.)
@@ -335,6 +336,8 @@ local function answer(question)
         return say("Put " .. n .. " icon" .. (n == 1 and "" or "s") .. " on your map" .. (total > n and (" (first " .. n .. " of " .. total .. ")") or "")
             .. GREY .. ". Click one to pin it; /ab clear removes them.|r")
     end
+
+    if not itemId and AskBot.Common.question(q) then return end
 
     -- "what weapon master teaches bows", "where do I learn daggers"
     local wmKind, wmSkill = AskBot.WeaponMasters.Question(q)
@@ -578,6 +581,7 @@ local function answerOrRespell(question)
             if not Out.missed then return end
         end
         say(first.said)
+        if first.said:find("^Sorry") then AskBot.Common.SaySuggestions(question) end
         if not AskBot.asker then noteMissed(question) end
     end)
     Out.catchMisses, Out.missed, Out.lead = false, nil, nil
@@ -613,7 +617,7 @@ function AskBot.IsPersonalQuestion(question)
         or AskBot.Levelling.questsToSubject(q) or AskBot.Levelling.reagentQuestsQuestion(q)
         or AskBot.Levelling.costSubject(q) or AskBot.Levelling.lockpickQuestsQuestion(q) then return true end
     if question:find("|Hquest") and AskBot.Levelling.costWords(wordsOutsideLinks(question)) then return true end
-    if personalProfession(q) then return true end
+    if personalProfession(q) or AskBot.Common.personal(q) then return true end
     if AskBot.Sales.question(q) or AskBot.Sales.tipsQuestion(q) then return true end -- the owner's auction income
     if AskBot.FarmFinder.question(q) then return true end -- their level and kill times
     if HEARTH_QUESTIONS[q] then return true end

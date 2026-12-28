@@ -1712,6 +1712,9 @@ local ROUTE_PATTERNS = {
     "^take me to (.+)$", "^travel to (.+)$", "^way to (.+)$", "^go to (.+)$", "^get to (.+)$",
     "^how can i get to (.+)$", "^how do i reach (.+)$", "^path to (.+)$", "^getting to (.+)$",
     "^get me to (.+)$", "^going to (.+)$", "^directions for (.+)$",
+    "^how long does it take to get to (.+)$", "^how long will it take to get to (.+)$", "^how long to get to (.+)$",
+    "^how long to go to (.+)$", "^how long is it to (.+)$", "^how long to (.+)$", "^how far is it to (.+)$",
+    "^how far away is (.+)$", "^how far is (.+)$", "^how far to (.+)$",
 }
 
 --- Where to aim for in a zone: its friendly flight masters (the town), else its innkeepers,
@@ -1760,7 +1763,7 @@ local function routeSubject(q)
     for _, pattern in ipairs(ROUTE_PATTERNS) do
         local s = q:match(pattern)
         if s then
-            s = s:gsub("^get to ", ""):gsub("^go to ", ""):gsub("^the ", ""):gsub(" from here$", ""):gsub(" now$", "")
+            s = s:gsub("^get to ", ""):gsub("^go to ", ""):gsub("^the ", ""):gsub(" from here$", ""):gsub(" now$", ""):gsub(" away$", "")
             -- A dungeon by its whole or short name ("wailing caverns", "wc"): its entrance.
             local d = AskBot.Quests.findDungeon(s, true)
             if d and D.DungeonEntranceSpawns(d.areaId) then return s, d end
