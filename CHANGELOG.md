@@ -1,3 +1,28 @@
+# AskBot 1.14.0
+
+**New**
+- Ask what any mob drops: `/ab what does Defias Pillager drop` lists its drops with their chance and price, its best rare drops, what skinning it gives, and where most of them are. For elites and rares you get what Questie knows.
+- Typos are fine. If AskBot can't find a name, it answers for the closest one and says so: `/ab where can I mine coper` shows copper.
+- `/ab nearest mailbox`, with a pin.
+- `/ab how much xp to level`: what's left, your rested XP, and about how many kills and minutes that is, going by your own recent kills.
+- `/ab what level is Deadmines`: the levels of a dungeon, zone, mob, item or quest.
+- `/ab what can I craft`: what the mats in your bags make and how many times, best for skill-ups first.
+- `/ab how long to Stormwind` and `/ab how far is Darkshore` give the travel time and the quickest way.
+- When AskBot has no answer, it suggests up to three questions to try instead.
+- `/ab missed` lists your questions it couldn't answer. The list stays on your PC, and `/ab missed clear` empties it.
+- AskBot saves each farming session of 10 or more solo kills: where, how long, and the loot and XP. The planner (in the GitHub repository) can show them. They stay in AskBot's saved settings on your PC.
+
+**Fixed**
+- "How to get to" a person looked for the wrong name and found nothing.
+
+Restart the game after updating: a /reload doesn't pick up the new files.
+
+Recipe data: ForeverRecipes 2.15.8 (no recipes changed). Farm data: forever-db 2026.12.23.309 (unchanged).
+
+---
+
+[![Support AskBot on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20AskBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mpannell) Enjoying AskBot? You can [support it on Ko-fi](https://ko-fi.com/mpannell).
+
 # AskBot 1.13.0
 
 **New**

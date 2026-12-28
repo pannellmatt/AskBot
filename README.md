@@ -129,7 +129,7 @@ The nearest node, the zones with the most nodes, and whether your skill is high 
 ![Worth selling today: items priced well above usual, and a craft with a margin](media/screenshots/sales-tips.png)
 
 ### Professions
-AskBot knows the recipes ForeverRecipes lists for Forever (camping recipes aside), including Forever's new ones: what it makes, its reagents, the skill it's orange, yellow, green and grey at on Forever, what trainers charge for it, the pattern, plan or formula that teaches it, and any specialisation it needs. This data comes built in, taken from **ForeverRecipes** 2.15.5 (you don't need it installed; if you have a newer ForeverRecipes, `/ab status` says so). About 45 recipes have no known trainer or recipe item; AskBot only suggests those once you know them. Open each profession window once so AskBot knows your skill and which recipes you've already learned.
+AskBot knows the recipes ForeverRecipes lists for Forever (camping recipes aside), including Forever's new ones: what it makes, its reagents, the skill it's orange, yellow, green and grey at on Forever, what trainers charge for it, the pattern, plan or formula that teaches it, and any specialisation it needs. This data comes built in, taken from **ForeverRecipes** 2.15.8 (you don't need it installed; if you have a newer ForeverRecipes, `/ab status` says so). About 45 recipes have no known trainer or recipe item; AskBot only suggests those once you know them. Open each profession window once so AskBot knows your skill and which recipes you've already learned.
 
 - `/ab recipe for Linen Bag` (or `how do I learn …`, `pattern for …`, `where do I get the plans for …`): where to get the pattern, plan, formula or recipe: vendors, drops and quests, with pins. If no recipe item teaches it, a trainer does.
 - `/ab what can I craft` (or `what can I make with tailoring`, `what can I cook`): what the mats in your bags make and how many times, best for skill-ups first. Click one for its mats.
@@ -289,7 +289,7 @@ AskBot stands on the shoulders of **Questie** and **QuestieDB** (data), **HereBe
 
 The farm answers' mobs, spots, drop chances, coin and vendor prices (`FarmTables.lua`) are made from **[forever-db](https://github.com/foreverfraddons/forever-db)** by Fatedfr (GPL-3.0), itself built on QuestieDB, VMaNGOS, cMaNGOS, AllTheThings, pfQuest and others. The loot counts in it are by **[Drop Tables contributors](https://github.com/valcheffnet/DropTables)** (CC BY-SA 4.0), changed by AskBot: blended with usual chances and trimmed to ordinary mobs. All notices are in `FarmTables-LICENSES.txt`.
 
-Recipe data (`RecipeData.lua`) is baked from **ForeverRecipes** 2.15.5 by Ismail and contributors (GPL-3.0), which draws on WoW Forever client data and the [CMaNGOS Classic DB](https://github.com/cmangos/classic-db) (GPL-3.0). `tools/frbake.lua` rebuilds it when ForeverRecipes updates, and `tools/checkdata.lua` says when it is behind.
+Recipe data (`RecipeData.lua`) is baked from **ForeverRecipes** 2.15.8 by Ismail and contributors (GPL-3.0), which draws on WoW Forever client data and the [CMaNGOS Classic DB](https://github.com/cmangos/classic-db) (GPL-3.0). `tools/frbake.lua` rebuilds it when ForeverRecipes updates, and `tools/checkdata.lua` says when it is behind.
 
 Hunter pet data (`PetData.lua`) is baked from [**TrueshotLodge**](https://github.com/chazlander/TrueshotLodge) by Chazlander (MIT): every pet ability rank and the beasts that teach it on WoW Forever, with player-verified tames. `tools/tslbake.lua` rebuilds it.
 
