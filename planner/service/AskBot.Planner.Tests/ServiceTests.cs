@@ -186,6 +186,15 @@ public sealed class HttpTests : ServiceFixture
         Assert.False(data.Headers.Contains("Access-Control-Allow-Origin"));
     }
 
+    [Fact]
+    public async Task A_page_opened_as_a_file_can_tell_the_service_is_running()
+    {
+        using var here = await _http.GetAsync("/api/here");
+        Assert.Equal(HttpStatusCode.NoContent, here.StatusCode);
+        Assert.Equal("cross-origin", here.Headers.GetValues("Cross-Origin-Resource-Policy").Single());
+        Assert.Empty(await here.Content.ReadAsByteArrayAsync());
+    }
+
     [Theory]
     [InlineData("/", HttpStatusCode.OK)]
     [InlineData("/index.html", HttpStatusCode.OK)]

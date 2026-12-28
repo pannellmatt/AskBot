@@ -131,6 +131,14 @@ public static class PlannerApp
         app.MapGet("/data.js", (HttpContext c, BuildService b) => Data(c, b.Current?.DataJs));
         app.MapGet("/sales.js", (HttpContext c, BuildService b) => Data(c, b.Current?.SalesJs));
 
+        // For status.js on a page opened as a file: says only that the service is running, so any page may load it.
+        app.MapGet("/api/here", (HttpContext c) =>
+        {
+            c.Response.Headers.CacheControl = "no-store";
+            c.Response.Headers["Cross-Origin-Resource-Policy"] = "cross-origin";
+            return Results.NoContent();
+        });
+
         app.MapGet("/api/status", (HttpContext c, BuildService b, WorldService w, SourceFiles s) =>
         {
             c.Response.Headers.CacheControl = "no-store";

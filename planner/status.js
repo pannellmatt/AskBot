@@ -1,7 +1,23 @@
 // planner/status.js: the service's status line on each page: how old the data is, build errors, Rebuild now.
-// Does nothing when the page is opened as a file (update.cmd), where there is no service.
+// Opened as a file (update.cmd), the page shows data.js as it was last built: if the service is running, link to its page instead.
 (function () {
   "use strict";
+  if (location.protocol === "file:") {
+    const service = "http://127.0.0.1:5187/";
+    // The answer can't be read from here, only that there was one.
+    fetch(service + "api/here", { mode: "no-cors", cache: "no-store" }).then(() => {
+      const box = document.createElement("div"), a = document.createElement("a");
+      box.className = "warn"; box.style.margin = "8px 0 0";
+      a.textContent = "Open the live planner"; a.style.color = "var(--accent)";
+      // The settings are in the address and change as you use the page, so take them when the link is used.
+      const aim = () => { a.href = service + location.pathname.split("/").pop() + location.search; };
+      for (const e of ["pointerdown", "focus", "click"]) a.addEventListener(e, aim);
+      aim();
+      box.append("This is the file copy, which only updates when you run update.cmd. The planner service is running and has newer data as the game saves it. ", a);
+      document.querySelector("header").append(box);
+    }, () => {}); // Not running: the file copy is all there is.
+    return;
+  }
   if (!/^https?:$/.test(location.protocol)) return;
   const nav = document.getElementById("nav"); // Pages that need the service: linked only here.
   if (nav) for (const [href, name] of [["grind.html", "Grind"], ["farm.html", "Farm Planner"], ["myfarms.html", "My Farms"], ["upgrades.html", "Upgrade Finder"]]) {

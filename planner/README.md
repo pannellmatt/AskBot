@@ -28,6 +28,7 @@ saved file is largest.
 **Run:** double-click `update.cmd`. It rebuilds `data.js` from your saved data and opens `index.html`
 in your browser. Run it again after a new AH scan (scan with AuctionDB, then `/reload` or log out so the
 game writes the scan to disk). Just reopening `index.html` works too: it uses the last `data.js`.
+If the service below is running (on its usual port), the page says so and links to the live one, with your settings.
 
 **Or run it as a service** (Windows, needs the [.NET 10 SDK](https://dotnet.microsoft.com/download) as well): `service.cmd install`
 builds it, starts it, and starts it again whenever you log in to Windows (no admin rights). Pass your `_forever_` folder after
