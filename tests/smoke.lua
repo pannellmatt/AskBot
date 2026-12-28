@@ -3466,6 +3466,9 @@ do
     ask("nearest alchmy trainer", { "Showing", "for \"alchmy trainer\"", "Alchemy trainer" }, { "Sorry" })
     ask("where can i mine copper", "Copper Vein", { "Showing" })
     ask("get to deadmine", { "Showing", "Quickest way to |cffffd100The Deadmines" }, { "couldn't find" })
+    ask("how to get to gryan stoutmantle", "Gryan Stoutmantle|r", { "couldn't find", "Showing" })
+    ask("how to get to sesame street", "anything called \"sesame street\"", { "Showing" })
+    AskBotDB.missed = nil
     ask("how do i get to redrige", { "Showing", "Quickest way to |cffffd100Redridge Mountains" })
     check("a name spelt right is left alone", AskBot.Spelling.Fix("linen cloth", "drop") == nil and AskBot.Spelling.Fix("thanks") == nil)
     check("a name that was found in the end isn't missed", AskBotDB.missed == nil, AskBotDB.missed and AskBotDB.missed[1] and AskBotDB.missed[1].q)

@@ -463,6 +463,7 @@ local function answer(question)
         end
         return answerItem(subject, intent)
     elseif intent == "get" then
+        subject = subject:gsub("^to ", "") -- "how to get to Marshal Dughan"; places were answered above
         -- "where can I get X": an item with exactly that name, else a service, else anything.
         local hits, others = exactHits(D.itemNames, subject)
         if hits then return answerItem(subject, "get", hits, others) end
@@ -551,12 +552,11 @@ local function respell(question, subject)
         if intent then break end
     end
     if intent == "prep" then intent = nil end
-    local name = AskBot.Spelling.Fix(subject, intent)
+    local going = q:sub(1, from - 1):find("get to $") -- "get to deadmine": places first
+    local name = going and AskBot.Spelling.Fix(subject, "chain") or AskBot.Spelling.Fix(subject, intent)
     if not name and (not intent or intent == "get") then
         local rest = subject:match("^nearest (.+)$") or subject:match("^closest (.+)$")
-        local place = subject:match("^to (.+)$") -- "get to deadmine"
-        name = rest and AskBot.Spelling.Fix(rest) or place and AskBot.Spelling.Fix(place, "chain")
-        rest = rest or place
+        name = rest and AskBot.Spelling.Fix(rest)
         if name then from = to - #rest + 1 end
     end
     if name then return q:sub(1, from - 1) .. name .. q:sub(to + 1), name, q:sub(from, to) end
