@@ -25,7 +25,10 @@ public sealed class UsualPrices(AuctionStore store, BuildService builds, IOption
         {
             // Your own scans count until Blizzard's data begins.
             var before = mine?.History(key.Item, key.Variant).Where(p => p.Timestamp < first).Select(p => (p.Timestamp, p.Quantity > 0 ? p.Min : 0)) ?? [];
-            if (UsualPrice.From([.. before, .. prices.Select(p => (p.At, p.Quantity > 0 ? p.Low : 0))], board.At) is { } usual) found[key] = usual;
+            if (UsualPrice.From([.. before, .. prices.Select(p => (p.At, p.Quantity > 0 ? p.Low : 0))], board.At) is not { } usual) continue;
+            List<(long, long)> lowest = [.. before, .. prices.Select(p => (p.At, p.Quantity > 0 ? p.Low : 0))];
+            List<(long, long)> counts = [.. (mine?.History(key.Item, key.Variant) ?? []).Where(p => p.Timestamp < first).Select(p => (p.Timestamp, (long)p.Quantity)), .. prices.Select(p => (p.At, (long)p.Quantity))];
+            found[key] = usual with { Week = UsualPrice.From(lowest, board.At, 7)?.Copper, Listed = UsualPrice.ListedFrom(counts, board.At) };
         }
 
         _ready[house] = (board.At, mine is not null, found);

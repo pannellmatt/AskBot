@@ -32,6 +32,12 @@ public sealed class SourceFiles(IOptions<PlannerOptions> options)
         ? [.. SavedNames.Select(n => new FileInfo(Path.Combine(folder, n)))]
         : [];
 
+    /// <summary>Each character's own AskBot file, with the recipes it knows.</summary>
+    public IReadOnlyList<FileInfo> CharacterFiles() => SavedFolder() is { } folder && Directory.GetParent(folder) is { } account
+        ? [.. account.EnumerateDirectories().Where(d => d.Name != "SavedVariables").SelectMany(realm => realm.EnumerateDirectories())
+            .Select(c => new FileInfo(Path.Combine(c.FullName, "SavedVariables", "AskBot.lua"))).Where(f => f.Exists).OrderBy(f => f.FullName, StringComparer.Ordinal)]
+        : [];
+
     public SourceState Read()
     {
         var o = options.Value;
@@ -40,7 +46,7 @@ public sealed class SourceFiles(IOptions<PlannerOptions> options)
         var others = RecipeNames.Select(n => new FileInfo(Path.Combine(recipes, n)))
             .Append(new FileInfo(Path.Combine(o.PlannerFolder, "build.lua")));
 
-        var fingerprint = Fingerprint(saved.Concat(others));
+        var fingerprint = Fingerprint(saved.Concat(CharacterFiles()).Concat(others));
         var times = saved.Where(f => f.Exists)
             .Select(f => new DateTimeOffset(f.LastWriteTimeUtc).ToUnixTimeSeconds()).ToList();
         return new SourceState(fingerprint, times.Count > 0 ? times.Max() : null);

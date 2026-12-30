@@ -27,7 +27,7 @@ public sealed class RemoteCopy(IOptions<PlannerOptions> options, SourceFiles sou
             var wait = Look;
             try
             {
-                var files = sources.SavedFiles();
+                IReadOnlyList<FileInfo> files = [.. sources.SavedFiles(), .. sources.CharacterFiles()];
                 var state = SourceFiles.Fingerprint(files);
                 if (files.Any(f => f.Exists) && tracker.Observe(state, time.GetUtcNow()) == ChangeAction.Build)
                 {

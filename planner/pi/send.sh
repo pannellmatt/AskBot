@@ -10,7 +10,7 @@ host=${ASKBOT_PI:-pi}
 # Unpacked beside the old files and then moved, so the planner never reads half a file. tar keeps the times.
 receive='set -e; cd ~/askbot; rm -r incoming 2>/dev/null || true; mkdir incoming; tar -xzf - -C incoming; cd incoming; find . -type d -exec mkdir -p "../$0/{}" \;; find . -type f -exec mv {} "../$0/{}" \;; cd ..; rm -r incoming'
 cd "$wow"
-for f in WTF/Account/*/SavedVariables/AuctionDB.lua WTF/Account/*/SavedVariables/Auctionator.lua WTF/Account/*/SavedVariables/AskBot.lua; do
+for f in WTF/Account/*/SavedVariables/AuctionDB.lua WTF/Account/*/SavedVariables/Auctionator.lua WTF/Account/*/SavedVariables/AskBot.lua WTF/Account/*/*/*/SavedVariables/AskBot.lua; do
     [ -f "$f" ] && printf '%s\n' "$f"
 done > "${TMPDIR:-/tmp}/askbot-send.txt"
 [ -z "$all" ] || printf '%s\n' Interface/AddOns/ForeverRecipes Interface/AddOns/ForeverDB Interface/AddOns/ForeverDB_Full >> "${TMPDIR:-/tmp}/askbot-send.txt"

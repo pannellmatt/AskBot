@@ -132,10 +132,14 @@ public sealed class Market
     private readonly Dictionary<int, double> _askBot;
     private readonly Dictionary<int, double> _auctionator;
     private readonly Dictionary<int, double[]> _lots;
+    private readonly Dictionary<int, double> _sellers;
 
     private Market(Dictionary<string, House> houses, Dictionary<int, double> askBot, Dictionary<int, double> auctionator, Played played, IReadOnlyList<WornGear> worn,
-        Dictionary<int, double[]> lots)
+        Dictionary<int, double[]> lots, IReadOnlyList<Crafter> crafters, Trades trades, Dictionary<int, double> sellers)
     {
+        Crafters = crafters;
+        Trades = trades;
+        _sellers = sellers;
         _lots = lots;
         Played = played;
         Worn = worn;
@@ -145,6 +149,12 @@ public sealed class Market
     }
 
     public Played Played { get; }
+
+    public IReadOnlyList<Crafter> Crafters { get; }
+    public Trades Trades { get; }
+
+    /// <summary>What a vendor asks for one of a crafting material, without limit. Null: none sells it.</summary>
+    public long? Seller(int item) => _sellers.TryGetValue(item, out var price) ? (long)Math.Ceiling(price) : null;
 
     /// <summary>What each character wore at its last logout or /reload, the last one first.</summary>
     public IReadOnlyList<WornGear> Worn { get; }
@@ -180,11 +190,20 @@ public sealed class Market
     {
         var file = JsonSerializer.Deserialize<File>(json, JsonSerializerOptions.Web) ?? throw new JsonException("prices.json is empty");
         return new Market(file.Houses.ToDictionary(h => h.Key, h => new House(h.Key, h.Value.Scan, h.Value.Items, h.Value.Daily)), file.Askbot, file.Auctionator,
-            Played.From(file.Played), [.. (file.Worn ?? []).Select(w => w.ToGear()).OrderByDescending(w => w.SavedAt)], file.Lots ?? []);
+            Played.From(file.Played), [.. (file.Worn ?? []).Select(w => w.ToGear()).OrderByDescending(w => w.SavedAt)], file.Lots ?? [],
+            [.. (file.Crafters ?? []).Select(c => new Crafter(c.Name, c.Prof, c.Rank, [.. c.Recipes.Select(r => new Recipe(r.Item, Math.Max(1, r.Made), r.Name, Pairs(r.Mats)))]))],
+            new Trades((file.Recipes ?? []).Select(r => (r.Prof, r.Item, r.Teacher, (IReadOnlyList<int>)r.Mats))), file.Sellers ?? []);
+
+        static IReadOnlyList<(int, int)> Pairs(int[] flat) => [.. flat.Chunk(2).Where(p => p is [_, > 0]).Select(p => (p[0], p[1]))];
     }
 
     private sealed record File(Dictionary<string, HouseFile> Houses, Dictionary<int, double> Askbot, Dictionary<int, double> Auctionator,
-        Played.File? Played, List<WornFile>? Worn, Dictionary<int, double[]>? Lots = null);
+        Played.File? Played, List<WornFile>? Worn, Dictionary<int, double[]>? Lots = null,
+        List<CrafterFile>? Crafters = null, List<TradeFile>? Recipes = null, Dictionary<int, double>? Sellers = null);
+
+    private sealed record CrafterFile(string Name, string Prof, int Rank, List<RecipeFile> Recipes);
+    private sealed record RecipeFile(int Item, int Made, string Name, int[] Mats);
+    private sealed record TradeFile(string Prof, int Item, int Teacher, int[] Mats);
 
     private sealed record WornFile(string Name, string Class, string Side, string Spec, int Level, long At, Dictionary<int, string> Items,
         Dictionary<int, PlainGear> Plain, List<string> Skills, List<int> Quests, Dictionary<string, int>? Ranks = null)

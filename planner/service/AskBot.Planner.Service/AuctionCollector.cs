@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace AskBot.Planner.Service;
 
 /// <summary>With ApiHouses set, saves each new snapshot Blizzard publishes of them (about hourly), and deletes old ones.</summary>
-public sealed class AuctionCollector(IOptions<PlannerOptions> options, BlizzardClient client, AuctionStore store, UsualPrices usual, DealFinder deals, TimeProvider time, ILogger<AuctionCollector> log)
+public sealed class AuctionCollector(IOptions<PlannerOptions> options, BlizzardClient client, AuctionStore store, UsualPrices usual, DealFinder deals, CraftFinder crafts, TimeProvider time, ILogger<AuctionCollector> log)
     : BackgroundService
 {
     private readonly ConcurrentDictionary<int, string?> _errors = new();
@@ -55,6 +55,7 @@ public sealed class AuctionCollector(IOptions<PlannerOptions> options, BlizzardC
 
             usual.Update(house); // Also after a start, when nothing is new.
             deals.Update(house);
+            crafts.Update(house);
             _errors[house] = null;
         }
         catch (Exception e) when (!ct.IsCancellationRequested

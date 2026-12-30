@@ -93,6 +93,7 @@ public static class PlannerApp
         builder.Services.AddSingleton<WatchList>();
         builder.Services.AddSingleton<UsualPrices>();
         builder.Services.AddSingleton<DealFinder>();
+        builder.Services.AddSingleton<CraftFinder>();
         builder.Services.AddSingleton<AuctionCollector>();
         builder.Services.AddHostedService(s => s.GetRequiredService<AuctionCollector>());
 

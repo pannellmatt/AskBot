@@ -23,6 +23,7 @@
   .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
   /* minmax(0, 1fr): a wide table scrolls in its .tw box instead of widening the page. */
   main { padding: 8px 20px 40px; }
+  .check { color: var(--ink); font-size: 14px; } tr.group td { padding-top: 16px; font-weight: 600; font-size: 14px; } .up { color: var(--green); font-weight: 600; } .fast { color: var(--orange); font-weight: 600; }
   .bar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; } .bar select { width: auto; min-width: 160px; } .bar .wide { flex: 1; min-width: 220px; max-width: 460px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
   label.f { display: block; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
@@ -97,8 +98,10 @@
 <main>
   <div class="bar">
     <label class="f"><span>Auction house</span><select id="house"></select></label>
-    <label class="f"><span>Show</span><select id="view"><option value="">Everything</option><option value="best">Best buys</option><option value="below">Well below usual</option><option value="above">Well above usual</option></select></label>
+    <label class="f"><span>Show</span><select id="view"><option value="">Everything</option><option value="demand">My crafts in demand</option><option value="crafts">All my crafts that pay</option><option value="best">Best buys</option><option value="below">Well below usual</option><option value="above">Well above usual</option></select></label>
+    <label class="f"><span>Profession</span><select id="prof"><option value="">Any</option><option value="mine">Any of mine</option></select></label>
     <label class="f wide"><span>Search</span><input id="q" type="search" placeholder="Item name, such as wool cloth or of the eagle" autocomplete="off"></label>
+    <label class="f check"><span>&nbsp;</span><input id="group" type="checkbox"> Group by profession</label>
   </div>
   <section class="panel tw" id="watch" hidden></section>
   <section class="panel" id="item" hidden></section>
@@ -112,13 +115,17 @@
   "use strict";
   const { $, esc, money, when } = window.FarmPage;
   const url = new URLSearchParams(location.search);
-  const state = { house: url.get("house") || "", q: url.get("q") || "", view: url.get("view") || "", sort: url.get("sort") || "", up: url.get("up") || "", item: url.get("item") || "", variant: url.get("variant") || "0", range: url.get("range") || "all" };
+  const state = { house: url.get("house") || "", q: url.get("q") || "", view: url.get("view") || "", prof: url.get("prof") || "", group: url.get("group") || "", sort: url.get("sort") || "", up: url.get("up") || "", item: url.get("item") || "", variant: url.get("variant") || "0", range: url.get("range") || "all" };
   const num = (n) => Math.round(n).toLocaleString();
   const DAY = 86400;
   let detail = null, body = null, watching = [];
 
   const COLS = [["name", "Item"], ["price", "Lowest"], ["median", "Median"], ["usual", "Usual lowest"], ["change", "Lowest, 24 h"], ["quantity", "Listed"], ["sold", "Sold a day"], ["traded", "Traded a day"]];
   const BEST = [["name", "Item"], ["chance", "Chance of a profit"], ["price", "Lowest"], ["usual", "Usual lowest"], ["cost", "Buy"], ["profit", "Typical profit"], ["sold", "Sold a day"]];
+  const CRAFT = [["name", "Item"], ["listed", "Listed"], ["price", "Lowest"], ["usual", "Usual lowest"], ["cost", "Mats each"], ["profit", "Profit each"], ["total", "Make"], ["sold", "Sold a day"]];
+  const crafting = () => state.view === "demand" || state.view === "crafts";
+  // Your crafts start grouped, the rest don't.
+  const grouped = () => state.group ? state.group === "yes" : crafting();
   const change = (i) => {
     if (!i.quantity || !i.minDayAgo) return '<span class="muted">—</span>';
     const p = Math.round((i.min / i.minDayAgo - 1) * 100);
@@ -159,16 +166,47 @@
   }
 
   // The order in use: chosen, or each view's own.
-  const sorted = () => state.sort || (state.view === "best" ? "chance" : state.view ? "usual" : "traded");
+  const sorted = () => state.sort || (crafting() ? "total" : state.view === "best" ? "chance" : state.view ? "usual" : "traded");
   const upward = () => state.up !== "" ? state.up === "true" : sorted() === "name" || (!state.sort && state.view === "below");
 
+  const heading = (name, count, cols) => '<tr class="group"><td colspan="' + cols + '">' + esc(name) + ' <span class="muted small">' + count + "</span></td></tr>";
+  const headers = (cols) => { const sort = sorted(), dir = upward(); return "<tr>" + cols.map(([k, name]) => '<th tabindex="0" class="sort' + (k === "name" ? "" : " n") + (k === sort ? " on" : "") + '" data-sort="' + k + '">' + name + (k === sort ? (dir ? " ↑" : " ↓") : "") + "</th>").join("") + "</tr>"; };
+
+  // What your characters can make, worth more than its mats.
+  function craftTable() {
+    const d = body, words = state.q.toLowerCase().split(/\s+/).filter(Boolean), sort = sorted(), up = upward();
+    const key = { name: (c) => c.name.toLowerCase(), listed: (c) => c.usualListed ? c.quantity / c.usualListed : null, price: (c) => c.min, usual: (c) => c.usual, cost: (c) => c.cost, profit: (c) => c.safe, total: (c) => c.safe * c.make, sold: (c) => c.soldPerDay }[sort] || ((c) => c.safe * c.make);
+    const list = d.crafts.filter((c) => (state.view === "crafts" || c.low) && (!state.prof || state.prof === "mine" || c.profession === state.prof) && words.every((w) => c.name.toLowerCase().includes(w)))
+      .sort((a, b) => { const x = key(a), y = key(b); return x == null || y == null ? (x == null) - (y == null) : (x < y ? -1 : x > y ? 1 : 0) * (up ? 1 : -1); });
+    const row = (c) => '<tr class="item' + (String(c.item) === state.item ? " sel" : "") + '" tabindex="0" data-item="' + c.item + '" data-variant="0"><td class="q' + c.quality + '">' + esc(c.name) + (c.made > 1 ? " ×" + c.made : "")
+      + '<div class="small muted" style="white-space:normal">' + esc((grouped() ? "" : c.profession + ": ") + c.who.join(", ")) + (c.low ? ' · <span class="up">Short supply</span>' : "")
+      + (c.rising ? ' · <span class="fast">Up ' + pct(c.rise) + " on last week: sell fast</span>" : "") + "<br>" + esc(c.mats.map((m) => m.count + " " + m.name).join(", ")) + '</div></td><td class="n">' + (c.quantity ? num(c.quantity) : "none") + '<div class="small muted">usually ' + (c.usualListed == null ? "?" : num(c.usualListed))
+      + '</div></td><td class="n">' + (c.min == null ? "—" : money(c.min)) + '</td><td class="n">' + money(c.usual) + '</td><td class="n">' + money(c.cost) + '</td><td class="n">' + (c.now == null ? '<span class="muted">none listed</span>' : signed(c.now) + ' <span class="small muted">now</span>')
+      + '<div class="small">' + signed(c.atUsual) + ' <span class="muted">at usual</span></div></td><td class="n">' + num(c.make) + '<div class="small">' + signed(c.safe * c.make) + '</div></td><td class="n">' + sold(c.soldPerDay) + "</td></tr>";
+    let rows;
+    if (grouped()) {
+      // The profession with the best craft first.
+      const by = {}, best = (l) => Math.max(...l.map((c) => c.safe * c.make));
+      for (const c of list) (by[c.profession] = by[c.profession] || []).push(c);
+      rows = Object.keys(by).sort((a, b) => best(by[b]) - best(by[a])).map((p) => heading(p, by[p].length, CRAFT.length) + by[p].map(row).join("")).join("");
+    } else rows = list.map(row).join("");
+    $("out").innerHTML = '<div class="small muted" style="margin-bottom:8px;white-space:normal">' + (state.view === "demand"
+      ? "What your characters can make that has at most half as many listed as usual, and still pays with all mats bought. In your scans since 24 November, crafted items in short supply at a normal price held at least 90% of it a day or two later 93 times in 100."
+      : "Everything your characters can make that sells for at least 10% more than its mats, all bought.")
+      + " Make is how many to craft, your share of a day's sales, and the profit on all of them at the lower of today's and the usual price, after the 5% cut. Prices well up on last week and over the usual one mostly fell again within a day or two, so sell those fast. Crafts worth under 10s in all are left out.</div>"
+      + (list.length ? "<table>" + headers(CRAFT) + rows + "</table>" : "")
+      + '<div class="small muted notes">' + (!d.ready ? "Still being worked out, or this auction house has too little history yet." : !d.known ? "No recipes known yet: open each profession window in game with AskBot, then /reload." : list.length ? num(list.length) + (list.length === 1 ? " craft." : " crafts.") : "Nothing like that right now.")
+      + (d.hours < 24 ? " Sold a day is worked out from only " + Math.round(d.hours) + " h so far, so Make can be well off." : "") + " Recipes come from the profession windows you've opened with AskBot.</div>";
+  }
+
   function table() {
-    const d = body, sort = sorted(), dir = String(upward()), best = state.view === "best";
-    $("out").innerHTML = (best ? tested(d.tested) : VIEWS[state.view] ? '<div class="small muted" style="margin-bottom:8px;white-space:normal">' + VIEWS[state.view] + "</div>" : "") + "<table><tr>" + (best ? BEST : COLS).map(([k, name]) => '<th tabindex="0" class="sort' + (k === "name" ? "" : " n") + (k === sort ? " on" : "") + '" data-sort="' + k + '">' + name + (k === sort ? (dir === "true" ? " ↑" : " ↓") : "") + "</th>").join("") + "</tr>"
-      + d.items.map((i) => '<tr class="item' + (String(i.item) === state.item && String(i.variant) === state.variant ? " sel" : "") + '" tabindex="0" data-item="' + i.item + '" data-variant="' + i.variant + '"><td class="q' + i.quality + '">' + esc(i.name) + (best ? '<div style="white-space:normal;color:var(--ink)">' + why(i.deal) + '</div></td><td class="n">' + pct(i.deal.chance) + '</td><td class="n">' + money(i.min) + '</td><td class="n">' + against(i) + '</td><td class="n">' + num(i.deal.buy) + " for " + money(i.deal.cost) + '<div class="small muted">up to ' + money(i.deal.upTo) + ' each</div></td><td class="n">' + (i.deal.typical == null ? "—" : signed(i.deal.typical)) + '</td><td class="n">' + sold(i.soldPerDay) + "</td></tr>" : ""
+    if (crafting()) return craftTable();
+    const d = body, best = state.view === "best";
+    $("out").innerHTML = (best ? tested(d.tested) : VIEWS[state.view] ? '<div class="small muted" style="margin-bottom:8px;white-space:normal">' + VIEWS[state.view] + "</div>" : "") + "<table>" + headers(best ? BEST : COLS)
+      + d.items.map((i, n) => (i.group && (!n || d.items[n - 1].group !== i.group) ? heading(i.group, num(d.groups[i.group]) + (d.groups[i.group] > 15 ? ", the first 15" : ""), (best ? BEST : COLS).length) : "") + '<tr class="item' + (String(i.item) === state.item && String(i.variant) === state.variant ? " sel" : "") + '" tabindex="0" data-item="' + i.item + '" data-variant="' + i.variant + '"><td class="q' + i.quality + '">' + esc(i.name) + (best ? '<div style="white-space:normal;color:var(--ink)">' + why(i.deal) + '</div></td><td class="n">' + pct(i.deal.chance) + '</td><td class="n">' + money(i.min) + '</td><td class="n">' + against(i) + '</td><td class="n">' + num(i.deal.buy) + " for " + money(i.deal.cost) + '<div class="small muted">up to ' + money(i.deal.upTo) + ' each</div></td><td class="n">' + (i.deal.typical == null ? "—" : signed(i.deal.typical)) + '</td><td class="n">' + sold(i.soldPerDay) + "</td></tr>" : ""
         + '</td><td class="n">' + (i.quantity ? money(i.min) : '<span class="muted">none listed</span>') + '</td><td class="n">' + (i.quantity ? money(i.median) : "—") + '</td><td class="n">' + against(i) + '</td><td class="n">' + change(i)
         + '</td><td class="n">' + num(i.quantity) + '</td><td class="n">' + sold(i.soldPerDay) + '</td><td class="n">' + (i.soldPerDay && i.quantity ? money(i.soldPerDay * i.median) : "—") + "</td></tr>")).join("") + "</table>"
-      + '<div class="small muted notes">' + (d.total ? (d.total > d.items.length ? "The first " + d.items.length + " of " + num(d.total) + " items: search to narrow it down." : num(d.total) + (d.total === 1 ? " item." : " items.")) : best && d.dealsReady && !d.tested ? "Not enough history on this auction house yet: it needs a few days to learn from." : best && !d.dealsReady ? "Still being worked out: try again in a minute." : state.view ? (d.usualReady ? "Nothing like that right now." : "The usual prices aren't ready yet: they need at least 2 days of prices.") : "Nothing with that name was listed today.")
+      + '<div class="small muted notes">' + (d.total ? (d.groups ? num(d.total) + " items: choose a profession to see more of it." : d.total > d.items.length ? "The first " + d.items.length + " of " + num(d.total) + " items: search to narrow it down." : num(d.total) + (d.total === 1 ? " item." : " items.")) : best && d.dealsReady && !d.tested ? "Not enough history on this auction house yet: it needs a few days to learn from." : best && !d.dealsReady ? "Still being worked out: try again in a minute." : state.view ? (d.usualReady ? "Nothing like that right now." : "The usual prices aren't ready yet: they need at least 2 days of prices.") : "Nothing with that name was listed today.")
       + (d.hours < 24 ? " Sold a day is worked out from only " + Math.round(d.hours) + " h so far, so it can be well off; the 24 h change needs a full day." : "") + "</div>";
   }
 
@@ -176,9 +214,13 @@
   async function load() {
     remember();
     const mine = ++turn, q = new URLSearchParams();
-    for (const k of ["house", "q", "view", "sort", "up"]) if (state[k]) q.set(k, state[k]);
+    for (const k of ["house", "q", "view", "prof", "sort", "up"]) if (state[k] && !(crafting() && k !== "house")) q.set(k, state[k]);
+    if (grouped() && !crafting()) q.set("group", "true");
     let r, b;
-    try { r = await fetch("/api/market?" + q); b = await r.json().catch(() => ({})); } catch (e) { r = null; }
+    try {
+      r = await fetch("/api/market?" + q); b = await r.json().catch(() => ({}));
+      if (r.ok && crafting()) { r = await fetch("/api/crafts?house=" + b.house); b = { ...b, ...await r.json().catch(() => ({})) }; }
+    } catch (e) { r = null; }
     if (mine !== turn) return;
     if (!r || !r.ok) {
       $("out").innerHTML = '<div class="warn">' + esc(!r ? "The planner service isn't answering." : b.error || "Something went wrong.") + "</div>";
@@ -189,6 +231,9 @@
     state.house = String(b.house);
     $("house").innerHTML = b.houses.map((h) => '<option value="' + h.id + '">' + esc(h.name) + "</option>").join("");
     $("house").value = state.house;
+    $("prof").innerHTML = '<option value="">Any</option><option value="mine">Any of mine</option>' + b.professions.map((p) => "<option>" + esc(p) + "</option>").join("");
+    $("prof").value = state.prof;
+    $("group").checked = grouped();
     $("dataline").textContent = "Prices as of " + when(b.at);
     table();
   }
@@ -359,7 +404,9 @@
 
   $("q").value = state.q;
   $("view").value = state.view;
-  $("view").addEventListener("change", () => { state.view = $("view").value; state.sort = state.up = ""; load(); });
+  $("view").addEventListener("change", () => { state.view = $("view").value; state.sort = state.up = state.group = ""; load(); });
+  $("prof").addEventListener("change", () => { state.prof = $("prof").value; load(); });
+  $("group").addEventListener("change", () => { state.group = $("group").checked ? "yes" : "no"; load(); });
   let typing;
   $("q").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => { state.q = $("q").value.trim(); load(); }, 200); });
   $("house").addEventListener("change", async () => { state.house = $("house").value; await load(); openItem(); });

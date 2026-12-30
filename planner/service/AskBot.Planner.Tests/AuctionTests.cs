@@ -213,6 +213,54 @@ public sealed class AuctionTests : IDisposable
     }
 
     [Fact]
+    public void A_craft_counts_all_its_mats_and_the_lower_price()
+    {
+        var recipe = new Recipe(10, 1, "Gizmo", [(1, 2), (2, 1)]);
+        var usual = new UsualPrice(10000, true) { Week = 10000, Listed = 40 };
+        Dictionary<int, IReadOnlyList<(long, int)>> ah = new() { [1] = [(100, 3), (200, 50)], [2] = [(500, 1), (900, 9)] };
+        CraftOffer? Of(long? lowest, int quantity, double sold) => CraftOffer.Of(recipe, lowest, quantity, usual, sold, i => i == 2 ? 600 : null, i => ah.GetValueOrDefault(i) ?? []);
+        // 3 crafts: 6 of the first (3 at 100, 3 at 200), and 1 at 500 before the vendor's 600 for the other 2.
+        var o = Of(20000, 20, 10)!;
+        Assert.Equal((3, (900 + 1700) / 3.0), (o.Make, o.Mats));
+        Assert.Equal(20000 * 0.99 * 0.95 - o.Mats, o.Now!.Value, 6);
+        Assert.Equal(10000 * 0.99 * 0.95 - o.Mats, o.Safe, 6);
+        Assert.True(o is { Low: true, Rising: true, Pays: true });
+        Assert.True(Of(10000, 21, 10) is { Low: false, Rising: false });
+        // None listed is the shortest supply there is, and only the usual price says anything.
+        Assert.True(Of(null, 0, 0) is { Low: true, Now: null, Make: 1, Pays: true, Rising: false });
+        // Up on last week, but not over the usual price: that isn't one to fear.
+        Assert.False(CraftOffer.Of(recipe, 9000, 20, usual with { Week = 5000 }, 10, _ => 100, _ => [])!.Rising);
+        // A few copper in all isn't worth it.
+        Assert.False(CraftOffer.Of(recipe, 200, 9, new UsualPrice(200, true), 0, _ => 10, _ => [])!.Pays);
+        // A price under the mats doesn't pay, whatever is usual.
+        Assert.False(Of(700, 5, 1)!.Pays);
+        // Never more than the mats for sale: 53 of the first make 26. And not at all without any.
+        Assert.Equal(Guesses.MostCrafts, Of(10000, 20, 1000)!.Make);
+        ah[1] = [(100, 5)];
+        Assert.Equal(2, Of(10000, 20, 1000)!.Make);
+        ah.Remove(1);
+        Assert.Null(Of(10000, 20, 10));
+    }
+
+    [Fact]
+    public void Items_go_under_the_profession_that_makes_them_and_mats_apart()
+    {
+        var trades = new Trades([("Tailoring", 10, 20, [1, 2]), ("Alchemy", 11, 0, [1]), ("Enchanting", 0, 21, [2])]);
+        Assert.Equal(["Alchemy", "Enchanting", "Tailoring"], trades.Names);
+        Assert.Equal(["Tailoring", "Tailoring", "Enchanting", Trades.Materials, Trades.Other], new[] { 10, 20, 21, 1, 99 }.Select(trades.Group));
+        Assert.True(trades.Any(1, new HashSet<string> { "Alchemy" }));
+        Assert.False(trades.Any(2, new HashSet<string> { "Alchemy" }));
+        Assert.Equal(Trades.Other, trades.Group(0)); // An enchant makes nothing.
+    }
+
+    [Fact]
+    public void Usually_listed_counts_the_times_there_were_none()
+    {
+        Assert.Equal(0, UsualPrice.ListedFrom([(T0 - 4 * Day, 5), (T0 - 3 * Day, 0), (T0 - 2 * Day, 0), (T0 - Day, 0)], T0));
+        Assert.Null(UsualPrice.ListedFrom([(T0 - Day, 5)], T0));
+    }
+
+    [Fact]
     public void A_restart_still_compares_and_a_new_day_and_old_data_are_handled()
     {
         new AuctionStore(Settings).Save(1, T0, [A(1, 5, 100)]);

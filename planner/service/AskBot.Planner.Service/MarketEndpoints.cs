@@ -6,12 +6,13 @@ namespace AskBot.Planner.Service;
 /// <summary>For market.html: GET /api/market (search one of Blizzard's auction houses), /api/market/item (its price history) and the watchlist, /api/watch.</summary>
 public static class MarketEndpoints
 {
-    private const int Most = 100;
+    private const int Most = 100, MostInGroup = 15;
 
     public static void Map(WebApplication app)
     {
         MapWatch(app);
-        app.MapGet("/api/market", async (int? house, string? q, string? sort, bool? up, string? view, HttpContext c, AuctionStore store, UsualPrices usualPrices, DealFinder finder, WorldService w, GearService g,
+        MapCrafts(app);
+        app.MapGet("/api/market", async (int? house, string? q, string? sort, bool? up, string? view, string? prof, bool? group, HttpContext c, AuctionStore store, BuildService builds, UsualPrices usualPrices, DealFinder finder, WorldService w, GearService g,
             IOptions<PlannerOptions> o, CancellationToken ct) =>
         {
             c.Response.Headers.CacheControl = "no-store";
@@ -26,8 +27,11 @@ public static class MarketEndpoints
             var deals = finder.Of(id);
             var best = deals?.Found.Where(d => d.Value.Chance >= Guesses.WorthAChance).ToDictionary() ?? [];
             var words = (q ?? "").Split(' ', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var trades = builds.Market?.Trades;
+            IReadOnlySet<string>? wanted = string.IsNullOrEmpty(prof) || trades is null ? null : prof == "mine" ? Mine(builds.Market!) : new HashSet<string> { prof };
             var found = board.Lines.Select(l => (Line: l, Name: NameOf(world, suffixes, l.Item, l.Variant)))
                 .Where(x => words.All(word => x.Name.Contains(word, StringComparison.OrdinalIgnoreCase)))
+                .Where(x => wanted is null || trades!.Any(x.Line.Item, wanted))
                 .Where(x => view != "best" || best.ContainsKey((x.Line.Item, x.Line.Variant)))
                 .Where(x => view is not ("below" or "above") || Stands(x.Line, usual) is { } r && (view == "below" ? r <= Guesses.BelowUsual : r >= Guesses.AboveUsual)).ToList();
             // The two lists start with what is furthest from its usual price.
@@ -50,8 +54,14 @@ public static class MarketEndpoints
             var sorted = sort == "name"
                 ? (up ?? true ? found.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase) : found.OrderByDescending(x => x.Name, StringComparer.OrdinalIgnoreCase))
                 : up ?? false ? found.OrderBy(x => key(x) is null).ThenBy(key) : found.OrderBy(x => key(x) is null).ThenByDescending(key);
+            // Grouped: the first few of each profession, in the order asked for.
+            var groups = group == true && trades is not null ? found.GroupBy(x => trades.Group(x.Line.Item)).ToDictionary(x => x.Key, x => x.Count()) : null;
+            var shown = groups is null ? sorted.Take(Most) : sorted.GroupBy(x => trades!.Group(x.Line.Item))
+                .OrderBy(x => x.Key == Trades.Other ? 2 : x.Key == Trades.Materials ? 1 : 0).ThenBy(x => x.Key, StringComparer.Ordinal).SelectMany(x => x.Take(MostInGroup));
             return Results.Ok(new
             {
+                professions = trades?.Names ?? [],
+                groups,
                 house = id,
                 houses = houses.OrderBy(x => x.Key).Select(x => new { id = x.Key, name = x.Value }),
                 at = board.At,
@@ -60,7 +70,7 @@ public static class MarketEndpoints
                 usualReady = usual.Count > 0,
                 tested = view == "best" ? deals?.Tested : null,
                 dealsReady = deals is not null,
-                items = sorted.Take(Most).Select(x => Row(x.Line, x.Name, world, usual, view == "best" ? deals : null)),
+                items = shown.Select(x => Row(x.Line, x.Name, world, usual, view == "best" ? deals : null, groups is null ? null : trades!.Group(x.Line.Item))),
             });
         });
 
@@ -88,6 +98,31 @@ public static class MarketEndpoints
             });
         });
     }
+
+    /// <summary>The professions your characters have.</summary>
+    private static HashSet<string> Mine(Market market) => [.. market.Crafters.Select(c => c.Profession)];
+
+    /// <summary>GET /api/crafts: every recipe your characters know that pays with its mats bought.</summary>
+    private static void MapCrafts(WebApplication app) => app.MapGet("/api/crafts", (int? house, HttpContext c, CraftFinder finder, AuctionStore store, BuildService b, WorldService w, IOptions<PlannerOptions> o) =>
+    {
+        c.Response.Headers.CacheControl = "no-store";
+        if (house is not { } id || !o.Value.ApiHouses.ContainsKey(id)) return Error("No such auction house", StatusCodes.Status404NotFound);
+        if (w.Current is not { } world) return Error(w.Error, StatusCodes.Status503ServiceUnavailable);
+        var crafts = finder.Of(id);
+        return Results.Ok(new
+        {
+            ready = crafts is not null,
+            known = b.Market?.Crafters.Sum(x => x.Recipes.Count) ?? 0,
+            hours = store.GetBoard(id)?.Hours,
+            crafts = (crafts ?? []).Where(x => x.Offer.Pays).OrderByDescending(x => x.Offer.Safe * x.Offer.Make).Select(x => new
+            {
+                x.Recipe.Item, variant = 0, x.Recipe.Made, name = NameOf(world, null, x.Recipe.Item, 0), quality = world.Names.TryGetValue(x.Recipe.Item, out var n) ? n.Quality : 1,
+                x.Profession, x.Who, min = x.Lowest, x.Quantity, x.SoldPerDay, usual = x.Usual.Copper, usualListed = x.Usual.Listed,
+                x.Offer.Make, cost = x.Offer.Mats, x.Offer.Now, atUsual = x.Offer.Usual, x.Offer.Safe, x.Offer.Low, x.Offer.Rising, x.Offer.Rise,
+                mats = x.Recipe.Mats.Select(m => new { name = NameOf(world, null, m.Item, 0), m.Count }),
+            }),
+        });
+    });
 
     private static void MapWatch(WebApplication app)
     {
@@ -145,11 +180,12 @@ public static class MarketEndpoints
         l.Quantity >= Guesses.EnoughListed && usual.TryGetValue((l.Item, l.Variant), out var u) && u.Steady && Math.Max(u.Copper, l.Min) >= Guesses.WorthALook
             ? (double)l.Min / u.Copper : null;
 
-    private static object Row(AuctionStore.Line l, string name, World world, IReadOnlyDictionary<(int Item, int Variant), UsualPrice> usual, DealFinder.Deals? deals) => new
+    private static object Row(AuctionStore.Line l, string name, World world, IReadOnlyDictionary<(int Item, int Variant), UsualPrice> usual, DealFinder.Deals? deals, string? group = null) => new
     {
         l.Item, l.Variant, name, quality = world.Names.TryGetValue(l.Item, out var n) ? n.Quality : 1,
         l.Min, l.Median, l.Quantity, l.SoldPerDay, l.MinDayAgo,
         usual = usual.TryGetValue((l.Item, l.Variant), out var u) ? u.Copper : (long?)null,
+        group,
         deal = deals?.Found.GetValueOrDefault((l.Item, l.Variant)),
     };
 

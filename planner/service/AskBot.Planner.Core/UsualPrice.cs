@@ -6,6 +6,17 @@ public readonly record struct UsualPrice(long Copper, bool Steady)
 {
     private const long Hour = 3600, Day = 86400;
 
+    /// <summary>Last week's middle lowest price, and how many were usually listed. Null: not known.</summary>
+    public long? Week { get; init; }
+    public double? Listed { get; init; }
+
+    /// <summary>The middle over time of how many were listed in the last week. Null with under a day and a half of it.</summary>
+    public static double? ListedFrom(IReadOnlyList<(long At, long Quantity)> counts, long now)
+    {
+        // One more than there were, as 0 stands for not known below.
+        return From([.. counts.Select(c => (c.At, c.Quantity + 1))], now, 7)?.Copper - 1;
+    }
+
     /// <param name="lows">Lowest prices, oldest first; each holds until the next. 0: none listed.</param>
     /// <returns>Null with under a day and a half of prices.</returns>
     public static UsualPrice? From(IReadOnlyList<(long At, long Low)> lows, long now, int days = 30)

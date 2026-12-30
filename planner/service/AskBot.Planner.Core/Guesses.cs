@@ -41,6 +41,21 @@ public static class Guesses
     /// <summary>How far the price has fallen, by the time you've sold all the market takes.</summary>
     public const double Slide = 0.3;
 
+    /// <summary>My crafts: low supply is at most this share of what is usually listed, for what usually has at least so many.</summary>
+    public const double LowSupply = 0.5, UsuallyListed = 4;
+
+    /// <summary>A profit under this share of the mats' cost goes with one undercut or lost deposit.</summary>
+    public const double CraftMargin = 0.1;
+
+    /// <summary>Less profit than this on all you'd make isn't worth listing: 10 silver.</summary>
+    public const long WorthCrafting = 1000;
+
+    /// <summary>A price this far over last week's, and over the usual one, is rising: in a month of scans those were 18% lower a day or two later.</summary>
+    public const double RisingPrice = 0.15;
+
+    /// <summary>More of one item than this isn't suggested, however many sell.</summary>
+    public const int MostCrafts = 20;
+
     public const double AuctionCut = 0.05;
     /// <summary>Seconds a fight takes, and between fights besides the run to the next mob: only until AskBot has timed yours.</summary>
     public const double KillSeconds = 20;

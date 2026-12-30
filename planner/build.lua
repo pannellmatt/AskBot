@@ -371,6 +371,47 @@ if outDir ~= here then
         for _, x in pairs(l) do n, cost = n + (x.q or 0), cost + (x.q or 0) * (x.each or 0) end
         if type(id) == "number" and n > 0 then lots[#lots + 1] = string.format('"%d":[%d,%.0f]', id, n, cost) end
     end
+    -- Every recipe's profession, what it makes, what teaches it and its mats; and mats a vendor sells without limit.
+    local all, sellers, crafters = {}, {}, {}
+    for _, r in ipairs(recipes) do
+        local mats = {}
+        for i = 1, #r.reag, 2 do mats[#mats + 1] = num(r.reag[i]) end
+        all[#all + 1] = '{"prof":' .. js(r.prof) .. ',"item":' .. num(r.item or 0) .. ',"teacher":' .. num(r.ri or 0) .. ',"mats":' .. list(mats) .. "}"
+    end
+    for id, e in pairs(vendor) do
+        local p = e.A or e.H
+        if p then sellers[#sellers + 1] = '"' .. id .. '":' .. js(p[1]) end
+    end
+    -- The recipes AskBot saw in each character's profession windows: in the characters' own saved files.
+    -- (Windows can't open a name outside its own alphabet from here: such a character is left out there.)
+    do
+        local account = sv:match("^(.*)/SavedVariables$")
+        local windows = package.config:sub(1, 1) == "\\"
+        local p = io.popen(windows and 'dir /b /s /a-d "' .. account:gsub("/", "\\") .. '\\AskBot.lua" 2>nul'
+            or "find '" .. account:gsub("'", "'\\''") .. "' -mindepth 4 -maxdepth 4 -name AskBot.lua 2>/dev/null")
+        for path in p:lines() do
+            local who = path:gsub("\\", "/"):match("/([^/]+)/SavedVariables/AskBot%.lua$")
+            local chunk = who and loadfile(path, "t")
+            local vars = {}
+            if chunk and pcall(setfenv(chunk, vars)) and type(vars.AskBotCharDB) == "table" and type(vars.AskBotCharDB.professions) == "table" then
+                for prof, x in pairs(vars.AskBotCharDB.professions) do
+                    local known = {}
+                    for _, r in pairs(type(x) == "table" and type(x.recipes) == "table" and x.recipes or {}) do
+                        if type(r) == "table" and tonumber(r.item) then
+                            local mats = {}
+                            for _, g in ipairs(r.reagents or {}) do mats[#mats + 1] = num(g.id); mats[#mats + 1] = num(g.count) end
+                            known[#known + 1] = '{"item":' .. num(r.item) .. ',"made":' .. num(r.made or 1) .. ',"name":' .. js(tostring(r.name)) .. ',"mats":' .. list(mats) .. "}"
+                        end
+                    end
+                    if prof ~= "" and #known > 0 then
+                        crafters[#crafters + 1] = '{"name":' .. js((who:gsub("%-", " "))) .. ',"prof":' .. js(tostring(prof)) .. ',"rank":' .. num(x.rank) .. ',"recipes":' .. list(known) .. "}"
+                    end
+                end
+            end
+        end
+        p:close()
+    end
+    f:write('"crafters":', list(crafters), ',\n"recipes":', list(all), ',\n"sellers":{', table.concat(sellers, ","), "},\n")
     f:write('"lots":{', table.concat(lots, ","), "},\n")
     f:write('"houses":{', table.concat(hs, ",\n"), '},\n"askbot":{', table.concat(own, ","), '},\n"auctionator":{', table.concat(other, ","), "}}\n")
     f:close()
