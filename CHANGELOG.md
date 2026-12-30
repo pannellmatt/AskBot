@@ -1,7 +1,15 @@
-# AskBot 1.15.0
+# AskBot 1.16.0
 
 **New**
 - `/ab what's low on the AH`: what you can make that has at most half as many listed as usual and sells for at least 10% more than its mats cost, after the AH cut. It shows how many are listed, how many usually are, and the profit now and at the usual price. `/ab what should I craft to sell` works too, and `/ab low supply tailoring` looks at one profession. It needs AHDB (Auction House DataBase) and a few scans of the AH, and says when your last scan is over an hour old.
+- AskBot records what you sell to vendors, for things you crafted or bought on the AH. Buying it back undoes it. `/ab sales` shows the week's total, and those items no longer count as ones you still have.
+- `/ab vendored linen bags` takes off the ones you sold before this version: all but what's in this character's bags and bank. `/ab sold 20 linen bags to a vendor` takes off a set number.
+
+**Fixed**
+- A sale whose mail came without the item's name could be recorded as a different item. AskBot now finds it from what you posted, and corrects the ones already recorded where it can.
+- A profession this character doesn't have (dropped, or another player's that you looked at) no longer stays in its recorded ones.
+
+Version 1.15.0 was never released: its changes are all here.
 
 A /reload is enough after updating.
 
