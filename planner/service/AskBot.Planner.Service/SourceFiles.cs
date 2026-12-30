@@ -43,7 +43,10 @@ public sealed class SourceFiles(IOptions<PlannerOptions> options)
         var o = options.Value;
         var saved = SavedFiles();
         var recipes = Path.Combine(o.WowFolder, "Interface", "AddOns", "ForeverRecipes");
+        var disenchant = Path.Combine(o.WowFolder, "Interface", "AddOns", "AuctionFlip", "Data");
         var others = RecipeNames.Select(n => new FileInfo(Path.Combine(recipes, n)))
+            .Append(new FileInfo(Path.Combine(disenchant, "DisenchantBands.lua"))).Append(new FileInfo(Path.Combine(disenchant, "NoDisenchant.lua")))
+            .Append(new FileInfo(Path.Combine(o.PlannerFolder, "gear.json")))
             .Append(new FileInfo(Path.Combine(o.PlannerFolder, "build.lua")));
 
         var fingerprint = Fingerprint(saved.Concat(CharacterFiles()).Concat(others));

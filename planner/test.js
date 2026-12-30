@@ -48,6 +48,26 @@ for (const [prof, mode] of [["Tailoring", "skillup"], ["Engineering", "skillup"]
   else assert(Math.abs(r.value - stepsValue) < 1, prof + ": nothing reused, so all that was made is left (" + g(r.value) + " of " + g(stepsValue) + ")");
   console.log(`${prof} ${mode}: net ${g(r.net)}, value left ${g(r.value)}, used up ${g(r.reused)}`);
 }
+// Disenchant mode: worth the mats' averages, at what they sell for or what buying them would cost; never worse than the vendor.
+{
+  const pts = (min) => [1, 2, 3, 4, 5].map((i) => [i * 43200, min, min, 1000 - i * 50]);
+  const r = (id, item, reag) => [id, "Tailoring", 1, 40, 50, 60, item, 1, false, 0, 0, false, false, "R" + id, reag];
+  const T = { houses: { "x Alliance": { side: "A", scans: [43200, 86400, 129600, 172800, 216000], items: { 90: pts(100), 91: pts(300), 80: pts(120) } } },
+    recipes: [r(1, 11, [80, 1]), r(2, 12, [80, 1]), r(3, 13, [80, 1])], recipeItems: {}, vendor: {}, sell: { 11: 20, 12: 500, 13: 60 }, names: { 90: "Dust", 91: "Essence" },
+    de: { items: { 11: "2:a:15", 12: "2:a:15" }, kinds: { "2:a:15": [1000, [[90, 1.2], [91, 0.3]]] } } };
+  const go = (o) => P.plan(T, Object.assign({ prof: "Tailoring", from: 1, to: 11, known: [1], mode: "disenchant" }, o));
+  const keep = go({ deMats: "keep" }).ranked, row = (id, l) => l.find((x) => x.r[0] === id);
+  assert(Math.abs(row(1, keep).value - (1.2 * 100 + 0.3 * 300)) < 1e-6, "kept mats count at their price: " + row(1, keep).value);
+  assert(row(2, keep).how === "vendor" && row(2, keep).value === 500, "the vendor pays more than the dust");
+  assert(row(3, keep).how === "vendor" && row(3, keep).de === null, "nothing known about it: vendor");
+  const sold = row(1, go({ deMats: "sell" }).ranked).value;
+  assert(sold > 150 && sold < 210 * 0.95 + 1e-6, "sold mats pay the cut: " + sold);
+  const only1 = go({ excluded: [2, 3], deMats: "keep" });
+  assert(Math.abs(only1.value - 210 * 10) < 1 && Math.abs(only1.deMats.find((m) => m.id === 90).n - 12) < 1e-6, "ten crafts' worth of mats");
+  assert(go({ mode: "skillup" }).ranked === null && P.plan(Object.assign({}, T, { de: undefined }), { prof: "Tailoring", from: 1, to: 11, mode: "disenchant" }).ok, "works without the addon's data");
+  if (D.de) for (const [id, kind] of Object.entries(D.de.items)) assert(D.de.kinds[kind], "a kind for item " + id);
+  console.log("DISENCHANT OK" + (D.de ? ", " + Object.keys(D.de.items).length + " items" : " (no AuctionFlip data here)"));
+}
 // Recipes taking turns (A B A B A) are one step; a recipe before or after that doesn't come back
 // (X, Y) stays its own step. Points, crafts and purchases add up.
 {

@@ -77,7 +77,8 @@
     <label class="f"><span>AH scan</span><select id="scan"></select></label>
     <label class="f"><span>Profession</span><select id="prof"></select></label>
     <label class="f"><span>Route for</span>
-      <div class="seg" id="mode"><button data-v="skillup">Skill-up</button><button data-v="profit">Profit</button></div></label>
+      <div class="seg" id="mode"><button data-v="skillup">Skill-up</button><button data-v="disenchant">Disenchant</button><button data-v="profit">Profit</button></div></label>
+    <label class="f" id="deWrap"><span>Dust, essences and shards</span><select id="deMats"><option value="sell">I'll sell them</option><option value="keep">I'll use them for Enchanting</option></select></label>
     <div class="row">
       <label class="f"><span>Skill from</span><input type="number" id="from" min="1" max="299"></label>
       <label class="f"><span>to</span><input type="number" id="to" min="2" max="300"></label>
@@ -188,6 +189,7 @@
     $("bartering").value = state.bartering; $("priceBasis").value = state.priceBasis; $("listHours").value = state.listHours;
     $("honored").checked = state.honored; $("useAH").checked = state.useAH;
     $("bags").value = state.bags;
+    $("deMats").value = state.deMats; $("deWrap").style.display = state.mode === "disenchant" ? "" : "none";
     for (const b of $("mode").children) b.classList.toggle("on", b.dataset.v === state.mode);
     $("knownChips").innerHTML = state.known.map((id) => '<span class="chip" data-k="known" data-id="' + id + '">' + esc(recipeName(id)) + " ✕</span>").join("") || '<span class="muted small">none — add one below, or mark it in the route</span>';
     $("recipeList").innerHTML = D.recipes.filter((r) => r[R.prof] === state.prof && !state.known.includes(r[R.id]))
@@ -196,7 +198,7 @@
     $("exclChips").innerHTML = state.excluded.map((id) => '<span class="chip" data-k="excluded" data-id="' + id + '">' + esc(recipeName(id)) + " ✕</span>").join("") || '<span class="muted small">none</span>';
   }
   function set(k, v) { state[k] = v; if (k === "house") state.scan = 0; if (k === "prof") { state.spec = 0; if (state.also === v) state.also = ""; } fillControls(); schedule(); }
-  for (const k of ["house", "prof", "also", "priceBasis"]) $(k).addEventListener("change", (e) => set(k, e.target.value));
+  for (const k of ["house", "prof", "also", "priceBasis", "deMats"]) $(k).addEventListener("change", (e) => set(k, e.target.value));
   for (const k of ["scan", "spec", "bartering", "overtime", "listHours"]) $(k).addEventListener("change", (e) => set(k, +e.target.value));
   for (const k of ["from", "to", "level", "maxRecipe", "craftWeight", "sellChance", "sellDays", "sellShare", "relistCost", "soldShare"])
     $(k).addEventListener("change", (e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) set(k, v); });
@@ -235,6 +237,7 @@
 
   // ---------------------------------------------------------------- render
   // The shopping list all at once, or step by step (buy for a step, make it, buy for the next).
+  let vendorNet = null; // Disenchant mode: what the vendor route would come to.
   let lastRes = null, shopBy = "step";
   try { shopBy = localStorage.getItem("plannerShopBy") || "step"; } catch (e) {}
   const SOURCE = { ah: "AH", vendor: "vendor", bags: "your bags", stock: "made earlier" };
@@ -246,7 +249,7 @@
   const fmtCrafts = (n) => "<span title=\"average " + n.toFixed(1) + " (skill-ups are a chance)\">" + Math.max(1, Math.round(n)) + "</span>";
 
   function render(res) {
-    const profit = state.mode === "profit";
+    const profit = state.mode === "profit", de = state.mode === "disenchant";
     const h = [];
     if (res.capped) h.push('<div class="warn">At level ' + state.level + " you can only train " + esc(state.prof) + " to " + res.capped.cap +
       (res.capped.next ? ": " + res.capped.next.name + " (cap " + res.capped.next.cap + ") needs level " + res.capped.next.level : "") +
@@ -254,14 +257,27 @@
     if (!res.ok) h.push('<div class="warn">No usable recipe covers skill ' + res.gaps.map((g) => g.from + (g.to - g.from > 1 ? "–" + (g.to - 1) : "")).join(", ") +
       ". Raise the recipe price limit, check your level and specialisation, or mark a recipe you know.</div>");
     if (res.unknownBags.length) $("bagsWarn").textContent = "Not recognised: " + res.unknownBags.join(", "); else $("bagsWarn").textContent = "";
+    if (de && !D.de) h.push('<div class="warn">What disenchanting gives comes from the AuctionFlip addon, which isn\'t installed where this data was built, so everything here goes to the vendor.</div>');
     h.push('<div class="cards">',
       card(res.net < 0 ? "Expected profit" : "Expected cost", '<span class="' + (res.net < 0 ? "gr" : "") + '">' + (res.net < 0 ? "+" : "") + money(Math.abs(res.net)) + "</span>" +
-        '<div class="small muted" style="font-weight:400">You spend ' + money(res.spent + res.recipeCost + res.training) + ", then get back " + money(res.value) + (profit ? " selling what you made" : " from a vendor") + "</div>"),
+        '<div class="small muted" style="font-weight:400">You spend ' + money(res.spent + res.recipeCost + res.training) + ", then get back " + money(res.value) + (profit ? " selling what you made" : de ? state.deMats === "keep" ? " in mats you'd otherwise buy" : " selling what they disenchant into" : " from a vendor") + "</div>"),
       card("Crafts", Math.round(res.crafts)),
       card("Reagents", money(res.spent)),
       card("Recipes + training", money(res.recipeCost + res.training)),
-      card(profit ? "Products left, sold (expected)" : "Products left (vendor)", money(res.value)),
+      card(profit ? "Products left, sold (expected)" : de ? "Products, disenchanted (expected)" : "Products left (vendor)", money(res.value)),
+      vendorNet == null ? "" : card("Vendoring everything instead", (vendorNet < 0 ? "+" : "") + money(Math.abs(vendorNet)) + '<div class="small muted" style="font-weight:400">' + (vendorNet < 0 ? "profit" : "cost") + ", by its own cheapest route</div>"),
       "</div>");
+
+    if (res.ranked) {
+      h.push('<section class="panel"><h2>Best to make at ' + state.from + '</h2><div class="tw"><table><tr><th>Recipe</th><th class="n">Mats</th><th>Then</th><th class="n">Gives back</th><th class="n">Skill-up</th><th class="n">Cost a point</th><th class="n">Whole on the AH</th></tr>');
+      for (const x of res.ranked.slice(0, 12)) {
+        const learn = x.learn.how === "known" ? "" : ' <span class="muted small">' + (x.learn.how === "trainer" ? "trainer" : "recipe " + (x.learn.source === "vendor" ? "from a vendor" : "on the AH")) + (x.learn.cost ? ", " + money(x.learn.cost) : "") + "</span>";
+        h.push('<tr><td class="wrap"><span class="' + colourAt(x.r, state.from) + '">' + esc(x.r[R.name]) + "</span>" + learn + '<div class="alt">' + reagentText(x.r) + '</div></td><td class="n">' + money(x.cost) + '</td><td class="wrap">' +
+          (x.how === "disenchant" ? 'disenchant<div class="alt">' + matText(x.de.mats) + "</div>" : "vendor" + (x.de ? '<div class="alt">pays more than its dust</div>' : "")) + '</td><td class="n">' + money(x.value) + '</td><td class="n">' + Math.round(100 * x.chance) + '%</td><td class="n">' +
+          (x.point < 0 ? '<span class="gr">makes ' + money(-x.point) + "</span>" : money(x.point)) + '</td><td class="n">' + (x.whole == null ? "—" : (x.whole > x.value * 1.2 ? '<span class="gr" title="Worth trying to sell instead">' + money(x.whole) + "</span>" : money(x.whole))) + "</td></tr>");
+      }
+      h.push('</table></div><div class="small muted" style="margin-top:6px">Mats and what comes back are for one craft; cost a point allows for crafts that give no skill, and the order for your time too. Whole on the AH is the price after the cut if it sells, which low gear often doesn\'t.</div></section>');
+    }
 
     // Steps
     h.push('<section class="panel"><h2>Route</h2><div class="tw"><table><tr><th>Skill</th><th>Recipe</th><th>Colours</th><th class="n">Crafts</th><th class="n">' +
@@ -334,7 +350,17 @@
       for (const x of res.inter) h.push("<tr><td>" + esc(x.r[R.name]) + "</td><td>" + esc(x.r[R.prof]) + '</td><td class="n">' + Math.ceil(x.crafts) + "</td></tr>");
       h.push("</table></div></section>");
     }
-    if (res.sell.length) {
+    if (de && res.sell.length) {
+      h.push('<section class="panel"><h2>What to do with it all</h2><div class="tw"><table><tr><th class="n">Qty</th><th>Item</th><th>Do</th><th class="n">Worth</th></tr>');
+      for (const x of res.sell) h.push('<tr><td class="n">' + Math.round(x.n) + "</td><td>" + esc(x.name) + '</td><td class="wrap">' + (x.de ? 'disenchant <span class="muted small">' + matText(x.de.mats) + "</span>" : "vendor") + '</td><td class="n">' + money(x.each * x.n) + "</td></tr>");
+      h.push("</table></div>");
+      if (res.deMats.length) {
+        h.push('<h2 style="margin-top:14px">Mats you should end up with</h2><div class="tw"><table><tr><th class="n">About</th><th>Mat</th><th class="n">Lowest now / typical</th><th class="n">Gone a day</th></tr>');
+        for (const m of res.deMats) h.push('<tr><td class="n">' + (m.n < 10 ? m.n.toFixed(1) : Math.round(m.n)) + "</td><td>" + esc(m.name) + '</td><td class="n">' + (m.ss ? money(m.ss.now) + " / " + money(m.ss.typical) : "—") + '</td><td class="n">' + (m.ss && !m.ss.thin ? Math.round(m.ss.gonePerDay) : "—") + "</td></tr>");
+        h.push("</table></div>");
+      }
+      h.push('<div class="small muted" style="margin-top:6px">Averages, from disenchants recorded on Forever by the AuctionFlip addon: single ones vary a lot, and shards are rare. ' + (state.deMats === "keep" ? "Mats count at what you'd pay for them." : "Mats count at what they'd sell for after the cut, as far as the market takes them.") + "</div></section>");
+    } else if (res.sell.length) {
       h.push('<section class="panel"><h2>' + (profit ? "Sell afterwards" : "If you sold on the AH instead") + '</h2>' +
         (profit ? "" : '<div class="small muted" style="margin-bottom:6px">Skill-up mode counts what you have left at the vendor price; this is what the AH might pay instead.</div>') + '<div class="tw"><table><tr><th class="n">Qty</th><th>Item</th><th class="n">Quote (after cut)</th><th class="n">Lowest now / typical</th><th class="n">Gone / added a day</th><th class="n">Chance a day</th><th class="n">Market takes</th><th class="n">Vendor</th><th>Listing</th></tr>');
       for (const x of res.sell) {
@@ -359,6 +385,7 @@
     return (l.n > 1 ? "up to " + l.n + "× " : "once, ") + state.listHours + "h · " + Math.round(l.sells * 100) + "% sell" + lost;
   }
   const card = (k, v) => '<div class="card"><div class="k">' + k + '</div><div class="v">' + v + "</div></div>";
+  const matText = (mats) => mats.map((m) => (m.n < 10 ? m.n.toFixed(m.n < 0.1 ? 2 : 1) : Math.round(m.n)) + " " + esc(D.names[m.id] || "item " + m.id)).join(", ");
   function reagentText(r) {
     const a = r[R.reag], out = [];
     for (let i = 0; i < a.length; i += 2) out.push(a[i + 1] + "× " + esc(D.names[a[i]] || a[i]));
@@ -377,7 +404,7 @@
     const scan = state.scan || house.scans[house.scans.length - 1];
     $("dataline").textContent = state.house + " · AH scan " + when(scan) + " (" + ago(scan) + ") · " + D.recipes.length +
       " recipes from ForeverRecipes " + D.frVersion + " · data built " + ago(D.built);
-    try { lastRes = P.plan(D, state); render(lastRes); }
+    try { lastRes = P.plan(D, state); vendorNet = state.mode === "disenchant" ? P.plan(D, Object.assign({}, state, { mode: "skillup" })).net : null; render(lastRes); }
     catch (e) { $("out").innerHTML = '<div class="warn">Planner error: ' + esc(e && e.stack || e) + "</div>"; }
     $("busy").textContent = "";
   }

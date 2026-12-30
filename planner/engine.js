@@ -35,7 +35,7 @@
   const DEFAULTS = {
     house: "", scan: 0, prof: "Alchemy", mode: "skillup", from: 1, to: 300, also: "", level: 60, spec: 0,
     honored: false, bartering: 0, overtime: 0, maxRecipe: 50, craftWeight: 20, sellChance: 80, sellDays: 3, sellShare: 20, priceBasis: "typical",
-    listHours: 8, relistCost: 10, soldShare: 60,
+    listHours: 8, relistCost: 10, soldShare: 60, deMats: "sell",
     useAH: true, known: [], excluded: [], bags: "",
   };
 
@@ -307,18 +307,60 @@
     return best;
   }
 
-  function productValue(ctx, st, r, units) {
-    const id = r[R.item];
-    if (!id || units <= 0) return { value: 0, ah: 0 };
+  /** What units of an item bring on the AH, after `sold` of them, and at a vendor past what the market takes. */
+  function sellUnits(ctx, id, sold, units) {
     const vend = ctx.sellValue(id);
-    if (ctx.o.mode !== "profit") return { value: vend * units, ah: 0 };
     const ss = sellStats(ctx, id);
     if (!ss) return { value: vend * units, ah: 0 };
-    const sl = sellSlide(ss.absorb, st.sold[id] || 0, units);
+    const sl = sellSlide(ss.absorb, sold, units);
     const net = ss.quote * (1 - AH_CUT);
     // Each unit put up: listed (and relisted) at its slid price while that pays, else vendored.
     const ahValue = sl.ah > 0 ? sl.ah * bestListing(ctx, ss, sl.factor * net / sl.ah, vend).value : 0;
     return { value: ahValue + vend * (units - sl.ah), ah: sl.ah };
+  }
+
+  /**
+   * What disenchanting units of an item gives on average (D.de: results recorded on Forever), and what that is worth:
+   * sold on the AH like anything else, or, kept for Enchanting, what buying the same would cost.
+   * Null: it can't be disenchanted, or what it gives isn't known.
+   */
+  function disenchant(ctx, id, units, sold) {
+    const de = ctx.D.de, kind = de && de.items[id];
+    if (!kind) return null;
+    // Dust sells in stacks, so a relist's cost in time is nothing for each one.
+    const c = ctx.stacks || (ctx.stacks = Object.assign({}, ctx, { o: Object.assign({}, ctx.o, { relistCost: 0 }) }));
+    let value = 0;
+    const mats = de.kinds[kind][1].map(([mat, each]) => {
+      const n = each * units, ss = sellStats(ctx, mat);
+      const got = ctx.o.deMats === "keep" ? { value: ss ? ss.quote * n : 0, ah: 0 } : sellUnits(c, mat, (sold && sold[mat]) || 0, n);
+      value += got.value;
+      return { id: mat, n, ah: got.ah, value: got.value };
+    });
+    return { value, mats, seen: de.kinds[kind][0] };
+  }
+
+  function productValue(ctx, st, r, units) {
+    const id = r[R.item];
+    if (!id || units <= 0) return { value: 0, ah: 0 };
+    if (ctx.o.mode === "profit") return sellUnits(ctx, id, st.sold[id] || 0, units);
+    const vend = ctx.sellValue(id) * units;
+    const de = ctx.o.mode === "disenchant" ? disenchant(ctx, id, units, st.sold) : null;
+    return de && de.value > vend ? { value: de.value, ah: 0, mats: de.mats } : { value: vend, ah: 0 };
+  }
+
+  /** Every recipe that can give a point at the first skill, by what a point costs: the Disenchant mode's comparison. */
+  function rank(ctx) {
+    const s = ctx.o.from, list = [];
+    for (const r of ctx.profRecipes) {
+      if (r[R.orange] > s || r[R.grey] <= s || !ctx.learn[r[R.id]] || COOLDOWN(r[R.name])) continue;
+      const st = { bought: {}, vendor: {}, fromBags: {}, sold: {}, inter: {}, converted: {}, spentBy: {}, stock: {} };
+      const ev = evaluate(ctx, st, r, s);
+      if (!ev) continue;
+      const id = r[R.item], de = id ? disenchant(ctx, id, r[R.made]) : null, ss = id ? sellStats(ctx, id) : null;
+      list.push({ r, learn: ctx.learn[r[R.id]], chance: ev.p, cost: ev.cost / ev.crafts, value: ev.value / ev.crafts, point: ev.cost - ev.value, score: ev.score,
+        vend: id ? ctx.sellValue(id) * r[R.made] : 0, de, how: ev.mats ? "disenchant" : "vendor", whole: ss ? ss.quote * (1 - AH_CUT) * r[R.made] : null });
+    }
+    return list.sort((a, b) => a.score - b.score);
   }
 
   /** Evaluates one recipe at skill s against the current state: cost of one point. */
@@ -334,7 +376,8 @@
       cost += a.cost; plan = plan.concat(a.plan);
     }
     const pv = productValue(ctx, st, r, crafts * r[R.made]);
-    return { r, crafts, cost, value: pv.value, ahUnits: pv.ah, plan, score: cost - pv.value + crafts * ctx.o.craftWeight, p };
+    return { r, crafts, cost, value: pv.value, ahUnits: pv.ah, mats: pv.mats, plan, // A disenchant is another cast: it costs your time like a craft.
+      score: cost - pv.value + crafts * ctx.o.craftWeight * (pv.mats ? 1 + r[R.made] : 1), p };
   }
 
   /** Point-by-point greedy route over the recipes in `have` (spell ids that are learned or bought). */
@@ -369,6 +412,7 @@
       const item = best.r[R.item];
       if (item) {
         st.sold[item] = (st.sold[item] || 0) + best.ahUnits;
+        for (const m of best.mats || []) st.sold[m.id] = (st.sold[m.id] || 0) + m.ah;
         const units = best.crafts * best.r[R.made], k = st.stock[item] || { n: 0, each: 0 };
         const n = k.n + units;
         st.stock[item] = { n, each: n > 0 ? (k.n * k.each + best.value) / n : 0 };
@@ -569,9 +613,15 @@
       // AH figures in both modes: skill-up mode shows them as "if you sold on the AH instead".
       const ss = sellStats(ctx, +id), vend = ctx.sellValue(+id);
       const ahEach = ss ? ss.quote * (1 - AH_CUT) : 0;
-      return { id: +id, name: D.names[id] || "Item " + id, n, ahEach, vend, ss, list: ss ? bestListing(ctx, ss, ahEach, vend) : null,
+      const de = o.mode === "disenchant" ? disenchant(ctx, +id, n) : null;
+      return { each: st.stock[id].each, de: de && de.value > vend * n ? de : null, id: +id, name: D.names[id] || "Item " + id, n, ahEach, vend, ss, list: ss ? bestListing(ctx, ss, ahEach, vend) : null,
         absorbed: ss ? Math.min(1, ss.absorb / n) : 0, likely: ss ? ss.chance : 0 };
     }).sort((a, b) => b.n * Math.max(b.ahEach, b.vend) - a.n * Math.max(a.ahEach, a.vend));
+    // Disenchant mode: all the mats together.
+    const mats = {};
+    for (const x of sell) for (const m of x.de ? x.de.mats : []) mats[m.id] = (mats[m.id] || 0) + m.n;
+    const deMats = Object.entries(mats).map(([id, n]) => ({ id: +id, name: D.names[id] || "Item " + id, n, ss: sellStats(ctx, +id) }))
+      .sort((a, b) => b.n * (b.ss ? b.ss.quote : 0) - a.n * (a.ss ? a.ss.quote : 0));
     const spent = shop.reduce((t, x) => t + x.cost, 0);
     const recipeCost = [...bought].reduce((t, id) => t + (ctx.learn[id].how === "item" ? ctx.learn[id].cost : 0), 0);
     // Products count only if they're left at the end: a later step that used one from stock paid
@@ -585,7 +635,7 @@
       Object.values(st.inter).reduce((t, n) => t + n, 0);
     const stale = shop.filter((x) => x.source === "ah" && ctx.point(x.id) && !ctx.point(x.id).current).length;
     return {
-      ok: run.gaps === 0, gaps: steps.filter((s) => s.gap), steps, learn: learnList, shop, inter, sell,
+      ok: run.gaps === 0, gaps: steps.filter((s) => s.gap), steps, learn: learnList, shop, inter, sell, deMats, ranked: o.mode === "disenchant" ? rank(ctx) : null,
       spent, recipeCost, training, value, reused, net: spent + recipeCost + training - value, crafts,
       scan: ctx.scan, house: ctx.house, levelBlocked: ctx.levelBlocked, side: ctx.side, stale, unknownBags: ctx.unknownBags,
       auctionator: auctionatorList(o, shop.filter((x) => x.source === "ah")),
