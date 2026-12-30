@@ -111,6 +111,10 @@ public static class MarketEndpoints
         var crafts = finder.Of(id);
         var hours = store.GetBoard(id)?.Hours;
         int Have(int item) => b.Market?.Holding(item)?.Count ?? 0;
+        int Quality(int item) => world.Names.TryGetValue(item, out var n) ? n.Quality : 1;
+        string Name(int item) => NameOf(world, null, item, 0);
+        var vendor = finder.ForVendor(id) ?? [];
+        var runs = vendor.ToDictionary(v => (v.Profession, v.Recipe.Item), v => v.Run);
         return Results.Ok(new
         {
             ready = crafts is not null,
@@ -120,7 +124,8 @@ public static class MarketEndpoints
                 .Select(x =>
                 {
                     var have = Have(x.Recipe.Item);
-                    var advice = x.Offer.AdviceFor(have, x.Recipe.Made, hours ?? 0);
+                    var run = runs.GetValueOrDefault((x.Profession, x.Recipe.Item));
+                    var advice = x.Offer.VendorAdvice(x.VendorPays, run, have) ?? x.Offer.AdviceFor(have, x.Recipe.Made, hours ?? 0);
                     return new
                     {
                         x.Recipe.Item, variant = 0, x.Recipe.Made, name = NameOf(world, null, x.Recipe.Item, 0), quality = world.Names.TryGetValue(x.Recipe.Item, out var n) ? n.Quality : 1,
@@ -130,6 +135,15 @@ public static class MarketEndpoints
                         mats = x.Recipe.Mats.Select(m => new { name = NameOf(world, null, m.Item, 0), m.Count }),
                     };
                 }).OrderByDescending(x => x.Safe * x.make),
+            vendor = vendor.OrderByDescending(v => v.Run.Total).Select(v => new
+            {
+                v.Recipe.Item, v.Recipe.Made, name = Name(v.Recipe.Item), quality = Quality(v.Recipe.Item), v.Profession, who = new[] { v.Who }, have = Have(v.Recipe.Item),
+                make = v.Run.Crafts, v.Run.Capped, cost = v.Run.Mats, v.Run.Pays, v.Run.Profit, v.Run.Total, v.Auction,
+                limit = v.Run.Limit is { } l ? new { name = Name(l.Item), price = l.Price } : null,
+                mats = v.Recipe.Mats.Select(m => new { name = Name(m.Item), m.Count }),
+                buy = v.Run.Buy.Select(m => new { name = Name(m.Item), m.Count, m.Vendor }),
+                first = v.Run.Make.Select(m => new { name = Name(m.Item), m.Count }),
+            }),
         });
     });
 

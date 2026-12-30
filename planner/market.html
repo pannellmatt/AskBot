@@ -102,7 +102,7 @@
 <main>
   <div class="bar">
     <label class="f"><span>Auction house</span><select id="house"></select></label>
-    <label class="f"><span>Show</span><select id="view"><option value="">Everything</option><option value="demand">My crafts in demand</option><option value="crafts">All my crafts that pay</option><option value="best">Best buys</option><option value="below">Well below usual</option><option value="above">Well above usual</option></select></label>
+    <label class="f"><span>Show</span><select id="view"><option value="">Everything</option><option value="demand">My crafts in demand</option><option value="crafts">All my crafts that pay</option><option value="vendor">Sell to a vendor</option><option value="best">Best buys</option><option value="below">Well below usual</option><option value="above">Well above usual</option></select></label>
     <label class="f"><span>Profession</span><select id="prof"><option value="">Any</option><option value="mine">Any of mine</option></select></label>
     <label class="f wide"><span>Search</span><input id="q" type="search" placeholder="Item name, such as wool cloth or of the eagle" autocomplete="off"></label>
     <label class="f check"><span>&nbsp;</span><input id="group" type="checkbox"> Group by profession</label>
@@ -127,7 +127,8 @@
   const COLS = [["name", "Item"], ["price", "Lowest"], ["median", "Median"], ["usual", "Usual lowest"], ["change", "Lowest, 24 h"], ["quantity", "Listed"], ["sold", "Sold a day"], ["traded", "Traded a day"]];
   const BEST = [["name", "Item"], ["chance", "Chance of a profit"], ["price", "Lowest"], ["usual", "Usual lowest"], ["cost", "Buy"], ["profit", "Typical profit"], ["sold", "Sold a day"]];
   const CRAFT = [["name", "Item"], ["advice", "Now"], ["listed", "Listed"], ["price", "Lowest"], ["usual", "Usual lowest"], ["cost", "Mats each"], ["profit", "Profit each"], ["total", "Make"], ["sold", "Sold a day"]];
-  const crafting = () => state.view === "demand" || state.view === "crafts";
+  const VENDOR = [["name", "Item"], ["total", "Make"], ["cost", "Mats each"], ["pays", "Vendor pays"], ["profit", "Profit each"], ["limit", "Pay at most"], ["auction", "AH would pay"]];
+  const crafting = () => state.view === "demand" || state.view === "crafts" || state.view === "vendor";
   // Your crafts start grouped, the rest don't.
   const grouped = () => state.group ? state.group === "yes" : crafting();
   const change = (i) => {
@@ -202,7 +203,33 @@
       + (d.hours < 24 ? " Sold a day is worked out from only " + Math.round(d.hours) + " h so far, so Make can be well off." : "") + " Recipes come from the profession windows you've opened with AskBot.</div>";
   }
 
+  // What your characters can make that a vendor pays more for than its mats cost.
+  function vendorTable() {
+    const d = body, words = state.q.toLowerCase().split(/\s+/).filter(Boolean), sort = sorted(), up = upward();
+    const key = { name: (c) => c.name.toLowerCase(), cost: (c) => c.cost, pays: (c) => c.pays, profit: (c) => c.profit, limit: (c) => c.limit && c.limit.price, auction: (c) => c.auction }[sort] || ((c) => c.total);
+    const list = d.vendor.filter((c) => (!state.prof || state.prof === "mine" || c.profession === state.prof) && words.every((w) => c.name.toLowerCase().includes(w)))
+      .sort((a, b) => { const x = key(a), y = key(b); return x == null || y == null ? (x == null) - (y == null) : (x < y ? -1 : x > y ? 1 : 0) * (up ? 1 : -1); });
+    const items = (l) => l.map((m) => num(m.count) + " " + m.name).join(", ");
+    const row = (c) => '<tr class="item' + (String(c.item) === state.item ? " sel" : "") + '" tabindex="0" data-item="' + c.item + '" data-variant="0"><td class="q' + c.quality + '" style="white-space:normal;min-width:230px">' + esc(c.name) + (c.made > 1 ? " ×" + c.made : "")
+      + '<div class="small muted">' + esc((grouped() ? "" : c.profession + ": ") + c.who.join(", ")) + (c.have ? ' · <b style="color:var(--ink)">you have ' + num(c.have) + "</b>" : "") + "<br>" + esc(items(c.mats)) + " each</div>"
+      + '<div class="small" style="color:var(--ink)">For all ' + num(c.make) + ": buy " + esc(c.buy.map((m) => num(m.count) + " " + m.name + (m.vendor ? " (vendor)" : "")).join(", ")) + (c.first.length ? "; make " + esc(items(c.first)) + " first" : "") + '</div></td><td class="n">' + num(c.make) + (c.capped ? "+" : "")
+      + '<div class="small">' + signed(c.total) + '</div></td><td class="n">' + money(c.cost) + '</td><td class="n">' + money(c.pays) + '</td><td class="n">' + signed(c.profit) + '</td><td class="n">' + (c.limit ? money(c.limit.price) + '<div class="small muted">' + esc(c.limit.name) + "</div>" : '<span class="muted">—</span>')
+      + '</td><td class="n">' + (c.auction == null ? '<span class="muted">not known</span>' : money(c.auction) + (c.auction > c.pays ? '<div class="small">more, if it sells</div>' : '<div class="small muted">less</div>')) + "</td></tr>";
+    let rows;
+    if (grouped()) {
+      const by = {};
+      for (const c of list) (by[c.profession] = by[c.profession] || []).push(c);
+      rows = Object.keys(by).sort((a, b) => Math.max(...by[b].map((c) => c.total)) - Math.max(...by[a].map((c) => c.total))).map((p) => heading(p, by[p].length, VENDOR.length) + by[p].map(row).join("")).join("");
+    } else rows = list.map(row).join("");
+    $("out").innerHTML = '<div class="small muted" style="margin-bottom:8px;white-space:normal">What your characters can make that a vendor pays more for than its mats cost. A vendor takes any number at the same price, so Make is how many you can craft before the cheap mats run out, 100 at most. Mats each is the average over all of them. '
+      + "Pay at most is where a craft only breaks even, with the other mats at today's price. Prices move while you buy, so stop there. AH would pay is after the 5% cut, at the lower of today's and the usual price. Mats you already have aren't counted.</div>"
+      + (list.length ? "<table>" + headers(VENDOR) + rows + "</table>" : "")
+      + '<div class="small muted notes">' + (!d.ready ? "Still being worked out, or this auction house has too little history yet." : !d.known ? "No recipes known yet: open each profession window in game with AskBot, then /reload." : list.length ? num(list.length) + (list.length === 1 ? " craft." : " crafts.") : "Nothing pays at a vendor right now.")
+      + " Recipes come from the profession windows you've opened with AskBot.</div>";
+  }
+
   function table() {
+    if (state.view === "vendor") return vendorTable();
     if (crafting()) return craftTable();
     const d = body, best = state.view === "best";
     $("out").innerHTML = (best ? tested(d.tested) : VIEWS[state.view] ? '<div class="small muted" style="margin-bottom:8px;white-space:normal">' + VIEWS[state.view] + "</div>" : "") + "<table>" + headers(best ? BEST : COLS)

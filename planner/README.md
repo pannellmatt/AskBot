@@ -74,7 +74,9 @@ listed as usual, or sells for 30% or more over usual, and pays with all mats bou
 *brief gap* (`UsualPrice.IsGap`): sell what you have, make no more. **All my crafts that
 pay** drops the first condition; both also show what you have some of. **Now** says whether to make and sell today, make and hold, or wait, from the
 price and the mats against their usual (`CraftOffer.Advice`; the figures behind it are at `Guesses.FarOver`). **Make** is
-30% of a day's sales, at most 20, less what you have, halved when you'd have to wait for the price and again under 24 h of sales. Any list can be narrowed to a
+30% of a day's sales, at most 20, less what you have, halved when you'd have to wait for the price and again under 24 h of sales. Where a vendor pays more than the
+auction house after its cut, Now says so. **Sell to a vendor** lists what a vendor pays more for than its mats cost (`VendorRun.cs`): how many to make
+before the cheap listings run out (100 at most), making bolts and the like when that is cheaper than buying them, and the most to pay for the main mat. Any list can be narrowed to a
 profession or grouped by it. On a home server this needs each character's AskBot file, which the PC sends too.
 **Best buys** gives each dip (15% or more under usual, 5 or more listed, 2 or more leaving a day) the chance of a profit when resold 12 to 48 hours
 later, how many to buy and why. The chance (`Deals.cs`, a logistic regression) is learned from every past dip in your scans and Blizzard's data, again

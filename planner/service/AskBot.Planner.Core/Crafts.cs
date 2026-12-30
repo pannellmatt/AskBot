@@ -123,6 +123,19 @@ public sealed record CraftOffer(int Make, double Mats, double? Now, double Usual
     public CraftAdvice AdviceFor(int have, int made, double hours) =>
         Pays && !Gap && have > 0 && Suggest(have, made, hours) == 0 ? Yours("Sell yours first", "You have enough for now.") : Advice;
 
+    /// <summary>What a vendor pays for a craft beats both today's price and the usual one, after the cut.</summary>
+    public bool VendorPaysMore(double? pays) => pays > Math.Max(Now ?? Usual, Usual) + Mats;
+
+    /// <summary>The advice when a vendor pays more than the auction house. Null: it doesn't, or there is nothing to sell or make.</summary>
+    /// <param name="pays">What a vendor pays for one craft.</param>
+    public CraftAdvice? VendorAdvice(double? pays, VendorRun? run, int have)
+    {
+        if (!VendorPaysMore(pays)) return null;
+        const string more = "A vendor pays more than the auction house does after its cut.";
+        return run is not null ? new("Make for a vendor", AdviceKind.Make, more + " See Show: Sell to a vendor.")
+            : have > 0 ? new("Vendor yours", AdviceKind.Wait, more + " Making more doesn't pay.") : null;
+    }
+
     private CraftAdvice Yours(string otherwise, string end) => Price switch
     {
         null => new(otherwise, AdviceKind.Wait, "None are listed: ask about the usual price for yours. " + end),

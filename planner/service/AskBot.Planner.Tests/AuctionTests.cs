@@ -294,6 +294,58 @@ public sealed class AuctionTests : IDisposable
     }
 
     [Fact]
+    public void Crafting_for_a_vendor_stops_when_the_mats_cost_too_much()
+    {
+        // Linen Bag, 30 December: 3 bolts and 3 thread, for 2s. Bolts are 46c, or two cloth.
+        const int cloth = 2589, bolt = 2996, thread = 2320;
+        var bag = new Recipe(4238, 1, "Linen Bag", [(bolt, 3), (thread, 3)]);
+        var bolts = new Dictionary<int, Recipe> { [bolt] = new(bolt, 1, "Bolt of Linen Cloth", [(cloth, 2)]), [4238] = bag };
+        Dictionary<int, IReadOnlyList<(long, int)>> ah = new() { [cloth] = [(19, 12), (24, 6), (40, 500)], [bolt] = [(46, 3), (70, 90)], [thread] = [(12, 99)] };
+        VendorRun? Of(double pays, Dictionary<int, Recipe> own) => VendorRun.Of(bag, pays, own, i => i == thread ? 10 : null, i => ah.GetValueOrDefault(i) ?? []);
+
+        // Two bags at 144c, one at 174c (cloth at 24c), one at 168c (the bolts at 46c, cheaper than that cloth): the next would cost 270c.
+        var run = Of(200, bolts)!;
+        Assert.Equal((4, 200.0, false), (run.Crafts, run.Pays, run.Capped));
+        Assert.Equal(4 * 200 - (144 + 144 + 168 + 174), run.Total, 6);
+        Assert.Equal((cloth, 28L), run.Limit); // (200 - 30) / 6
+        Assert.Equal([(bolt, 3, false), (cloth, 18, false), (thread, 12, true)], run.Buy.OrderByDescending(b => b.Item == bolt).ThenBy(b => b.Item == thread));
+        Assert.Equal([(bolt, 9)], run.Make);
+
+        // Without the bolt recipe: only the three listed at 46c.
+        Assert.Equal((1, (bolt, 56L)), (Of(200, [])!.Crafts, Of(200, [])!.Limit!.Value));
+        // The character who can make the bolts does better; nobody at all when it doesn't pay, or nobody knows it.
+        (string Who, VendorRun Run)? Best(double each, params string[] who) => VendorRun.Best(who.Select(w => (w, bag)), each, w => w == "Tailor" ? bolts : [], i => i == thread ? 10 : null, i => ah.GetValueOrDefault(i) ?? []);
+        Assert.Equal(("Tailor", 4), (Best(200, "Other", "Tailor")!.Value.Who, Best(200, "Tailor", "Other")!.Value.Run.Crafts));
+        Assert.Null(Best(20, "Other", "Tailor"));
+        Assert.Null(Best(200));
+        Assert.Null(Best(200, "Other")); // 32c in all.
+        // Under 5% on the mats isn't worth it, and what can't be bought can't be made.
+        Assert.Null(Of(150, bolts));
+        ah.Remove(cloth);
+        ah.Remove(bolt);
+        Assert.Null(Of(9999, bolts));
+        // Only vendor mats: no limit but ours.
+        var easy = VendorRun.Of(new Recipe(1, 2, "Pair", [(thread, 1)]), 10, bolts, _ => 10, _ => [])!;
+        Assert.Equal((Guesses.MostVendored, true, 10.0, null), (easy.Crafts, easy.Capped, easy.Profit, easy.Limit));
+        // Two that are made from each other don't go round for ever.
+        var loop = new Dictionary<int, Recipe> { [1] = new(1, 1, "A", [(2, 1)]), [2] = new(2, 1, "B", [(1, 1)]) };
+        Assert.Null(VendorRun.Of(new Recipe(3, 1, "C", [(1, 1)]), 100, loop, _ => null, _ => []));
+    }
+
+    [Fact]
+    public void A_vendor_that_pays_more_than_the_auction_house_changes_the_advice()
+    {
+        var offer = new CraftOffer(20, 150, 38, 37, false, 1, 1, 1); // The auction house brings 188.
+        var run = new VendorRun(5, 144, 200, null, [], []);
+        Assert.Equal("Make for a vendor", offer.VendorAdvice(200, run, 0)!.Do);
+        Assert.Equal("Vendor yours", offer.VendorAdvice(200, null, 3)!.Do);
+        Assert.Null(offer.VendorAdvice(200, null, 0));
+        Assert.Null(offer.VendorAdvice(180, run, 3));
+        Assert.Null(offer.VendorAdvice(null, null, 3));
+        Assert.Null((offer with { Now = 400 }).VendorAdvice(200, run, 3)); // Today's price is better.
+    }
+
+    [Fact]
     public void A_jump_with_hardly_any_left_is_a_gap_and_a_falling_price_counts_from_the_week()
     {
         // SAF-T Jumbo Dynamite, 30 December: 40s all afternoon, then 5 left at 1g 75s, then 251 at 40s.
@@ -370,6 +422,35 @@ public sealed class AuctionTests : IDisposable
         await collector.StopAsync(default);
         Assert.Equal(100, Get<UsualPrices>().Of(111)[(10, 0)].Copper);
         Assert.NotNull(collector.Error(111));
+    }
+
+    [Fact]
+    public async Task Crafts_for_a_vendor_are_found_from_the_saved_data()
+    {
+        Directory.CreateDirectory(Path.Combine(_folder, "data"));
+        await File.WriteAllTextAsync(Path.Combine(_folder, "data", "data.js"), "window.PLANNER_DATA={built:123,names:{}};\n");
+        await File.WriteAllTextAsync(Path.Combine(_folder, "data", "sales.js"), "window.SALES_DATA={built:123,log:[]};\n");
+        // The bag pays, the shirt loses, no source knows what a vendor gives for the hat, and nobody sells its mat.
+        await File.WriteAllTextAsync(Path.Combine(_folder, "data", "prices.json"), """
+            {"houses":{},"askbot":{"4238":200,"5":10},"auctionator":{},"sellers":{"2320":10},"crafters":[
+              {"name":"Tailor","prof":"Tailoring","rank":75,"recipes":[{"item":4238,"made":1,"name":"Linen Bag","mats":[2996,3,2320,3]},{"item":2996,"made":1,"name":"Bolt","mats":[2589,2]},
+                {"item":5,"made":1,"name":"Shirt","mats":[2996,1]},{"item":6,"made":1,"name":"Hat","mats":[7,1]}]},
+              {"name":"Other","prof":"Tailoring","rank":80,"recipes":[{"item":4238,"made":1,"name":"Linen Bag","mats":[2996,3,2320,3]}]}]}
+            """);
+        await using var app = PlannerApp.Create(new Dictionary<string, string?>
+        {
+            ["Planner:DataFolder"] = _folder, ["Planner:PlannerFolder"] = _folder, ["Planner:WowFolder"] = _folder, ["Planner:ApiHouses:111"] = "Alliance",
+        });
+        T Get<T>() where T : notnull => (T)app.Services.GetService(typeof(T))!;
+        for (var i = 0; i < 4; i++) Get<AuctionStore>().Save(111, T0 + i * Day, [A(1, 60, 19, item: 2589), A(2, 50, 90, item: 2996), A(3, 9, 190, item: 4238)]);
+        await Get<BuildService>().LoadSavedAsync(default);
+        Get<UsualPrices>().Update(111);
+        Get<CraftFinder>().Update(111);
+        var found = Assert.Single(Get<CraftFinder>().ForVendor(111)!);
+        // 60 cloth make 10 bags; after that a bolt costs 90c.
+        Assert.Equal(("Tailor", 4238, 10, 144.0), (found.Who, found.Recipe.Item, found.Run.Crafts, found.Run.Mats));
+        Assert.Equal(190 * 0.99 * 0.95, found.Auction!.Value, 6);
+        Assert.Equal(200, Get<CraftFinder>().Of(111)!.Single(c => c.Recipe.Item == 4238).VendorPays);
     }
 
     /// <summary>Answers like Blizzard's (shortened from real ones); refuses the first token.</summary>
