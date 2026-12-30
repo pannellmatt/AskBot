@@ -145,6 +145,8 @@ public sealed class AuctionTests : IDisposable
         Assert.Null(Deals.Look(Week(9000, 10, 1), T0));
         Assert.Null(Deals.Look(Week(6000, 4, 1), T0));
         Assert.Null(Deals.Look([.. series.Select(p => p with { Low = p.Low / 10 })], T0));
+        // A price of 0 isn't one: it must not spoil the signals.
+        Assert.All(Deals.Look([series[0] with { At = series[0].At - 1, Low = 0, Median = 0 }, .. series[1..]], T0)!.Signals, x => Assert.True(double.IsFinite(x)));
 
         var past = Assert.Single(Deals.Past(series, T0 + 48 * Hour));
         Assert.Equal(9900 * 0.99 * 0.95 / 6000 - 1, past.Result()!.Value, 6);
@@ -184,7 +186,7 @@ public sealed class AuctionTests : IDisposable
         // 20 or more leave a day, so 30% of that at most, and only what is near the lowest price.
         var deal = DealFinder.Offer(good, model, [A(1, 2, 5500), A(2, 1, 5700), A(3, 50, 5800)]);
         Assert.Equal((3, 5775, 16700), (deal.Buy, deal.UpTo, deal.Cost));
-        Assert.Equal(3 * 9405 - 16700, deal.Profit, 6);
+        Assert.Equal(16700 * model.Tested.Bands[0].Middle, deal.Typical!.Value, 6);
         Assert.Equal((int)(good.LeaveADay * 0.3), DealFinder.Offer(good, model, [A(1, 900, 5500)]).Buy);
     }
 

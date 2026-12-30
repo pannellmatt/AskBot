@@ -6,7 +6,7 @@ public readonly record struct PriceAt(long At, long Low, long Median, int Quanti
 
 /// <summary>An item well under its usual price, and what is known about it at that time.</summary>
 public sealed record Dip(long At, long Low, long Usual, double[] Signals, double LeaveADay, double AgainstLowest, double AgainstListed, double AgainstMedian,
-    double LastDay, int Dips);
+    double LastDay, double AgainstWeek, int Dips);
 
 /// <param name="After">The lowest prices seen 12 to 48 hours later, oldest first.</param>
 public sealed record PastDip(Dip Dip, IReadOnlyList<(long At, long Low)> After)
@@ -32,18 +32,19 @@ public static class Deals
     public static Dip? Look(IReadOnlyList<PriceAt> series, long at)
     {
         var end = Last(series, at);
-        if (end < 0 || series[end] is not { Quantity: >= Guesses.DipListed, Low: >= Guesses.WorthALook } now || at - now.At > Stale) return null;
-        if (UsualPrice.From([.. series.Take(end + 1).Select(p => (p.At, p.Quantity > 0 ? p.Low : 0))], at) is not { } usual) return null;
+        if (end < 0 || series[end] is not { Quantity: >= Guesses.DipListed, Low: >= Guesses.WorthALook, Median: > 0 } now || at - now.At > Stale) return null;
+        List<(long, long)> lows = [.. series.Take(end + 1).Where(p => p.At > at - 32 * Day).Select(p => (p.At, p.Quantity > 0 ? p.Low : 0))];
+        if (UsualPrice.From(lows, at) is not { } usual) return null;
         if (now.Low > usual.Copper * Guesses.DipUnder) return null;
 
         // Every six hours, so that scans and hourly data look alike.
         var past = new List<PriceAt>();
-        for (var t = at - 14 * Day; t < at; t += Step)
+        for (var t = at - 30 * Day; t < at; t += Step)
         {
             if (Last(series, t) is >= 0 and var i && t - series[i].At <= Stale) past.Add(series[i] with { At = t });
         }
 
-        var priced = past.Where(p => p.Quantity > 0).ToList();
+        var priced = past.Where(p => p is { Quantity: > 0, Low: > 0 }).ToList();
         if (priced.Count < 4) return null;
         double left = 0;
         for (var i = 1; i < past.Count; i++) left += Math.Max(0, past[i - 1].Quantity - past[i].Quantity);
@@ -66,17 +67,19 @@ public static class Deals
         var median = (double)now.Median / usual.Copper;
         var recent = priced.Where(p => p.At > at - Day).Select(p => (double)p.Low).ToList();
         var lastDay = recent.Count == 0 ? 1 : Middle(recent) / usual.Copper;
+        var week = (double)now.Low / (UsualPrice.From(lows, at, 7) ?? usual).Copper;
         double[] signals =
         [
             Math.Log((double)now.Low / usual.Copper), Math.Log(lowest), Math.Log(median), Math.Log(1 + leave), Math.Log(0.05 + leave / now.Quantity),
-            Math.Log(now.Quantity), Math.Log(listed), Math.Log(lastDay), Math.Min(4, dips), Math.Min(4, peaks),
+            Math.Log(now.Quantity), Math.Log(listed), Math.Log(lastDay), Math.Min(4, dips), Math.Min(4, peaks), Math.Log(week),
         ];
-        return new Dip(at, now.Low, usual.Copper, signals, leave, lowest, listed, median, lastDay, dips);
+        return new Dip(at, now.Low, usual.Copper, signals, leave, lowest, listed, median, lastDay, week, dips);
     }
 
     /// <summary>Every dip in the history whose outcome is known by now.</summary>
     public static IEnumerable<PastDip> Past(IReadOnlyList<PriceAt> series, long now)
     {
+        series = [.. series.Where(p => p.Quantity == 0 || p.Low > 0)];
         var last = long.MinValue / 2;
         foreach (var p in series)
         {
@@ -165,6 +168,9 @@ public sealed class DealModel
         return model;
     }
 
+    /// <summary>The middle result of past dips given about this chance; null: not tested yet.</summary>
+    public double? Typical(double chance) => Tested.Bands.First(b => chance >= b.From) is { Dips: > 0 } band ? band.Middle : null;
+
     public double Chance(Dip dip)
     {
         var sum = _base;
@@ -178,12 +184,13 @@ public sealed class DealModel
         List<string> good = [], bad = [];
         var under = $"{Math.Round((1 - (double)d.Low / d.Usual) * 100)}% under usual";
         Add(0, under, "only " + under);
-        Add(1, d.AgainstLowest <= 1 ? "its lowest price on record" : d.AgainstLowest < 1.1 ? "close to its lowest on record" : null,
-            d.AgainstLowest > 1.1 ? $"was {Math.Round((1 - 1 / d.AgainstLowest) * 100)}% cheaper within the last two weeks" : null);
+        Add(1, d.AgainstLowest <= 1 ? "its lowest price in a month" : d.AgainstLowest < 1.1 ? "close to its lowest in a month" : null,
+            d.AgainstLowest > 1.1 ? $"was {Math.Round((1 - 1 / d.AgainstLowest) * 100)}% cheaper within the last month" : null);
         Add(2, d.AgainstMedian > 0.95 ? "most sellers still ask the usual price or more" : null, d.AgainstMedian < 0.85 ? "most sellers have dropped their price too" : null);
         Add(3, $"at least {Math.Round(d.LeaveADay):N0} leave the auction house a day", $"only about {Math.Round(d.LeaveADay):N0} leave the auction house a day");
         Add(6, d.AgainstListed < 0.8 ? "fewer listed than usual" : null, d.AgainstListed > 1.25 ? $"{d.AgainstListed:0.0} times as many listed as usual" : null);
         Add(7, d.LastDay > 0.95 ? "a sudden drop: near its usual price over the last day" : null, d.LastDay < 0.9 ? "already low for the last day" : null);
+        Add(10, d.AgainstWeek < 0.8 ? $"{Math.Round((1 - d.AgainstWeek) * 100)}% under last week's price" : null, d.AgainstWeek > 0.95 ? "no cheaper than it was all last week" : null);
         Add(8, d.Dips > 0 ? d.Dips == 1 ? "dipped and came back once before" : $"dipped and came back {d.Dips} times before" : null, null);
         return (good, bad);
 

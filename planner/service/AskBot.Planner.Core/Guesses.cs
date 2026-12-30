@@ -9,7 +9,7 @@ public static class Guesses
     /// <summary>Of auctions that left before they could expire: the share cancelled, not sold.</summary>
     public const double CancelShare = 0.2;
 
-    /// <summary>A usual price is steady if the upper quarter of the week's lowest prices is under this many times the lower quarter.</summary>
+    /// <summary>A usual price is steady if the upper quarter of the month's lowest prices is under this many times the lower quarter.</summary>
     public const double SteadySwing = 1.35;
 
     /// <summary>Auction Prices' lists of what is well below and well above its usual price, with at least this many listed.</summary>

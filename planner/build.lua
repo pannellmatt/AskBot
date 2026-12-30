@@ -286,13 +286,20 @@ end
 if outDir ~= here then
     local hs = {}
     for key, h in pairs(AuctionDBForeverSaved.houses) do
-        local items, last = {}, 0
+        local items, daily, last = {}, {}, 0
+        -- Days before the recent scans: time, lowest, median, listed, and how many scans (left out).
+        for id, hist in pairs(h.daily or {}) do
+            id = tostring(id)
+            if id:match("^%d+$") or id:match("^%d+:%-?%d+$") then
+                daily[#daily + 1] = '"' .. id .. '":"' .. hist:gsub("(%d+,%d+,%d+,%d+),%d+", "%1"):gsub("[^%d, ]", " ") .. '"'
+            end
+        end
         for _, s in ipairs(h.scans or {}) do last = math.max(last, s[1]) end
         for id, hist in pairs(h.items or {}) do
             id = tostring(id)
             if id:match("^%d+$") or id:match("^%d+:%-?%d+$") then items[#items + 1] = '"' .. id .. '":"' .. hist:gsub("[^%d, ]", " ") .. '"' end
         end
-        hs[#hs + 1] = js(key) .. ':{"scan":' .. last .. ',"items":{' .. table.concat(items, ",\n") .. "}}"
+        hs[#hs + 1] = js(key) .. ':{"scan":' .. last .. ',"items":{' .. table.concat(items, ",\n") .. '},"daily":{' .. table.concat(daily, ",\n") .. "}}"
     end
     local own, other = {}, {}
     for id, i in pairs(itemInfo) do if type(id) == "number" and i[2] then own[#own + 1] = '"' .. id .. '":' .. js(i[2]) end end

@@ -40,7 +40,7 @@ public static class MarketEndpoints
                 "usual" => x => x.Line.Quantity > 0 && usual.TryGetValue((x.Line.Item, x.Line.Variant), out var u) ? (double)x.Line.Min / u.Copper : null,
                 "chance" => x => best.GetValueOrDefault((x.Line.Item, x.Line.Variant))?.Chance,
                 "cost" => x => best.GetValueOrDefault((x.Line.Item, x.Line.Variant))?.Cost,
-                "profit" => x => best.GetValueOrDefault((x.Line.Item, x.Line.Variant))?.Profit,
+                "profit" => x => best.GetValueOrDefault((x.Line.Item, x.Line.Variant))?.Typical,
                 "quantity" => x => x.Line.Quantity,
                 "sold" => x => x.Line.SoldPerDay,
                 "change" => x => x.Line is { Quantity: > 0, MinDayAgo: > 0 } l ? (double)l.Min / l.MinDayAgo : null,

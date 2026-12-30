@@ -66,9 +66,9 @@ with a scan of yours. Each new snapshot goes into `auctions.db`, with sales esti
 scans from before the first snapshot if the house is named as in AuctionDB (`Alliance` for `eu-forever-pve Alliance`). **Watch** on an item puts it on the watchlist at the
 top, with how many you have, what you paid and a target price if you like; it is kept in `watchlist.json`, so every browser shows the same one. What you have and paid
 come from AskBot (what you bought or crafted, less what you sold or crafted with) unless you type your own.
-**Show** lists what is well below or well above its usual price: the middle over time of its lowest price in the last week, once there are 2 days of
-prices. The limits (`Guesses.cs`) are guesses, tried on one week of scans: of steady items 20% or more under usual, about 6 in 10 could be resold at
-a profit 12 to 48 hours later (3 in 10 of all items); of those 30% or more over, 1 in 25.
+**Show** lists what is well below or well above its usual price: the middle over time of its lowest price in the last month, once there is a day and a
+half of prices. AuctionDB's daily prices count too. The limits (`Guesses.cs`) are guesses, tried on scans of 24 November to 30 December: of steady items
+20% or more under usual, 56% could be resold at a profit 12 to 48 hours later; of those 30% or more over, 8%.
 **Best buys** gives each dip (15% or more under usual, 5 or more listed, 2 or more leaving a day) the chance of a profit when resold 12 to 48 hours
 later, how many to buy and why. The chance (`Deals.cs`, a logistic regression) is learned from every past dip in your scans and Blizzard's data, again
 every 12 hours, and tested on days it had not seen, using only what was known when each began. The page shows that record. The watchlist's **Advice** uses the same: your target, well above usual, in a dip and its chance, or your break-even and

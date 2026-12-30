@@ -118,7 +118,7 @@
   let detail = null, body = null, watching = [];
 
   const COLS = [["name", "Item"], ["price", "Lowest"], ["median", "Median"], ["usual", "Usual lowest"], ["change", "Lowest, 24 h"], ["quantity", "Listed"], ["sold", "Sold a day"], ["traded", "Traded a day"]];
-  const BEST = [["name", "Item"], ["chance", "Chance of a profit"], ["price", "Lowest"], ["usual", "Usual lowest"], ["cost", "Buy"], ["profit", "Profit if back to usual"], ["sold", "Sold a day"]];
+  const BEST = [["name", "Item"], ["chance", "Chance of a profit"], ["price", "Lowest"], ["usual", "Usual lowest"], ["cost", "Buy"], ["profit", "Typical profit"], ["sold", "Sold a day"]];
   const change = (i) => {
     if (!i.quantity || !i.minDayAgo) return '<span class="muted">—</span>';
     const p = Math.round((i.min / i.minDayAgo - 1) * 100);
@@ -130,14 +130,14 @@
     const p = i.quantity && i.min != null ? Math.round((i.min / i.usual - 1) * 100) : 0;
     return money(i.usual) + (p ? ' <span class="muted small">now ' + (p > 0 ? "+" : "−") + Math.abs(p).toLocaleString() + "%</span>" : "");
   };
-  const VIEWS = { below: "At least 20% under their usual lowest price, which is normally steady, with 10 or more listed and worth 50s or more. They may go back up, or be on the way down: in your own scans of 24 to 30 December, about 6 in 10 could be resold at a profit one or two days later. Check the chart and how many sell a day before buying many.",
-    above: "At least 30% over their usual lowest price, which is normally steady, with 10 or more listed and worth 50s or more. A good time to sell, and a bad one to buy: in your own scans of 24 to 30 December, nearly all of them would have lost money if bought then." };
+  const VIEWS = { below: "At least 20% under their usual lowest price, which is normally steady, with 10 or more listed and worth 50s or more. They may go back up, or be on the way down: in your own scans of 24 November to 30 December, 56% could be resold at a profit one or two days later. Best buys sorts the good ones from the bad.",
+    above: "At least 30% over their usual lowest price, which is normally steady, with 10 or more listed and worth 50s or more. A good time to sell, and a bad one to buy: in your own scans of 24 November to 30 December, 86% were cheaper a day or two later, and only 8% would have made a profit if bought then." };
   const pct = (x) => Math.round(x * 100) + "%", result = (x) => (x < 0 ? "a loss of " : "a profit of ") + pct(Math.abs(x));
   // How the chances given turned out, on days the model hadn't seen.
   function tested(t) {
     if (!t) return "";
     const bands = t.bands.filter((b) => b.dips);
-    return '<div class="small muted" style="margin-bottom:8px;white-space:normal">Well under their usual price, selling every day, and more likely than not to make a profit resold 12 to 48 hours later, after the 5% cut. The chance is learned from ' + num(t.learned) + " past dips on this auction house, and learned again twice a day. "
+    return '<div class="small muted" style="margin-bottom:8px;white-space:normal">Well under their usual price, selling every day, and more likely than not to make a profit resold 12 to 48 hours later, after the 5% cut. The chance is learned from ' + num(t.learned) + " past dips on this auction house, and learned again twice a day. Typical profit is on all you'd buy, if it goes like the middle one of past dips with such a chance. "
       + (bands.length ? "Tested on " + t.days + (t.days === 1 ? " day" : " days") + " it had not seen:" : "Not tested yet: that needs more days.") + "</div>"
       + (bands.length ? '<details style="margin-bottom:8px" open><summary>How right it has been</summary><table style="width:auto"><tr><th>Chance given</th><th class="n">Past dips</th><th class="n">Made a profit</th><th class="n">Middle result</th><th class="n">A quarter did worse than</th></tr>'
         + bands.map((b) => "<tr><td>" + (b.from >= 0.7 ? "70% or more" : b.from ? pct(b.from) + " to " + pct(b.from + 0.1) : "Under 50% (not listed)") + '</td><td class="n">' + num(b.dips) + '</td><td class="n">' + pct(b.won) + '</td><td class="n">' + result(b.middle) + '</td><td class="n">' + result(b.poor) + "</td></tr>").join("") + "</table>"
@@ -165,7 +165,7 @@
   function table() {
     const d = body, sort = sorted(), dir = String(upward()), best = state.view === "best";
     $("out").innerHTML = (best ? tested(d.tested) : VIEWS[state.view] ? '<div class="small muted" style="margin-bottom:8px;white-space:normal">' + VIEWS[state.view] + "</div>" : "") + "<table><tr>" + (best ? BEST : COLS).map(([k, name]) => '<th tabindex="0" class="sort' + (k === "name" ? "" : " n") + (k === sort ? " on" : "") + '" data-sort="' + k + '">' + name + (k === sort ? (dir === "true" ? " ↑" : " ↓") : "") + "</th>").join("") + "</tr>"
-      + d.items.map((i) => '<tr class="item' + (String(i.item) === state.item && String(i.variant) === state.variant ? " sel" : "") + '" tabindex="0" data-item="' + i.item + '" data-variant="' + i.variant + '"><td class="q' + i.quality + '">' + esc(i.name) + (best ? '<div style="white-space:normal;color:var(--ink)">' + why(i.deal) + '</div></td><td class="n">' + pct(i.deal.chance) + '</td><td class="n">' + money(i.min) + '</td><td class="n">' + against(i) + '</td><td class="n">' + num(i.deal.buy) + " for " + money(i.deal.cost) + '<div class="small muted">up to ' + money(i.deal.upTo) + ' each</div></td><td class="n">' + signed(i.deal.profit) + '</td><td class="n">' + sold(i.soldPerDay) + "</td></tr>" : ""
+      + d.items.map((i) => '<tr class="item' + (String(i.item) === state.item && String(i.variant) === state.variant ? " sel" : "") + '" tabindex="0" data-item="' + i.item + '" data-variant="' + i.variant + '"><td class="q' + i.quality + '">' + esc(i.name) + (best ? '<div style="white-space:normal;color:var(--ink)">' + why(i.deal) + '</div></td><td class="n">' + pct(i.deal.chance) + '</td><td class="n">' + money(i.min) + '</td><td class="n">' + against(i) + '</td><td class="n">' + num(i.deal.buy) + " for " + money(i.deal.cost) + '<div class="small muted">up to ' + money(i.deal.upTo) + ' each</div></td><td class="n">' + (i.deal.typical == null ? "—" : signed(i.deal.typical)) + '</td><td class="n">' + sold(i.soldPerDay) + "</td></tr>" : ""
         + '</td><td class="n">' + (i.quantity ? money(i.min) : '<span class="muted">none listed</span>') + '</td><td class="n">' + (i.quantity ? money(i.median) : "—") + '</td><td class="n">' + against(i) + '</td><td class="n">' + change(i)
         + '</td><td class="n">' + num(i.quantity) + '</td><td class="n">' + sold(i.soldPerDay) + '</td><td class="n">' + (i.soldPerDay && i.quantity ? money(i.soldPerDay * i.median) : "—") + "</td></tr>")).join("") + "</table>"
       + '<div class="small muted notes">' + (d.total ? (d.total > d.items.length ? "The first " + d.items.length + " of " + num(d.total) + " items: search to narrow it down." : num(d.total) + (d.total === 1 ? " item." : " items.")) : best && d.dealsReady && !d.tested ? "Not enough history on this auction house yet: it needs a few days to learn from." : best && !d.dealsReady ? "Still being worked out: try again in a minute." : state.view ? (d.usualReady ? "Nothing like that right now." : "The usual prices aren't ready yet: they need at least 2 days of prices.") : "Nothing with that name was listed today.")
@@ -232,7 +232,7 @@
       + "<details><summary>As a table</summary><div class=\"tw\"><table><tr><th>When</th><th class=\"n\">Lowest</th><th class=\"n\">Median</th><th class=\"n\">Listed</th><th class=\"n\">Sold since the last</th><th>From</th></tr>"
       + pts.filter((p) => !p.held).reverse().slice(0, 300).map((p) => "<tr><td>" + when(p.at) + '</td><td class="n">' + (p.quantity ? money(p.min) : "—") + '</td><td class="n">' + (p.quantity ? money(p.median) : "—") + '</td><td class="n">' + num(p.quantity)
         + '</td><td class="n">' + (p.mine ? "—" : num(p.sold)) + '</td><td class="muted">' + (p.mine ? "your scan" : "Blizzard") + "</td></tr>").join("") + "</table></div></details>"
-      + '<div class="small muted notes">' + (all.some((p) => p.mine) ? "Up to " + when(d.summary.first) + " this is from your own scans; since then from Blizzard's hourly data." : "From Blizzard's hourly data since " + when(d.summary.first) + ".") + " A price holds until it changes.</div>";
+      + '<div class="small muted notes">' + (all.some((p) => p.mine) ? "Up to " + when(d.summary.first) + " this is from your own scans, one a day up to a week or so ago; since then from Blizzard's hourly data." : "From Blizzard's hourly data since " + when(d.summary.first) + ".") + " A price holds until it changes.</div>";
     if (pts.length > 1) {
       chart($("cprice"), pts, [["min", "--s1", "Lowest"], ["median", "--s2", "Median"]], money, plain, false);
       chart($("cqty"), pts, [["quantity", "--s1", "Listed"]], num, (v) => v >= 10000 ? +(v / 1000).toFixed(1) + "K" : num(v), true);

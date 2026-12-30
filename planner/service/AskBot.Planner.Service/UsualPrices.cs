@@ -12,15 +12,16 @@ public sealed class UsualPrices(AuctionStore store, BuildService builds, IOption
 
     public IReadOnlyDictionary<(int Item, int Variant), UsualPrice> Of(int house) => _ready.TryGetValue(house, out var r) ? r.Prices : None;
 
-    /// <summary>Does nothing if they are already from the last snapshot.</summary>
+    /// <summary>Does nothing if they are from the last six hours.</summary>
     public void Update(int house)
     {
         if (store.GetBoard(house) is not { } board) return;
         var mine = MyScans(builds.Market, options.Value.ApiHouses[house]);
-        if (_ready.TryGetValue(house, out var r) && r.At == board.At && r.Scans == mine is not null) return;
+        // It hardly moves in an hour, and a month of prices takes a while to read.
+        if (_ready.TryGetValue(house, out var r) && board.At - r.At < 6 * 3600 && r.Scans == mine is not null) return;
         var first = store.Summarise(house).First ?? board.At;
         var found = new Dictionary<(int, int), UsualPrice>();
-        foreach (var (key, prices) in store.Prices(house, board.Lines.Select(l => (l.Item, l.Variant)), board.At - 8 * 86400))
+        foreach (var (key, prices) in store.Prices(house, board.Lines.Select(l => (l.Item, l.Variant)), board.At - 31 * 86400))
         {
             // Your own scans count until Blizzard's data begins.
             var before = mine?.History(key.Item, key.Variant).Where(p => p.Timestamp < first).Select(p => (p.Timestamp, p.Quantity > 0 ? p.Min : 0)) ?? [];

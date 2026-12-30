@@ -10,8 +10,8 @@ public sealed class DealFinder(AuctionStore store, UsualPrices usual, BuildServi
     /// <param name="Buy">How many to buy: no more than are for sale near the lowest price, or than your share of a day's trade.</param>
     /// <param name="UpTo">The most to pay for one.</param>
     /// <param name="Cost">What those cost together now.</param>
-    /// <param name="Profit">On all of them, if the price goes back to usual.</param>
-    public sealed record Deal(double Chance, int Buy, long UpTo, long Cost, double Profit, double LeaveADay, IReadOnlyList<string> Good, IReadOnlyList<string> Bad);
+    /// <param name="Typical">Profit on all of them, if it goes as the middle one of past dips with such a chance. Null: not tested yet.</param>
+    public sealed record Deal(double Chance, int Buy, long UpTo, long Cost, double? Typical, double LeaveADay, IReadOnlyList<string> Good, IReadOnlyList<string> Bad);
 
     /// <param name="Tested">Null: too few past dips to learn from yet.</param>
     public sealed record Deals(long At, IReadOnlyDictionary<(int Item, int Variant), Deal> Found, DealModel.Record? Tested);
@@ -46,7 +46,7 @@ public sealed class DealFinder(AuctionStore store, UsualPrices usual, BuildServi
             var low = board.Lines.Where(l => l.Quantity >= Guesses.DipListed && prices.TryGetValue((l.Item, l.Variant), out var u) && l.Min <= u.Copper * Guesses.DipUnder)
                 .Select(l => (l.Item, l.Variant)).ToHashSet();
             var listed = store.Listed(house, low);
-            foreach (var (key, own) in store.Prices(house, low, board.At - 16 * 86400))
+            foreach (var (key, own) in store.Prices(house, low, board.At - 32 * 86400))
             {
                 if (Core.Deals.Look(WithScans(key, own), board.At) is not { LeaveADay: >= Guesses.DipLeaves } dip || !listed.Contains(key)) continue;
                 found[key] = Offer(dip, model, [.. listed[key].OrderBy(a => a.Unit)]);
@@ -74,6 +74,7 @@ public sealed class DealFinder(AuctionStore store, UsualPrices usual, BuildServi
         }
 
         var (good, bad) = model.Reasons(dip);
-        return new Deal(model.Chance(dip), buy, upTo, cost, buy * dip.Usual * (1 - Guesses.Undercut) * (1 - Guesses.AuctionCut) - cost, dip.LeaveADay, good, bad);
+        var chance = model.Chance(dip);
+        return new Deal(chance, buy, upTo, cost, cost * model.Typical(chance), dip.LeaveADay, good, bad);
     }
 }

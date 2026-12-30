@@ -15,7 +15,7 @@ public sealed record VendorPrice(double? Copper, string Source);
 public sealed record SalePrice(double Quote, double SoldPerDay, bool Thin, int Suffixes);
 
 /// <summary>One auction house's history, and the prices worked out from it (cached).</summary>
-public sealed class House(string name, long scan, IReadOnlyDictionary<string, string> history)
+public sealed class House(string name, long scan, IReadOnlyDictionary<string, string> history, IReadOnlyDictionary<string, string>? daily = null)
 {
     private const int Day = 86400;
 
@@ -40,13 +40,16 @@ public sealed class House(string name, long scan, IReadOnlyDictionary<string, st
         return new SalePrice(quotes[(quotes.Count - 1) / 2], known.Sum(x => x.Stats!.SoldPerDay), known.Count == 0, all.Count);
     });
 
-    /// <summary>The scans of one version of an item (suffix 0: none), oldest first.</summary>
-    public IReadOnlyList<PricePoint> History(int item, int suffix) => [.. _keys[item]
+    private readonly ILookup<int, string> _all = history.Keys.Union(daily?.Keys ?? []).ToLookup(
+        k => int.Parse(k.AsSpan(0, k.IndexOf(':') is >= 0 and var i ? i : k.Length), CultureInfo.InvariantCulture));
+
+    /// <summary>The scans of one version of an item (suffix 0: none), oldest first: one a day from before AuctionDB's recent ones, with that day's lowest price.</summary>
+    public IReadOnlyList<PricePoint> History(int item, int suffix) => [.. _all[item]
         .Where(k => (k.IndexOf(':') is >= 0 and var i ? Math.Abs(int.Parse(k.AsSpan(i + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)) : 0) == suffix)
-        .SelectMany(k => Parse(history[k])).OrderBy(p => p.Timestamp)];
+        .SelectMany(k => (IEnumerable<PricePoint>)[.. Parse(daily?.GetValueOrDefault(k) ?? ""), .. Parse(history.GetValueOrDefault(k) ?? "")]).OrderBy(p => p.Timestamp)];
 
     /// <summary>Every item seen, with its random suffix (0: none).</summary>
-    public IEnumerable<(int Item, int Suffix)> Seen => history.Keys.Select(k => k.Split(':'))
+    public IEnumerable<(int Item, int Suffix)> Seen => _all.SelectMany(g => g).Select(k => k.Split(':'))
         .Select(p => (int.Parse(p[0], CultureInfo.InvariantCulture), p.Length > 1 ? Math.Abs(int.Parse(p[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)) : 0)).Distinct();
 
     private readonly ConcurrentDictionary<int, IReadOnlyList<(int Suffix, double Price)>> _listed = new();
@@ -176,7 +179,7 @@ public sealed class Market
     public static Market Parse(ReadOnlySpan<byte> json)
     {
         var file = JsonSerializer.Deserialize<File>(json, JsonSerializerOptions.Web) ?? throw new JsonException("prices.json is empty");
-        return new Market(file.Houses.ToDictionary(h => h.Key, h => new House(h.Key, h.Value.Scan, h.Value.Items)), file.Askbot, file.Auctionator,
+        return new Market(file.Houses.ToDictionary(h => h.Key, h => new House(h.Key, h.Value.Scan, h.Value.Items, h.Value.Daily)), file.Askbot, file.Auctionator,
             Played.From(file.Played), [.. (file.Worn ?? []).Select(w => w.ToGear()).OrderByDescending(w => w.SavedAt)], file.Lots ?? []);
     }
 
@@ -190,5 +193,5 @@ public sealed class Market
             Items, Plain, Skills.ToHashSet(), Quests.ToHashSet(), Ranks);
     }
 
-    private sealed record HouseFile(long Scan, Dictionary<string, string> Items);
+    private sealed record HouseFile(long Scan, Dictionary<string, string> Items, Dictionary<string, string>? Daily = null);
 }

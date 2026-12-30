@@ -1,6 +1,6 @@
 namespace AskBot.Planner.Core;
 
-/// <summary>What an item's cheapest one usually costs: the middle over time of its lowest price in the last week.</summary>
+/// <summary>What an item's cheapest one usually costs: the middle over time of its lowest price in the last month.</summary>
 /// <param name="Steady">It doesn't swing much, so being far from it means something.</param>
 public readonly record struct UsualPrice(long Copper, bool Steady)
 {
@@ -8,10 +8,10 @@ public readonly record struct UsualPrice(long Copper, bool Steady)
 
     /// <param name="lows">Lowest prices, oldest first; each holds until the next. 0: none listed.</param>
     /// <returns>Null with under a day and a half of prices.</returns>
-    public static UsualPrice? From(IReadOnlyList<(long At, long Low)> lows, long now)
+    public static UsualPrice? From(IReadOnlyList<(long At, long Low)> lows, long now, int days = 30)
     {
         // Not the last hours: a price that has just moved isn't the usual one yet.
-        var held = Held(lows, now - 7 * Day, now - 6 * Hour);
+        var held = Held(lows, now - days * Day, now - 6 * Hour);
         var total = held.Sum(h => h.For);
         if (total < 36 * Hour) return null;
         held.Sort();

@@ -32,12 +32,12 @@ public sealed record Watch(int House, int Item, int Variant, int? Bought, long? 
         if (Target is { } target && price >= target) return (have ? "Sell" : "Target reached", "It has reached your target price.");
         if (stands >= Guesses.AboveUsual)
         {
-            return (have ? gain || Paid is null ? "Sell" : "Consider selling" : "Don't buy", "Well above its usual price: nearly all of those fell back within two days."
+            return (have ? gain || Paid is null ? "Sell" : "Consider selling" : "Don't buy", "Well above its usual price: about 6 in 7 of those were cheaper a day or two later."
                 + (have && !gain && Paid is not null ? " It would still be a loss." : ""));
         }
 
-        if (chance >= Guesses.WorthAChance) return (have ? "Hold" : "Could buy", $"In a dip, with a {chance:P0} chance of coming back in 12 to 48 hours.");
-        if (chance is not null) return (have ? "Falling" : "Don't buy yet", $"In a dip, with only a {chance:P0} chance of coming back in 12 to 48 hours.");
+        if (chance >= Guesses.WorthAChance) return (have ? "Hold" : "Could buy", $"In a dip, with a {chance * 100:0}% chance of a profit in 12 to 48 hours if bought now.");
+        if (chance is not null) return (have ? "Falling" : "Don't buy yet", $"In a dip, with only a {chance * 100:0}% chance of a profit in 12 to 48 hours if bought now.");
         if (!have) return ("Wait", "Neither cheap nor dear for this item.");
         if (gain) return ("Could sell", "Above your break-even.");
         return ("Your call", "Nothing points either way." + evenShare switch
@@ -45,7 +45,7 @@ public sealed record Watch(int House, int Item, int Variant, int? Bought, long? 
             null => "",
             0 => " It hasn't been at your break-even in the last week.",
             < 0.01 => " It was at your break-even for under 1% of the last week.",
-            { } share => $" It was at your break-even or above for {share:P0} of the last week.",
+            { } share => $" It was at your break-even or above for {share * 100:0}% of the last week.",
         });
     }
 
