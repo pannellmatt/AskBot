@@ -42,7 +42,7 @@ AskBot: Nearest Skinning trainer:
   - what's profitable to craft.
 - **Auction house** *(with Auctionator / AHDB)*:
   - prices with their usual levels;
-  - your sales history across all characters (`/ab sales`);
+  - your sales history across all characters, on the AH and to vendors (`/ab sales`);
   - **what's worth selling or making today** (`/ab what should I sell`, or at login if you switch it on).
 - **Farming and grinding:**
   - `/ab best farm`: the best gold farms near your level;

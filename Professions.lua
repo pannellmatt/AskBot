@@ -382,6 +382,25 @@ local function recordRecipes(kind)
 end
 AskBot.RecordRecipes = recordRecipes
 
+local PRIMARY = { "Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Herbalism", "Leatherworking", "Mining", "Skinning", "Tailoring" }
+--- At login: main professions you don't have (dropped, or another player's linked window recorded before
+--- AskBot told them apart) leave the recorded ones, kept aside in formerProfessions. Only once the game
+--- lists one you do have: a closed or unread skill list shows none of them.
+function AskBot.DropFormerProfessions()
+    local recorded = recordedProfessions()
+    local gone, has = {}, false
+    for _, prof in ipairs(PRIMARY) do
+        local rank = professionSkill(prof)
+        if rank then has = true elseif rank == false and recorded[prof] then gone[#gone + 1] = prof end
+    end
+    if not has then return end
+    if recorded[""] then gone[#gone + 1] = "" end
+    for _, prof in ipairs(gone) do
+        AskBotCharDB.formerProfessions = AskBotCharDB.formerProfessions or {}
+        AskBotCharDB.formerProfessions[prof], recorded[prof] = recorded[prof], nil
+    end
+end
+
 --- A recipe you know by (crafted) name: recipe, profession.
 local function knownRecipe(name)
     local key = D.NameKey(name)

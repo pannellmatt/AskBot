@@ -4,6 +4,7 @@
 --   posted    when you put an auction up (PostAuction): item, stack, buyout, deposit, duration;
 --   sold      when you take the money from an "Auction successful" mail (its invoice: price, deposit, cut);
 --   bought    when you take an item you won (its invoice: what you paid);
+--   vendored  when something you crafted or bought is sold to a merchant (bought back: undone);
 --   expired / cancelled  when you take an item back from "Auction expired" / "Auction cancelled" mail.
 -- Mail is recorded when it's taken, so each one counts once, whoever takes it (you or a mail addon).
 
@@ -21,6 +22,15 @@ local function store()
     return AskBotDB.sales
 end
 
+-- An error while recording goes to the error handler (BugGrabber) once, instead of vanishing.
+local reported
+local function report(ok, err)
+    if not ok and not reported then
+        reported = true
+        if geterrorhandler then geterrorhandler()(err) end
+    end
+end
+
 local function charName()
     local realm = GetRealmName and GetRealmName() or ""
     return (UnitName("player") or "?") .. (realm ~= "" and ("-" .. realm) or "")
@@ -33,7 +43,7 @@ local function recording() return AskBot.Option("salesLog") ~= false end
 
 -- Item ids by name: from postings (the invoice names the item, not its id) and the item cache.
 local function idForName(name)
-    if not name then return nil end
+    if not name or name == "" then return nil end
     local s = store()
     if s.ids and s.ids[name] then return s.ids[name] end
     local link = GetItemInfo and select(2, GetItemInfo(name))
@@ -43,6 +53,7 @@ end
 local function add(e)
     local s = store()
     e.t, e.c = e.t or now(), e.c or charName()
+    if e.name == "" then e.name = nil end -- the game hadn't loaded it yet
     if e.name and e.id then s.ids = s.ids or {}; s.ids[e.name] = e.id end
     if not e.id then e.id = idForName(e.name) end
     s.log[#s.log + 1] = e
@@ -62,6 +73,39 @@ local function returnedKind(subject)
     if name then return "expired", name end
     name = subject:match(subjectPattern(_G.AUCTION_REMOVED_MAIL_SUBJECT, "Auction cancelled: %s"))
     if name then return "cancelled", name end
+end
+
+-- What a sale without a name was: the item you posted at that price each, with that deposit each. The game
+-- leaves the name out of a sale's mail until it has loaded the item (20 Deadly Scopes, 2026-12-29, were
+-- recorded as poniards). Two different items that fit: unknown, better than a wrong one.
+local MATCH_SECONDS = 4 * 86400
+local function postingFor(e)
+    if not (e.price and (e.q or 0) > 0) then return nil end
+    local found
+    for _, p in ipairs(store().log) do
+        if p.k == "posted" and p.id and p.c == e.c and p.t <= e.t and p.t > e.t - MATCH_SECONDS then
+            local units = math.max(1, (p.q or 1) * (p.stacks or 1))
+            local each = p.buyout and p.buyout / math.max(1, p.q or 1) or p.each
+            if each and math.abs(each - e.price / e.q) < 1 and math.abs((p.deposit or 0) / units - (e.deposit or 0) / e.q) < 1 then
+                if found and found.id ~= p.id then return nil end
+                found = p
+            end
+        end
+    end
+    return found
+end
+
+--- At login: gives sales recorded without a name their item, and takes them out of what you have.
+function Sales.NameSales()
+    local s = store()
+    if s.ids then s.ids[""] = nil end
+    for _, e in ipairs(s.log) do
+        if e.k == "sold" and e.name == "" then
+            local p = postingFor(e)
+            e.id, e.name = p and p.id, p and p.name
+            if p and s.lots then Sales.TakeSold(e) end
+        end
+    end
 end
 
 -- A mail taken twice (a retry, or money then item from the same mail) counts once.
@@ -119,6 +163,9 @@ function Sales.OnTake(index, what)
     if invoiceType == "seller" and what == "money" then
         if not firstTake(index, "money") then return end
         local s = store()
+        if itemName == "" then itemName = nil end
+        itemName = itemName or (subject:match(subjectPattern(_G.AUCTION_SOLD_MAIL_SUBJECT, "Auction successful: %s")) or ""):gsub("%s*%(%d+%)%s*$", "")
+        if itemName == "" then itemName = nil end
         local id = idForName(itemName)
         -- How many sold: "(20)" in the subject if the game adds it; else your posting of that item whose
         -- deposit per auction or buyout matches the invoice; else your latest posting of it. Unknown
@@ -132,13 +179,17 @@ function Sales.OnTake(index, what)
             local latest
             for i = #s.log, math.max(1, #s.log - 2000), -1 do
                 local p = s.log[i]
-                if p.k == "posted" and (p.name == itemName or (id and p.id == id)) then
+                if p.k == "posted" and ((itemName and p.name == itemName) or (id and p.id == id)) then
                     local each = p.deposit and math.floor(p.deposit / math.max(1, p.stacks or 1) + 0.5)
                     if (deposit and deposit > 0 and (each == deposit or p.deposit == deposit)) or (bid and p.buyout == bid) then count, how = p.q, "posting"; break end
                     latest = latest or p
                 end
             end
             if not count and latest then count, how = latest.q, "latest posting" end
+        end
+        if not itemName then
+            local p = postingFor({ c = charName(), t = now(), q = count, price = bid, deposit = deposit })
+            if p then id, itemName = p.id, p.name end
         end
         local e = add({ k = "sold", id = id, name = itemName, q = count, qs = how, price = bid, deposit = deposit or 0, cut = cut or 0,
             net = (money or 0) > 0 and money or ((bid or 0) - (cut or 0) + (deposit or 0)), buyer = buyer })
@@ -235,6 +286,7 @@ function seedLots()
         elseif e.k == "sold" then
             local id = e.id or idForName(e.name)
             if id and (e.q or 0) > 0 then takeLots(id, e.q) end
+        elseif e.k == "vendored" then takeLots(e.id, e.q)
         elseif e.k == "crafted" and e.spell and bySpell[e.spell] then
             local c = bySpell[e.spell]
             local casts = math.floor((e.q or 0) / math.max(1, c.made or 1) + 0.5)
@@ -247,6 +299,183 @@ function seedLots()
     end
 end
 Sales.SeedLots = seedLots
+
+--------------------------------------------------------------------------------------------
+-- Sold to a merchant: only what you crafted or bought (the rest was never counted as yours).
+--------------------------------------------------------------------------------------------
+
+local function unitsHeld(id)
+    local n = 0
+    for _, l in ipairs(store().lots and store().lots[id] or {}) do n = n + l.q end
+    return n
+end
+
+local function vendorPays(id)
+    local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if not info then return nil end
+    local name, _, _, _, _, _, _, _, _, _, price = info(id)
+    return price, name
+end
+
+local VENDOR_MERGE = 600
+--- `q` of item `id` went to a merchant. Returns the entry, or nil when it isn't something you made or bought.
+function Sales.OnVendored(id, q)
+    if not recording() or not id or (q or 0) <= 0 then return end
+    if not store().lots then seedLots() end
+    if unitsHeld(id) == 0 then return end
+    local price, name = vendorPays(id)
+    local cost, got = takeLots(id, q)
+    local value = (price or 0) * q
+    local s, who, t = store(), charName(), now()
+    local last = s.log[#s.log]
+    if last and last.k == "vendored" and last.id == id and last.c == who and t - last.t <= VENDOR_MERGE then
+        last.q, last.price, last.net, last.cost, last.got, last.t = last.q + q, last.price + value, last.net + value, last.cost + cost, last.got + got, t
+        return last
+    end
+    return add({ k = "vendored", id = id, name = name, q = q, price = value, net = value, cost = cost, got = got })
+end
+
+--- Bought back: takes it off this character's latest sales of it to a merchant, and gives you the item again.
+function Sales.OnBuyback(id, q)
+    local s, who, t = store(), charName(), now()
+    for i = #s.log, 1, -1 do
+        local e = s.log[i]
+        if q <= 0 or e.t < t - 3600 then return end
+        if e.k == "vendored" and e.id == id and e.c == who then
+            local n = math.min(q, e.q)
+            local each, mine = e.cost / math.max(1, e.got), math.min(n, e.got)
+            if mine > 0 then
+                local l = lotsFor(id)
+                table.insert(l, 1, { q = mine, each = each, t = t })
+            end
+            e.price, e.net = e.price * (e.q - n) / e.q, e.net * (e.q - n) / e.q
+            e.q, e.got, e.cost, q = e.q - n, e.got - mine, e.cost - mine * each, q - n
+            if e.q <= 0 then table.remove(s.log, i) end
+        end
+    end
+end
+
+-- The bags and the merchant's buyback list as they were before the last change: by the time a hook runs, the
+-- item may be gone.
+local bags, buyback, atMerchant, held = {}, {}, false, nil
+local leaving = {}
+local function readSlot(bag, slot)
+    local C = C_Container
+    local getId, getInfo = (C and C.GetContainerItemID) or GetContainerItemID, (C and C.GetContainerItemInfo) or GetContainerItemInfo
+    local id = getId and getId(bag, slot)
+    if not id then return nil end
+    local info, count = getInfo(bag, slot)
+    return { id = id, q = type(info) == "table" and info.stackCount or count or 1 }
+end
+local function readMerchant()
+    local slots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+    if not slots then return end
+    bags, buyback = {}, {}
+    for bag = 0, 5 do
+        bags[bag] = {}
+        for slot = 1, slots(bag) or 0 do bags[bag][slot] = readSlot(bag, slot) end
+    end
+    for i = 1, GetNumBuybackItems and GetNumBuybackItems() or 0 do
+        local link = GetBuybackItemLink and GetBuybackItemLink(i)
+        buyback[i] = { id = link and tonumber(link:match("item:(%d+)")), q = GetBuybackItemInfo and select(4, GetBuybackItemInfo(i)) or 1 }
+    end
+end
+-- Counts what has really left its slot; the merchant may have refused it.
+local function checkLeaving()
+    for i = #leaving, 1, -1 do
+        local x = leaving[i]
+        local there = readSlot(x.bag, x.slot)
+        if not there or there.id ~= x.id or there.q ~= x.was then
+            table.remove(leaving, i)
+            Sales.OnVendored(x.id, x.q)
+        end
+    end
+end
+local function leave(bag, slot, q)
+    local x = atMerchant and bags[bag] and bags[bag][slot]
+    if not x or (vendorPays(x.id) or 0) <= 0 then return end
+    for _, y in ipairs(leaving) do if y.bag == bag and y.slot == slot then return end end
+    local sale = { bag = bag, slot = slot, id = x.id, q = q or x.q, was = x.q }
+    leaving[#leaving + 1] = sale
+    C_Timer.After(2, function()
+        pcall(checkLeaving)
+        for i, y in ipairs(leaving) do if y == sale then table.remove(leaving, i); break end end
+    end)
+end
+
+function Sales.OnMerchantEvent(event)
+    if event == "MERCHANT_SHOW" then atMerchant, held = true, nil
+    elseif event == "MERCHANT_CLOSED" then atMerchant, held = false, nil end
+    checkLeaving()
+    if atMerchant then readMerchant() end
+end
+
+--- Right-clicking an item, dragging it (or part of a stack) onto the merchant, and buying back.
+function Sales.HookMerchant()
+    local C = C_Container
+    local function hook(name, fn)
+        local inTable = C and C[name]
+        local run = function(...) report(pcall(fn, ...)) end
+        if inTable then hooksecurefunc(C, name, run) elseif _G[name] then hooksecurefunc(name, run) end
+    end
+    hook("UseContainerItem", function(bag, slot) leave(bag, slot) end)
+    local function lift(bag, slot, q)
+        held = atMerchant and CursorHasItem and CursorHasItem() and { bag = bag, slot = slot, q = q } or nil
+    end
+    hook("PickupContainerItem", function(bag, slot) lift(bag, slot) end)
+    hook("SplitContainerItem", lift)
+    local function drop()
+        if held then leave(held.bag, held.slot, held.q) end
+        held = nil
+    end
+    for _, name in ipairs({ "PickupMerchantItem", "SellCursorItem" }) do if _G[name] then hooksecurefunc(name, function() report(pcall(drop)) end) end end
+    if ClearCursor then hooksecurefunc("ClearCursor", function() held = nil end) end
+    if BuybackItem then
+        hooksecurefunc("BuybackItem", function(i)
+            local x, n = buyback[i], #buyback
+            if not (x and x.id) then return end
+            C_Timer.After(1, function() -- full bags or no money: it stays in the list
+                if GetNumBuybackItems() < n or not atMerchant then report(pcall(Sales.OnBuyback, x.id, x.q)) end
+            end)
+        end)
+    end
+end
+
+local VENDORED = { "^i sold (.+) to a vendor$", "^sold (.+) to a vendor$", "^i sold (.+) to vendors?$", "^sold (.+) to vendors?$",
+    "^i sold (.+) to the vendor$", "^sold (.+) to the vendor$", "^i vendored (.+)$", "^vendored (.+)$" }
+--- "sold 75 linen bags to a vendor": for sales AskBot didn't see. Returns the item's name and how many
+--- (nil: all but what this character still has in its bags and bank).
+function Sales.vendoredQuestion(q)
+    for _, p in ipairs(VENDORED) do
+        local what = q:match(p)
+        if what then
+            local n, name = what:match("^(%d+)x? (.+)$")
+            return ((name or what):gsub("^all ", ""):gsub("^my ", ""):gsub("^the ", "")), tonumber(n)
+        end
+    end
+end
+function Sales.answerVendored(name, n)
+    if AskBot.asker then return say("That changes the owner's own records, so it needs your own AskBot.") end
+    if not recording() then return say("Auction history is off (/ab options), so nothing is recorded.") end
+    if not store().lots then seedLots() end
+    local id, known
+    for i = #store().log, 1, -1 do
+        local e = store().log[i]
+        local low = e.id and e.name and e.name:lower()
+        if low and (low == name or low .. "s" == name) then id, known = e.id, e.name; break end
+    end
+    local had = id and unitsHeld(id) or 0
+    if had == 0 then return say("I don't have you down for any " .. (known or name) .. " you crafted or bought.") end
+    if not n then
+        local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+        local here = count and count(id, true) or 0
+        n = had - here
+        if n <= 0 then return say("You still have " .. here .. " " .. known .. " here, and I had you down for " .. had .. ", so there's nothing to take off.") end
+    end
+    n = math.min(n, had)
+    Sales.OnVendored(id, n)
+    return say("Noted: " .. n .. " " .. known .. " sold to a vendor. That leaves " .. (had - n) .. ".")
+end
 
 function Sales.OnCraft(spell)
     if not recording() then return end
@@ -455,19 +684,12 @@ function Sales.ReadOwnedSoon(delay)
     end)
 end
 
--- An error while recording goes to the error handler (BugGrabber) once, instead of vanishing.
-local reported
-local function report(ok, err)
-    if not ok and not reported then
-        reported = true
-        if geterrorhandler then geterrorhandler()(err) end
-    end
-end
-
 local hooked
 function Sales.Hook()
     if hooked or not hooksecurefunc then return end
     hooked = true
+    report(pcall(Sales.NameSales))
+    report(pcall(Sales.HookMerchant))
     -- Pre-hooks would taint the mail UI; a post-hook still sees the mail (it goes once the server replies).
     if TakeInboxMoney then hooksecurefunc("TakeInboxMoney", function(i) pcall(Sales.OnTake, i, "money") end) end
     if TakeInboxItem then hooksecurefunc("TakeInboxItem", function(i) pcall(Sales.OnTake, i, "item") end) end
@@ -509,9 +731,11 @@ end
 
 function Sales.Summary(days, at)
     local since = (at or now()) - days * 86400
-    local items, total = {}, { sold = 0, unk = 0, net = 0, expired = 0, posted = 0, bought = 0, spent = 0, deposits = 0 }
+    local items, total = {}, { sold = 0, unk = 0, net = 0, expired = 0, posted = 0, bought = 0, spent = 0, deposits = 0, vendored = 0, vendorNet = 0 }
     for _, e in ipairs(store().log) do
-        if e.t >= since then
+        if e.t >= since and e.k == "vendored" then
+            total.vendored, total.vendorNet = total.vendored + e.q, total.vendorNet + e.net
+        elseif e.t >= since then
             local key = e.name or ("item " .. tostring(e.id))
             local it = items[key] or { name = key, sold = 0, unk = 0, net = 0, expired = 0 }
             items[key] = it
@@ -554,7 +778,8 @@ function Sales.answer()
         return say("No auction history yet. AskBot records what you post, and sales and expiries as you take them from the mailbox.")
     end
     say(GOLD .. "Last 7 days|r (all characters): " .. soldText(total) .. " for " .. fmt(total.net) .. " after the cut, "
-        .. total.expired .. " expired, " .. total.posted .. " posted" .. (total.bought > 0 and (", " .. fmt(total.spent) .. " spent on the AH") or "") .. ".")
+        .. total.expired .. " expired, " .. total.posted .. " posted" .. (total.bought > 0 and (", " .. fmt(total.spent) .. " spent on the AH") or "")
+        .. (total.vendored > 0 and (", " .. total.vendored .. " of your crafts and buys to vendors for " .. fmt(math.floor(total.vendorNet + 0.5))) or "") .. ".")
     for i = 1, math.min(5, #list) do
         local it = list[i]
         say("  " .. it.name .. ": " .. soldText(it) .. " " .. fmt(it.net) .. (it.expired > 0 and (GREY .. ", " .. it.expired .. " expired|r") or ""))

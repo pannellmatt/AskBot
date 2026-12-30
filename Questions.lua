@@ -393,6 +393,8 @@ local function answer(question)
     end
 
     -- "pet upgrades": before the gear questions, which would take "upgrades".
+    local vendored, howMany = AskBot.Sales.vendoredQuestion(q)
+    if vendored then return AskBot.Sales.answerVendored(vendored, howMany) end
     local tips = AskBot.Sales.tipsQuestion(q)
     if tips then return AskBot.Sales.answerTipsQuestion(tips) end
     if AskBot.Sales.question(q) then return AskBot.Sales.answer() end
@@ -618,7 +620,7 @@ function AskBot.IsPersonalQuestion(question)
         or AskBot.Levelling.costSubject(q) or AskBot.Levelling.lockpickQuestsQuestion(q) then return true end
     if question:find("|Hquest") and AskBot.Levelling.costWords(wordsOutsideLinks(question)) then return true end
     if personalProfession(q) or AskBot.Common.personal(q) then return true end
-    if AskBot.Sales.question(q) or AskBot.Sales.tipsQuestion(q) then return true end -- the owner's auction income
+    if AskBot.Sales.question(q) or AskBot.Sales.tipsQuestion(q) or AskBot.Sales.vendoredQuestion(q) then return true end -- the owner's auction income
     if AskBot.FarmFinder.question(q) then return true end -- their level and kill times
     if HEARTH_QUESTIONS[q] then return true end
     if STARTER_QUESTIONS[q] then return true end

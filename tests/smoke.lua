@@ -1542,6 +1542,24 @@ ask("how do i level mining", "Mining 70: best for skill-ups")
 ask("skinning skill ups", "You don't have Skinning")
 ask("who teaches skinning", "Helene Peltskinner", { "No pattern" })
 ask("debug skills", { "GetSkillLineInfo yes", "Skills seen: Mining 70, Fishing 20", "Recipes read: Tailoring 75/75 (3 recipes)" })
+-- Professions this character doesn't have leave the recorded ones, but not when the list can't be read.
+do
+    local num, info, saved = GetNumSkillLines, GetSkillLineInfo, AskBotCharDB.professions
+    local bs, alch, aid = { rank = 300, recipes = {} }, { rank = 225, recipes = {} }, { rank = 93, recipes = {} }
+    AskBotCharDB.professions = { Blacksmithing = bs, Alchemy = alch, ["First Aid"] = aid, [""] = { rank = 0, recipes = {} } }
+    local lines = { { "Professions", true } } -- the heading is closed
+    GetNumSkillLines = function() return #lines end
+    GetSkillLineInfo = function(i) return lines[i][1], lines[i][2], nil, lines[i][3] end
+    AskBot.DropFormerProfessions()
+    assert(AskBotCharDB.professions.Blacksmithing == bs, "an unread list drops nothing")
+    lines = { { "Professions", true }, { "Alchemy", false, 225 }, { "Skinning", false, 121 } }
+    AskBot.DropFormerProfessions()
+    local p = AskBotCharDB.professions
+    assert(p.Blacksmithing == nil and p[""] == nil and p.Alchemy == alch and p["First Aid"] == aid, "only what you have stays")
+    assert(AskBotCharDB.formerProfessions.Blacksmithing == bs, "kept aside")
+    AskBotCharDB.formerProfessions = nil
+    GetNumSkillLines, GetSkillLineInfo, AskBotCharDB.professions = num, info, saved
+end
 -- Without the classic skill list: modern GetProfessions, or an honest "can't read it"
 do
     local getInfo, getNum = GetSkillLineInfo, GetNumSkillLines
@@ -2680,6 +2698,117 @@ do
     assert(#log == 8 and log[7].k == "bought" and log[8].k == "bought" and log[8].q == 10, "both alike purchases recorded, got " .. #log)
     table.remove(log); table.remove(log)
     mail = realMail
+    -- A sale's mail without the item's name (not loaded yet): the subject's, else the posting it fits, else unknown;
+    -- never whatever a blank name was once stored for.
+    do
+        local kept, ids, lots = #log, AskBotDB.sales.ids, AskBotDB.sales.lots
+        AskBotDB.sales.ids = { [""] = 3490 }
+        AskBotDB.sales.lots = { [10546] = { { q = 21, each = 5750, t = clock } }, [3490] = { { q = 2, each = 100, t = clock } } }
+        local function sale(subject) return { sender = "Stormwind Auction House", subject = subject, money = 172329, days = 28 + #log / 100,
+            invoice = { "seller", "", "", 179820, 179820, 1500, 8991, 0, 0, true, 20 } } end
+        local function posted(id, name, each) AskBot.Sales.Add({ k = "posted", id = id, name = name, q = 8, stacks = 1, buyout = each * 8, each = each, deposit = 600 }) end
+        posted(10546, "Deadly Scope", 8991); posted(7, "Something Else", 8000)
+        mail = { sale("Auction successful: ") }
+        TakeInboxMoney(1)
+        local e = log[#log]
+        assert(e.k == "sold" and e.id == 10546 and e.name == "Deadly Scope" and e.q == 20, "nameless sale found by its posting: " .. tostring(e.id))
+        assert(AskBotDB.sales.lots[10546][1].q == 1 and AskBotDB.sales.lots[3490][1].q == 2, "the right item leaves what you have")
+        posted(8, "Same Price", 8991)
+        mail = { sale("Auction successful: ") }
+        TakeInboxMoney(1)
+        assert(log[#log].id == nil and log[#log].name == nil and log[#log].q == 20, "two items fit: unknown")
+        mail = { sale("Auction successful: Same Price (20)") }
+        TakeInboxMoney(1)
+        assert(log[#log].name == "Same Price" and log[#log].id == 8, "the subject's name")
+        table.remove(log); table.remove(log); table.remove(log) -- and the posting at the same price
+        -- One recorded wrongly before: put right at login, once.
+        e.id, e.name = 3490, ""
+        AskBotDB.sales.ids[""] = 3490
+        AskBotDB.sales.lots[10546][1].q = 21
+        AskBot.Sales.NameSales(); AskBot.Sales.NameSales()
+        assert(e.id == 10546 and e.name == "Deadly Scope" and AskBotDB.sales.lots[10546][1].q == 1 and AskBotDB.sales.ids[""] == nil, "put right at login")
+        while #log > kept do table.remove(log) end
+        AskBotDB.sales.ids, AskBotDB.sales.lots, mail = ids, lots, realMail
+    end
+    -- Sold to a merchant: counted once the item has left its slot, for what you crafted or bought only.
+    do
+        local kept, savedLots, realC, realInfo, realCursor = #log, AskBotDB.sales.lots, C_Container, C_Item.GetItemInfo, CursorHasItem
+        AskBotDB.sales.lots = { [4238] = { { q = 30, each = 150, t = clock, made = true } }, [5] = { { q = 9, each = 1, t = clock } } }
+        local slots = { { 4238, 1 }, { 4238, 1 }, { 9190, 1 }, { 5, 4 }, { 4238, 20 } }
+        local back, refuse, cursor, going = {}, false, nil, {}
+        C_Container = { GetContainerNumSlots = function(bag) return bag == 0 and #slots or 0 end,
+            GetContainerItemID = function(_, i) return slots[i] and slots[i][1] end,
+            GetContainerItemInfo = function(_, i) return slots[i] and { stackCount = slots[i][2] } end,
+            UseContainerItem = function(_, i) if not refuse then going[#going + 1] = { i, slots[i] and slots[i][2] } end end,
+            PickupContainerItem = function(_, i) cursor = not cursor and { i, slots[i][2] } or nil end,
+            SplitContainerItem = function(_, i, n) cursor = { i, n } end }
+        C_Item.GetItemInfo = function(id) local names = { [4238] = "Linen Bag", [9190] = "Broken Fang", [5] = "Quest Thing" }
+            if names[id] then return names[id], nil, 1, 1, 0, nil, nil, nil, nil, nil, ({ [4238] = 200, [9190] = 50, [5] = 0 })[id], 1 end
+            return realInfo(id) end
+        CursorHasItem = function() return cursor ~= nil end
+        PickupMerchantItem = function() if cursor then going[#going + 1] = cursor; cursor = nil end end
+        GetNumBuybackItems = function() return #back end
+        GetBuybackItemLink = function(i) return "|Hitem:" .. back[i][1] .. "::|h[x]|h" end
+        GetBuybackItemInfo = function(i) return "x", 1, 200, back[i][2] end
+        BuybackItem = function(i) table.remove(back, i) end
+        -- The server answers a moment later: slots empty, and the bags' event comes.
+        local function server()
+            for _, g in ipairs(going) do
+                local x = slots[g[1]]
+                back[#back + 1] = { x[1], g[2] }
+                x[2] = x[2] - g[2]
+                if x[2] <= 0 then slots[g[1]] = false end
+            end
+            going = {}
+            fire("BAG_UPDATE_DELAYED")
+        end
+        local function have() local n = 0; for _, l in ipairs(AskBotDB.sales.lots[4238] or {}) do n = n + l.q end; return n end
+        AskBot.Sales.HookMerchant()
+        C_Container.UseContainerItem(0, 1) -- no merchant: used, not sold
+        going = {}
+        fire("MERCHANT_SHOW")
+        C_Container.UseContainerItem(0, 1); C_Container.UseContainerItem(0, 1) -- clicked twice
+        table.remove(going)
+        assert(#log == kept, "nothing yet: it's still in the bag")
+        C_Container.UseContainerItem(0, 2); C_Container.UseContainerItem(0, 3)
+        server()
+        local e = log[#log]
+        assert(#log == kept + 1 and e.k == "vendored" and e.id == 4238 and e.name == "Linen Bag" and e.q == 2 and e.price == 400 and e.net == 400
+            and e.cost == 300 and have() == 28, "two bags in one entry, junk not counted: " .. #log - kept .. ", " .. have())
+        refuse = true
+        C_Container.UseContainerItem(0, 5); advance(3); server(); refuse = false
+        C_Container.UseContainerItem(0, 4); server() -- no vendor price: can't be sold
+        assert(e.q == 2 and have() == 28 and #log == kept + 1, "refused: nothing recorded")
+        C_Container.SplitContainerItem(0, 5, 5); PickupMerchantItem(0); server() -- part of a stack, dragged
+        assert(e.q == 7 and have() == 23, "five of a stack: " .. e.q)
+        C_Container.PickupContainerItem(0, 5); C_Container.PickupContainerItem(0, 5); PickupMerchantItem(1); server() -- put back, then something bought
+        assert(e.q == 7 and have() == 23, "put back in the bag: not sold")
+        BuybackItem(#back); advance(2)
+        assert(e.q == 2 and have() == 28 and math.abs(e.price - 400) < 0.01 and math.abs(e.cost - 300) < 0.01, "bought back: " .. e.q .. ", " .. have())
+        C_Container.UseContainerItem(0, 5); fire("MERCHANT_CLOSED") -- closed before the server answered
+        for _, g in ipairs(going) do slots[g[1]] = false end
+        advance(3)
+        assert(e.q == 17 and have() == 13, "sold as the window closed: " .. e.q)
+        AskBotDB.sales.lots[4238][1].q = 13
+        ask("sold 3 linen bags to a vendor", "Noted: 3 Linen Bag sold to a vendor. That leaves 10.")
+        -- No number: all but what's in the bags and bank.
+        local realCount, here = C_Item.GetItemCount, 4
+        C_Item.GetItemCount = function(id, bank) return id == 4238 and bank and here or 0 end
+        ask("vendored linen bags", "Noted: 6 Linen Bag sold to a vendor. That leaves 4.")
+        ask("vendored linen bags", "You still have 4 Linen Bag here")
+        here = 0
+        ask("i vendored linen bag", "Noted: 4 Linen Bag sold to a vendor. That leaves 0.")
+        C_Item.GetItemCount = realCount
+        ask("vendored 5 linen bags", "I don't have you down for any Linen Bag")
+        ask("sales", "of your crafts and buys to vendors for 60s")
+        -- Built again from the history, those stay gone.
+        AskBotDB.sales.lots = nil
+        AskBot.Sales.SeedLots()
+        assert(have() == 0, "the history remembers")
+        while #log > kept do table.remove(log) end
+        AskBotDB.sales.lots, C_Container, C_Item.GetItemInfo, CursorHasItem = savedLots, realC, realInfo, realCursor
+        PickupMerchantItem, GetNumBuybackItems, GetBuybackItemLink, GetBuybackItemInfo, BuybackItem = nil, nil, nil, nil, nil
+    end
     -- The Auctions tab: a snapshot of what's listed; auctions no posting accounts for get one.
     -- 2 of the 3 poniards at 67s were posted before postings were recorded; the agility elixirs were.
     local owned = {
