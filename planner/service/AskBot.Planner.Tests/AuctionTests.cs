@@ -294,6 +294,22 @@ public sealed class AuctionTests : IDisposable
     }
 
     [Fact]
+    public void A_jump_with_hardly_any_left_is_a_gap_and_a_falling_price_counts_from_the_week()
+    {
+        // SAF-T Jumbo Dynamite, 30 December: 40s all afternoon, then 5 left at 1g 75s, then 251 at 40s.
+        var usual = new UsualPrice(7096, true) { Week = 4900, Recent = 4400, Listed = 367 };
+        CraftOffer Of(long lowest, int quantity) => CraftOffer.Of(new Recipe(1, 1, "SAF-T Jumbo Dynamite", [(2, 1)]), lowest, quantity, usual, 1900, _ => 3623, _ => [])!;
+        var gap = Of(17546, 5);
+        Assert.Equal(("Brief gap", 0, "Brief gap"), (gap.Advice.Do, gap.Suggest(0, 1, 48), gap.AdviceFor(30, 1, 48).Do));
+        Assert.Equal(4900 * 0.99 * 0.95 - 3623, gap.Safe, 6);
+        Assert.False(Of(17546, 19).Gap); // More than a few: a real jump.
+        Assert.False(Of(4500, 5).Gap); // Few left, but no jump.
+        Assert.False((usual with { Listed = 10 }).IsGap(17546, 1) || (usual with { Listed = null }).IsGap(17546, 1) || usual.IsGap(null, 0)); // Always scarce, or not known.
+        Assert.Equal(7096, (usual with { Week = 9000 }).Fair);
+        Assert.Equal(7096, (usual with { Week = null }).Fair);
+    }
+
+    [Fact]
     public void Items_go_under_the_profession_that_makes_them_and_mats_apart()
     {
         var trades = new Trades([("Tailoring", 10, 20, [1, 2]), ("Alchemy", 11, 0, [1]), ("Enchanting", 0, 21, [2])]);

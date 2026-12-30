@@ -9,6 +9,20 @@ public readonly record struct UsualPrice(long Copper, bool Steady)
     /// <summary>How many were usually listed in the last week. Null: not known.</summary>
     public double? Listed { get; init; }
 
+    /// <summary>The same for the last week and the last three days. Null: not known.</summary>
+    public long? Week { get; init; }
+    public long? Recent { get; init; }
+
+    /// <summary>What to count on: the week's when it has been getting cheaper. The month's then missed by 43%, the week's by 21% (scans of a month).</summary>
+    public long Fair => Math.Min(Copper, Week ?? Copper);
+
+    /// <summary>
+    /// Hardly any are left and the price has jumped: the next seller brings it back. 50 of 51 such crafts were cheaper within two days,
+    /// and an hourly update can catch a gap that is gone by the next.
+    /// </summary>
+    public bool IsGap(long? lowest, int quantity) =>
+        lowest is { } low && quantity > 0 && Listed >= Guesses.GapListed && quantity <= Listed * Guesses.GapSupply && low >= (Recent ?? Fair) * Guesses.FarOver;
+
     /// <summary>The middle over time of how many were listed in the last week. Null with under a day and a half of it.</summary>
     public static double? ListedFrom(IReadOnlyList<(long At, long Quantity)> counts, long now)
     {

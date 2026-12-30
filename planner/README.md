@@ -70,7 +70,8 @@ come from AskBot (what you bought or crafted, less what you sold or crafted with
 half of prices. AuctionDB's daily prices count too. The limits (`Guesses.cs`) are guesses, tried on scans of 24 November to 30 December: of steady items
 20% or more under usual, 56% could be resold at a profit 12 to 48 hours later; of those 30% or more over, 8%.
 **My crafts in demand** lists what your characters can make (from the profession windows you've opened with AskBot) that has at most half as many
-listed as usual, or sells for 30% or more over usual, and pays with all mats bought at the lower of today's and the usual price. **All my crafts that
+listed as usual, or sells for 30% or more over usual, and pays with all mats bought at the lower of today's and the usual price (the month's, or the week's if lower). A jump with hardly any left is a
+*brief gap* (`UsualPrice.IsGap`): sell what you have, make no more. **All my crafts that
 pay** drops the first condition; both also show what you have some of. **Now** says whether to make and sell today, make and hold, or wait, from the
 price and the mats against their usual (`CraftOffer.Advice`; the figures behind it are at `Guesses.FarOver`). **Make** is
 30% of a day's sales, at most 20, less what you have, halved when you'd have to wait for the price and again under 24 h of sales. Any list can be narrowed to a
@@ -129,12 +130,14 @@ wears: quest rewards not yet done, dungeon and outdoor drops, vendors, crafted g
   `node tools/sim_weights.js` (3 to 5 minutes); both say in their headers what they need.
 
 Data used (`build.lua`):
+- **AuctionFlip** addon (optional; MIT, by Joe Brenan): what disenchanting gives on Forever, for the Disenchant mode. Read from your copy, never shipped here.
 - **ForeverRecipes** addon: recipes, skill-up colours, trainers and costs, recipe vendors, vendor reagent prices, names.
 - **AHDB** (AuctionDB) saved variables: every full AH scan (lowest price, median, quantity listed) per realm and faction.
 - **Auctionator** saved variables: what vendors pay for items (vendor value of products, where known).
 - **AskBot** saved variables: merchant prices AskBot recorded, to fill gaps, and your own kills and loot.
 
-**Two modes.** *Skill-up* (the default) finds the cheapest way to the target skill: what you make is valued at
+**Three modes.** *Disenchant* is *Skill-up* with each product worth what it disenchants into on average, if that beats the vendor: the mats at what
+they'd sell for, or, kept for Enchanting, at what buying them would cost. It also ranks everything you can make at your skill. *Skill-up* (the default) finds the cheapest way to the target skill: what you make is valued at
 what a vendor pays for it, and the "Products left" card counts only what later steps didn't use up. *Profit* values
 what you make at what it should fetch on the AH (below), so recipes whose products sell well win.
 

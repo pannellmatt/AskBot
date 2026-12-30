@@ -124,9 +124,9 @@ public static class MarketEndpoints
                     return new
                     {
                         x.Recipe.Item, variant = 0, x.Recipe.Made, name = NameOf(world, null, x.Recipe.Item, 0), quality = world.Names.TryGetValue(x.Recipe.Item, out var n) ? n.Quality : 1,
-                        x.Profession, x.Who, min = x.Lowest, x.Quantity, x.SoldPerDay, usual = x.Usual.Copper, usualListed = x.Usual.Listed,
+                        x.Profession, x.Who, min = x.Lowest, x.Quantity, x.SoldPerDay, usual = x.Usual.Fair, usualListed = x.Usual.Listed,
                         make = x.Offer.Suggest(have, x.Recipe.Made, hours ?? 0), x.Offer.Pays, cost = x.Offer.Mats, x.Offer.Now, atUsual = x.Offer.Usual, x.Offer.Safe, x.Offer.Low, have,
-                        advice = advice.Do, kind = advice.Kind.ToString().ToLowerInvariant(), why = advice.Why, demand = x.Offer.Low || x.Offer.Price >= Guesses.FarOver,
+                        advice = advice.Do, kind = advice.Kind.ToString().ToLowerInvariant(), why = advice.Why, x.Offer.Gap, demand = x.Offer.Low || x.Offer.Price >= Guesses.FarOver,
                         mats = x.Recipe.Mats.Select(m => new { name = NameOf(world, null, m.Item, 0), m.Count }),
                     };
                 }).OrderByDescending(x => x.Safe * x.make),

@@ -59,6 +59,9 @@ public static class Guesses
     /// <summary>With this many times the usual number listed, a low price came back only half the time.</summary>
     public const double Crowded = 1.5;
 
+    /// <summary>With at most this share of the usual number left, of an item with at least so many, a jump in price is a gap between sellers.</summary>
+    public const double GapSupply = 0.05, GapListed = 20;
+
     /// <summary>More of one item than this isn't suggested, however many sell.</summary>
     public const int MostCrafts = 20;
 

@@ -62,6 +62,9 @@ public sealed record CraftOffer(int Make, double Mats, double? Now, double Usual
     /// <summary>The lower of the two: a price that jumped soon comes down again.</summary>
     public double Safe => Math.Min(Now ?? Usual, Usual);
 
+    /// <summary>Today's price is a gap between sellers (UsualPrice.IsGap): nothing to make more for.</summary>
+    public bool Gap { get; init; }
+
     public bool Pays => Safe > 0 && Safe >= Mats * Guesses.CraftMargin && Safe * Make >= Guesses.WorthCrafting;
 
     /// <summary>Whether to make it and sell it now, or wait. The shares are what happened in a month of scans (see Guesses.FarOver).</summary>
@@ -69,6 +72,11 @@ public sealed record CraftOffer(int Make, double Mats, double? Now, double Usual
     {
         get
         {
+            if (Gap)
+            {
+                return new("Brief gap", AdviceKind.Hold, "Hardly any are left, so the price has jumped. It nearly always drops again when the next seller lists: list what you have now, but don't make more for it.");
+            }
+
             var cheap = MatsPrice <= Guesses.Under;
             var dear = MatsPrice >= Guesses.Over;
             var mats = MatsPrice is not { } m ? "" : cheap ? $" Mats are {Off(m)} under usual." : dear ? $" Mats are {Off(m)} over usual, and usually come down." : " Mats cost about the usual.";
@@ -103,7 +111,7 @@ public sealed record CraftOffer(int Make, double Mats, double? Now, double Usual
     /// </summary>
     public int Suggest(int have, int made, double hours)
     {
-        if (!Pays) return 0;
+        if (!Pays || Gap) return 0;
         double most = Make;
         if (Price <= Guesses.Under) most /= 2;
         if (hours < 24) most /= 2;
@@ -113,7 +121,7 @@ public sealed record CraftOffer(int Make, double Mats, double? Now, double Usual
 
     /// <summary>The advice, given what you have: with enough of it, what to do with those.</summary>
     public CraftAdvice AdviceFor(int have, int made, double hours) =>
-        Pays && have > 0 && Suggest(have, made, hours) == 0 ? Yours("Sell yours first", "You have enough for now.") : Advice;
+        Pays && !Gap && have > 0 && Suggest(have, made, hours) == 0 ? Yours("Sell yours first", "You have enough for now.") : Advice;
 
     private CraftAdvice Yours(string otherwise, string end) => Price switch
     {
@@ -172,8 +180,8 @@ public sealed record CraftOffer(int Make, double Mats, double? Now, double Usual
         var mats = cost / make;
         double Profit(long price) => price * (1 - Guesses.Undercut) * (1 - Guesses.AuctionCut) * recipe.Made - mats;
         var now = quantity > 0 ? lowest : null;
-        return new CraftOffer(make, mats, now is { } p ? Profit(p) : null, Profit(usual.Copper),
-            usual.Listed >= Guesses.UsuallyListed && quantity <= usual.Listed * Guesses.LowSupply, now is { } q ? (double)q / usual.Copper : null, normal > 0 ? today / normal : null,
-            usual.Listed > 0 ? quantity / usual.Listed : null);
+        return new CraftOffer(make, mats, now is { } p ? Profit(p) : null, Profit(usual.Fair),
+            usual.Listed >= Guesses.UsuallyListed && quantity <= usual.Listed * Guesses.LowSupply, now is { } q ? (double)q / usual.Fair : null, normal > 0 ? today / normal : null,
+            usual.Listed > 0 ? quantity / usual.Listed : null) { Gap = usual.IsGap(lowest, quantity) };
     }
 }
