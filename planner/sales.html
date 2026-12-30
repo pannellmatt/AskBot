@@ -98,7 +98,8 @@
     return;
   }
   // [time, kind, character, item id, name, count, price (crafted: reagent cost), deposit, cut, net, hours, stacks, partial cost]
-  const rows = S.rows.map((r) => ({ t: r[0], k: r[1], c: r[2], id: r[3], name: r[4] || ("Item " + r[3]), q: r[5], price: r[6],
+  // Sold to a merchant ("vendored") is a sale like any other, but not an auction.
+  const rows = S.rows.map((r) => ({ t: r[0], k: r[1] === "vendored" ? "sold" : r[1], vendor: r[1] === "vendored", c: r[2], id: r[3], name: r[4] || ("Item " + r[3]), q: r[5], price: r[6],
     // A sale's mail returns the deposit too, but you paid that when you listed: income is the price less the cut.
     deposit: r[7], cut: r[8], net: r[1] === "sold" ? r[9] - r[7] : r[9], hours: r[10], stacks: r[11], partial: !!r[12] })).sort((a, b) => a.t - b.t);
 
@@ -265,7 +266,7 @@
       return { inc: 0, pro: 0, cash: 0 };
     };
     const dayName = (d) => new Date(d * 86400000).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
-    const items = {}, T = { noCost: 0, cash: 0, net: 0, cost: 0, profit: 0, units: 0, unk: 0, made: 0, makeCost: 0, sold: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, spent: 0, boughtUnits: 0, cut: 0 };
+    const items = {}, T = { noCost: 0, cash: 0, net: 0, cost: 0, profit: 0, units: 0, unk: 0, made: 0, makeCost: 0, sold: 0, expired: 0, cancelled: 0, posted: 0, lostDep: 0, spent: 0, boughtUnits: 0, cut: 0, vendored: 0, vendorNet: 0 };
     const it = (r) => items[r.name] || (items[r.name] = { name: r.name, id: r.id, cost: 0, profit: 0, cash: 0, how: null, made: 0, units: 0, unk: 0, sold: 0, net: 0, gross: 0, expired: 0, cancelled: 0, posted: 0, postedUnits: 0, lostDep: 0, bought: 0, spent: 0, last: 0 });
     for (const r of sel) {
       const ce = effect(r).cash; T.cash += ce;
@@ -282,7 +283,8 @@
           x.partial = x.partial || c.partial;
           if (c.units.none) T.noCost += r.net * c.units.none / r.q;
         } else { x.unk++; T.unk++; }
-        x.sold++; x.net += r.net; T.sold++; T.net += r.net; T.cut += r.cut;
+        x.net += r.net; T.net += r.net; T.cut += r.cut;
+        if (r.vendor) { T.vendored += r.q; T.vendorNet += r.net; } else { x.sold++; T.sold++; }
       }
       else if (r.k === "expired" || r.k === "cancelled") {
         x[r.k]++; T[r.k]++;
@@ -311,7 +313,7 @@
       card("Cash profit <span title=\"Income less the gold you actually paid for what sold: AH-bought mats and items at what you paid, vendor mats at the vendor price, your own gathered or looted mats free; less deposits lost.\">(gold you kept)</span>",
         "<span class=\"" + (T.cash < 0 ? "bad" : "good") + "\">" + money(T.cash) + "</span>"),
       card("Cost of what sold", money(T.cost)),
-      card("Units sold", T.units + unkText(T.unk) + " <span class=\"muted small\">in " + T.sold + " auctions</span>"),
+      card("Units sold", T.units + unkText(T.unk) + " <span class=\"muted small\">in " + T.sold + " auctions" + (T.vendored ? ", " + T.vendored + " to vendors for " + money(T.vendorNet) : "") + "</span>"),
       card("Sold vs expired", through(T.sold, T.expired) + " <span class=\"muted small\">" + T.expired + " expired</span>"),
       card("Deposits lost (est.)", money(T.lostDep)),
       card("AH cut paid", money(T.cut)),
@@ -401,8 +403,8 @@
       th("posted", "Posted", 1), th("made", "Crafted", 1), th("spent", "Bought", 1), th("last", "Last", 1), "</tr>");
     for (const x of list) h.push("<tr><td>" + esc(x.name) + "</td><td class=\"n\">" + (x.units || "") + unkText(x.unk) + "</td><td class=\"n\">" + (x.units ? money(x.gross / x.units) : "") +
       "</td><td class=\"n\">" + (x.net ? money(x.net) : "") + "</td><td class=\"n\">" + costCell(x) +
-      "</td><td class=\"n\">" + (x.sold || x.lostDep ? "<span class=\"" + (x.profit < 0 ? "bad" : "good") + "\">" + money(x.profit) + "</span>" : "") +
-      "</td><td class=\"n\">" + (x.sold || x.lostDep ? "<span class=\"" + (x.cash < 0 ? "bad" : "good") + "\">" + money(x.cash) + "</span>" : "") +
+      "</td><td class=\"n\">" + (x.sold || x.units || x.lostDep ? "<span class=\"" + (x.profit < 0 ? "bad" : "good") + "\">" + money(x.profit) + "</span>" : "") +
+      "</td><td class=\"n\">" + (x.sold || x.units || x.lostDep ? "<span class=\"" + (x.cash < 0 ? "bad" : "good") + "\">" + money(x.cash) + "</span>" : "") +
       "</td><td class=\"n\">" + (x.units ? "<span class=\"" + (x.profit < 0 ? "bad" : "good") + "\">" + money(x.profit / x.units) + "</span>" : "") +
       "</td><td class=\"n\">" + (x.units ? "<span class=\"" + (x.cash < 0 ? "bad" : "good") + "\">" + money(x.cash / x.units) + "</span>" : "") +
       "</td><td class=\"n\">" + through(x.sold, x.expired) + "</td><td class=\"n\">" + (x.expired || "") +
@@ -410,7 +412,7 @@
       "</td><td class=\"n\">" + (x.posted ? x.postedUnits + " <span class=\"muted small\">in " + x.posted + "</span>" : "") + "</td><td class=\"n\">" + (x.made || "") + "</td><td class=\"n\">" + (x.spent ? money(x.spent) + " <span class=\"muted small\">(" + x.bought + ")</span>" : "") +
       "</td><td class=\"n muted\">" + when(x.last) + "</td></tr>");
     if (!list.length) h.push("<tr><td colspan=\"16\" class=\"muted\">Nothing in this period.</td></tr>");
-    h.push("</table></div><div class=\"small muted\" style=\"margin-top:6px\">Profit = income after the cut − what the units sold cost you (crafted from your crafts&rsquo; mats, AH bought, an estimate from the recipe, or nothing for gathered and looted items; your own mats in a craft count at their AH value, since you could have sold them) − deposits lost. Cash profit counts those own mats as free: the gold you actually kept. Sold vs expired counts auctions, not units; Posted is units, then how many auctions. Deposits lost are estimated from each item&rsquo;s latest posting, else a sale&rsquo;s mail, else 2.5% of the vendor price per hour listed. Sales and expiries are recorded when you take the mail, so mail still in a mailbox isn&rsquo;t here yet.</div></div>");
+    h.push("</table></div><div class=\"small muted\" style=\"margin-top:6px\">Profit = income after the cut − what the units sold cost you (crafted from your crafts&rsquo; mats, AH bought, an estimate from the recipe, or nothing for gathered and looted items; your own mats in a craft count at their AH value, since you could have sold them) − deposits lost. Cash profit counts those own mats as free: the gold you actually kept. Sold vs expired counts auctions, not units; Posted is units, then how many auctions. Deposits lost are estimated from each item&rsquo;s latest posting, else a sale&rsquo;s mail, else 2.5% of the vendor price per hour listed. Sales to vendors count too, for what you crafted or bought. Sales and expiries are recorded when you take the mail, so mail still in a mailbox isn&rsquo;t here yet.</div></div>");
 
     // What's listed now: each character's Auctions tab as last opened, then the ledger since: postings
     // add auctions, mail taken (a sale's gold, an expired or cancelled item) takes them off, and
@@ -441,6 +443,7 @@
               left.push({ name: r.name, q: r.q || 1, buyout: r.price, sold: false, seen: r.t, posted: true, until: r.t + (r.hours || 48) * 3600 });
             continue;
           }
+          if (r.vendor) continue;
           if (!(r.k === "sold" || r.k === "expired" || r.k === "cancelled")) continue;
           // One mail can cover several auctions (a stack sold in parts): cross off auctions until its count
           // is reached, ones already sold first, then still-listed ones (they sold after the snapshot).
@@ -482,7 +485,7 @@
     h.push("<div class=\"panel\"><h2>Recent</h2><div class=\"tw\"><table><tr><th>When</th><th>Character</th><th>What</th><th>Item</th><th class=\"n\">Count</th><th class=\"n\">Amount</th></tr>");
     for (const r of sel.slice(-50).reverse()) {
       const amt = r.k === "sold" ? money(r.net) : r.k === "bought" ? money(-r.price) : r.k === "crafted" ? "<span class=\"muted small\">mats</span> " + money(r.price) : r.k === "posted" ? money(r.price) + " <span class=\"muted small\">" + (r.stacks > 1 ? r.stacks + " stacks, " : "") + r.hours + " h</span>" : "";
-      h.push("<tr><td class=\"muted\">" + when(r.t) + "</td><td>" + esc(r.c) + "</td><td>" + (LABEL[r.k] || esc(r.k)) + "</td><td>" + esc(r.name) +
+      h.push("<tr><td class=\"muted\">" + when(r.t) + "</td><td>" + esc(r.c) + "</td><td>" + (LABEL[r.k] || esc(r.k)) + (r.vendor ? " to a vendor" : "") + "</td><td>" + esc(r.name) +
         "</td><td class=\"n\">" + (r.q || "?") + "</td><td class=\"n\">" + amt + "</td></tr>");
     }
     h.push("</table></div></div>");

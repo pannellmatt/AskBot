@@ -134,6 +134,13 @@ end
 for _, event in ipairs({ "AUCTION_OWNED_LIST_UPDATE", "OWNED_AUCTIONS_UPDATED", "AUCTION_HOUSE_CLOSED" }) do
     pcall(events.RegisterEvent, events, event)
 end
+-- What you sell to a merchant (Sales.lua): its own frame, so nothing else waits on it.
+local merchant = CreateFrame("Frame")
+for _, event in ipairs({ "MERCHANT_SHOW", "MERCHANT_UPDATE", "MERCHANT_CLOSED", "BAG_UPDATE_DELAYED" }) do pcall(merchant.RegisterEvent, merchant, event) end
+merchant:SetScript("OnEvent", function(_, event)
+    local ok, err = pcall(AskBot.Sales.OnMerchantEvent, event)
+    if not ok and geterrorhandler then geterrorhandler()(err) end
+end)
 local recordTimer, trainerTimer
 local hearthPending
 
