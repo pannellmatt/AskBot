@@ -33,7 +33,7 @@ local function recording() return AskBot.Option("salesLog") ~= false end
 
 -- Item ids by name: from postings (the invoice names the item, not its id) and the item cache.
 local function idForName(name)
-    if not name then return nil end
+    if not name or name == "" then return nil end
     local s = store()
     if s.ids and s.ids[name] then return s.ids[name] end
     local link = GetItemInfo and select(2, GetItemInfo(name))
@@ -43,6 +43,7 @@ end
 local function add(e)
     local s = store()
     e.t, e.c = e.t or now(), e.c or charName()
+    if e.name == "" then e.name = nil end -- the game hadn't loaded it yet
     if e.name and e.id then s.ids = s.ids or {}; s.ids[e.name] = e.id end
     if not e.id then e.id = idForName(e.name) end
     s.log[#s.log + 1] = e
@@ -62,6 +63,39 @@ local function returnedKind(subject)
     if name then return "expired", name end
     name = subject:match(subjectPattern(_G.AUCTION_REMOVED_MAIL_SUBJECT, "Auction cancelled: %s"))
     if name then return "cancelled", name end
+end
+
+-- What a sale without a name was: the item you posted at that price each, with that deposit each. The game
+-- leaves the name out of a sale's mail until it has loaded the item (20 Deadly Scopes, 2026-12-29, were
+-- recorded as poniards). Two different items that fit: unknown, better than a wrong one.
+local MATCH_SECONDS = 4 * 86400
+local function postingFor(e)
+    if not (e.price and (e.q or 0) > 0) then return nil end
+    local found
+    for _, p in ipairs(store().log) do
+        if p.k == "posted" and p.id and p.c == e.c and p.t <= e.t and p.t > e.t - MATCH_SECONDS then
+            local units = math.max(1, (p.q or 1) * (p.stacks or 1))
+            local each = p.buyout and p.buyout / math.max(1, p.q or 1) or p.each
+            if each and math.abs(each - e.price / e.q) < 1 and math.abs((p.deposit or 0) / units - (e.deposit or 0) / e.q) < 1 then
+                if found and found.id ~= p.id then return nil end
+                found = p
+            end
+        end
+    end
+    return found
+end
+
+--- At login: gives sales recorded without a name their item, and takes them out of what you have.
+function Sales.NameSales()
+    local s = store()
+    if s.ids then s.ids[""] = nil end
+    for _, e in ipairs(s.log) do
+        if e.k == "sold" and e.name == "" then
+            local p = postingFor(e)
+            e.id, e.name = p and p.id, p and p.name
+            if p and s.lots then Sales.TakeSold(e) end
+        end
+    end
 end
 
 -- A mail taken twice (a retry, or money then item from the same mail) counts once.
@@ -119,6 +153,9 @@ function Sales.OnTake(index, what)
     if invoiceType == "seller" and what == "money" then
         if not firstTake(index, "money") then return end
         local s = store()
+        if itemName == "" then itemName = nil end
+        itemName = itemName or (subject:match(subjectPattern(_G.AUCTION_SOLD_MAIL_SUBJECT, "Auction successful: %s")) or ""):gsub("%s*%(%d+%)%s*$", "")
+        if itemName == "" then itemName = nil end
         local id = idForName(itemName)
         -- How many sold: "(20)" in the subject if the game adds it; else your posting of that item whose
         -- deposit per auction or buyout matches the invoice; else your latest posting of it. Unknown
@@ -132,13 +169,17 @@ function Sales.OnTake(index, what)
             local latest
             for i = #s.log, math.max(1, #s.log - 2000), -1 do
                 local p = s.log[i]
-                if p.k == "posted" and (p.name == itemName or (id and p.id == id)) then
+                if p.k == "posted" and ((itemName and p.name == itemName) or (id and p.id == id)) then
                     local each = p.deposit and math.floor(p.deposit / math.max(1, p.stacks or 1) + 0.5)
                     if (deposit and deposit > 0 and (each == deposit or p.deposit == deposit)) or (bid and p.buyout == bid) then count, how = p.q, "posting"; break end
                     latest = latest or p
                 end
             end
             if not count and latest then count, how = latest.q, "latest posting" end
+        end
+        if not itemName then
+            local p = postingFor({ c = charName(), t = now(), q = count, price = bid, deposit = deposit })
+            if p then id, itemName = p.id, p.name end
         end
         local e = add({ k = "sold", id = id, name = itemName, q = count, qs = how, price = bid, deposit = deposit or 0, cut = cut or 0,
             net = (money or 0) > 0 and money or ((bid or 0) - (cut or 0) + (deposit or 0)), buyer = buyer })
@@ -468,6 +509,7 @@ local hooked
 function Sales.Hook()
     if hooked or not hooksecurefunc then return end
     hooked = true
+    report(pcall(Sales.NameSales))
     -- Pre-hooks would taint the mail UI; a post-hook still sees the mail (it goes once the server replies).
     if TakeInboxMoney then hooksecurefunc("TakeInboxMoney", function(i) pcall(Sales.OnTake, i, "money") end) end
     if TakeInboxItem then hooksecurefunc("TakeInboxItem", function(i) pcall(Sales.OnTake, i, "item") end) end

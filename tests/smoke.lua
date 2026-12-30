@@ -2680,6 +2680,38 @@ do
     assert(#log == 8 and log[7].k == "bought" and log[8].k == "bought" and log[8].q == 10, "both alike purchases recorded, got " .. #log)
     table.remove(log); table.remove(log)
     mail = realMail
+    -- A sale's mail without the item's name (not loaded yet): the subject's, else the posting it fits, else unknown;
+    -- never whatever a blank name was once stored for.
+    do
+        local kept, ids, lots = #log, AskBotDB.sales.ids, AskBotDB.sales.lots
+        AskBotDB.sales.ids = { [""] = 3490 }
+        AskBotDB.sales.lots = { [10546] = { { q = 21, each = 5750, t = clock } }, [3490] = { { q = 2, each = 100, t = clock } } }
+        local function sale(subject) return { sender = "Stormwind Auction House", subject = subject, money = 172329, days = 28 + #log / 100,
+            invoice = { "seller", "", "", 179820, 179820, 1500, 8991, 0, 0, true, 20 } } end
+        local function posted(id, name, each) AskBot.Sales.Add({ k = "posted", id = id, name = name, q = 8, stacks = 1, buyout = each * 8, each = each, deposit = 600 }) end
+        posted(10546, "Deadly Scope", 8991); posted(7, "Something Else", 8000)
+        mail = { sale("Auction successful: ") }
+        TakeInboxMoney(1)
+        local e = log[#log]
+        assert(e.k == "sold" and e.id == 10546 and e.name == "Deadly Scope" and e.q == 20, "nameless sale found by its posting: " .. tostring(e.id))
+        assert(AskBotDB.sales.lots[10546][1].q == 1 and AskBotDB.sales.lots[3490][1].q == 2, "the right item leaves what you have")
+        posted(8, "Same Price", 8991)
+        mail = { sale("Auction successful: ") }
+        TakeInboxMoney(1)
+        assert(log[#log].id == nil and log[#log].name == nil and log[#log].q == 20, "two items fit: unknown")
+        mail = { sale("Auction successful: Same Price (20)") }
+        TakeInboxMoney(1)
+        assert(log[#log].name == "Same Price" and log[#log].id == 8, "the subject's name")
+        table.remove(log); table.remove(log); table.remove(log) -- and the posting at the same price
+        -- One recorded wrongly before: put right at login, once.
+        e.id, e.name = 3490, ""
+        AskBotDB.sales.ids[""] = 3490
+        AskBotDB.sales.lots[10546][1].q = 21
+        AskBot.Sales.NameSales(); AskBot.Sales.NameSales()
+        assert(e.id == 10546 and e.name == "Deadly Scope" and AskBotDB.sales.lots[10546][1].q == 1 and AskBotDB.sales.ids[""] == nil, "put right at login")
+        while #log > kept do table.remove(log) end
+        AskBotDB.sales.ids, AskBotDB.sales.lots, mail = ids, lots, realMail
+    end
     -- The Auctions tab: a snapshot of what's listed; auctions no posting accounts for get one.
     -- 2 of the 3 poniards at 67s were posted before postings were recorded; the agility elixirs were.
     local owned = {
