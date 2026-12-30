@@ -3553,6 +3553,55 @@ do
     check("best skill-up first", (text:find("Zz Bag") or 9e9) < (text:find("Aa Bolt") or 0))
     ask("what can i make with tailoring", "Zz Bag")
     ask("what can i cook", "Open your Cooking window once")
+    -- Low on the AH: far fewer listed than usual, and worth more than the mats.
+    do
+        local savedADB, savedTime, savedAuction = AuctionDB, GetServerTime, AskBot.Prices.Auction
+        AuctionDB = nil
+        ask("what's low on the ah", "I need the AHDB addon")
+        local now = 1800000000
+        GetServerTime = function() return now end
+        local scans, points = {}, {}
+        for i = 1, 5 do scans[i] = { now - 600 - (5 - i) * 7200 } end
+        local function item(id, price, ...)
+            points[id] = {}
+            for i, n in ipairs({ ... }) do if n > 0 then table.insert(points[id], { scans[i][1], price, price, n }) end end
+        end
+        local typical = { [901] = 3000, [902] = 9000, [903] = 9000, [904] = 100, [905] = 5000, [906] = 9000, [907] = 500, [908] = 9000, [909] = 1100 }
+        item(901, 8000, 40, 60, 50, 50, 9)   -- a spike: 80s now, 30s usually
+        item(902, 9000, 40, 60, 50, 50, 45)  -- as many as ever
+        item(903, 9000, 1, 2, 2, 1, 1)       -- never many up
+        item(904, 100, 40, 60, 50, 50, 5)    -- worth less than its mats
+        item(905, 5000, 20, 0, 20, 20, 0)    -- sold out
+        item(906, 9000, 0, 0, 0, 40, 5)      -- too few scans to know
+        item(907, 4000, 40, 40, 40, 40, 20)  -- pays now, a loss at its usual price
+        item(908, 900, 30, 30, 30, 30, 7)    -- usually pays, but not at today's price
+        item(909, 1100, 34, 34, 34, 34, 8)   -- 45c on 10s of mats
+        AuctionDB = { PlayerHouse = function() return "Alliance" end, SavedHouse = function() return { scans = scans, items = {} } end,
+            RecentHistory = function(_, id) return points[id] or {} end,
+            LastPrice = function(_, id) local p = points[id]; return p and p[#p] end,
+            Typical = function(_, id) return typical[id] or 0, 0, typical[id] and 9 or 0 end }
+        AskBot.Prices.Auction = function(id) return id == 2589 and 500 or id == 2320 and 10 or points[id] and points[id][#points[id]][2] or nil end
+        local saved, recipes = AskBotCharDB.professions, {}
+        for id = 901, 909 do recipes[id] = { name = "Gizmo " .. id, item = id, made = 1, reagents = { cloth } } end
+        recipes.x = { name = "Mystery Gizmo", item = 901, made = 1, reagents = { cloth } } -- the same item twice
+        AskBotCharDB.professions = { Tailoring = { recipes = recipes } }
+        check("supply now and usually", select(2, AskBot.Prices.Supply(901)) == 50 and AskBot.Prices.Supply(901) == 9)
+        check("sold out is none listed", AskBot.Prices.Supply(905) == 0 and select(2, AskBot.Prices.Supply(905)) == 20)
+        check("too few scans", AskBot.Prices.Supply(906) == nil)
+        local low = ask("what's low on the AH?", { "Low on the AH and worth making", "(AH scanned 10 min ago)", "9 listed, usually 50: |cff40ff40+66s|r now, |cff40ff40+18s 50c|r at its usual price",
+            "none listed, usually 20: |cff40ff40+37s 50c|r at its usual price", "20 listed, usually 40: |cff40ff40+28s|r now, |cffff8040-5s 25c|r at its usual price", "(mats 10s)" },
+            { "45 listed", "1 listed", "5 listed", "7 listed", "8 listed", "Supply can change", "Sorry" })
+        check("ranked by the worse profit", (low:find("none listed") or 9e9) < (low:find("9 listed") or 0) and (low:find("9 listed") or 9e9) < (low:find("20 listed") or 0))
+        check("each item once", not low:match("%[item 901%][^\n]*\n[^\n]*%[item 901%]"))
+        now = now + 7200
+        ask("what should I craft to sell", { "none listed", "scan the AH before you craft" })
+        ask("low supply tailoring", "none listed")
+        ask("low supply alchemy", "Open your Alchemy window once")
+        check("low supply is personal", AskBot.IsPersonalQuestion("what's low on the ah") and AskBot.IsPersonalQuestion("low supply tailoring"))
+        AskBotCharDB.professions = saved
+        ask("low supply", "Nothing you can make is both low")
+        AuctionDB, GetServerTime, AskBot.Prices.Auction = savedADB, savedTime, savedAuction
+    end
     bags[2589], bags[2320] = nil, nil
     AskBotCharDB.professions = nil
     ask("what can i craft", "Open your profession window once")

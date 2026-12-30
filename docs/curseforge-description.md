@@ -38,6 +38,7 @@ AskBot: Nearest Skinning trainer:
   - where to mine, herb and fish;
   - where to skin: the best zones, or `/ab skinning here` for every beast in your range nearby, highest level first, each with a pin;
   - what the mats in your bags make (`/ab what can I craft`);
+  - what you can make that's running low on the AH (`/ab what's low on the AH`, needs AHDB);
   - what's profitable to craft.
 - **Auction house** *(with Auctionator / AHDB)*:
   - prices with their usual levels;
