@@ -552,6 +552,35 @@ function Prices.Thin(id)
     if n and n < THIN_SUPPLY then return n end
 end
 
+--- When AHDB last scanned your faction's AH (server time), or nil; and that house's saved data.
+function Prices.LastScan()
+    local adb = _G.AuctionDB
+    if not (type(adb) == "table" and type(adb.SavedHouse) == "function") then return nil end
+    local ok, house = pcall(adb.SavedHouse, adb, adb:PlayerHouse())
+    local scans = ok and type(house) == "table" and house.scans
+    local last = type(scans) == "table" and scans[#scans]
+    if last then return last[1], house end
+end
+
+--- How many of the item AHDB's last scan saw, and how many are usually up: the median of the
+--- scans before it in the last week. A scan without the item counts as none listed. nil with
+--- fewer than MIN_SCANS earlier scans.
+function Prices.Supply(id)
+    local last, house = Prices.LastScan()
+    local adb = _G.AuctionDB
+    if not (id and last and GetServerTime and type(adb.RecentHistory) == "function") then return nil end
+    local ok, points = pcall(adb.RecentHistory, adb, id, adb:PlayerHouse())
+    if not (ok and type(points) == "table" and points[1]) then return nil end
+    -- AHDB rolls older scans up by day, so scans from before the item's first point say nothing.
+    local from, listed = math.max(GetServerTime() - 7 * 86400, points[1][1]), {}
+    for _, scan in ipairs(house.scans) do if scan[1] >= from then listed[scan[1]] = 0 end end
+    for _, p in ipairs(points) do if p[1] >= from then listed[p[1]] = p[4] or 0 end end
+    local now, earlier = listed[last], {}
+    for t, n in pairs(listed) do if t < last then earlier[#earlier + 1] = n end end
+    if not now or #earlier < MIN_SCANS then return nil end
+    return now, median(earlier)
+end
+
 --- " only 1 listed" in orange when the AH price rests on one or two listings, else "".
 function Prices.ThinNote(id)
     local n = Prices.Thin(id)

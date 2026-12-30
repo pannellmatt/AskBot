@@ -1,6 +1,6 @@
 -- Common.lua
--- Everyday questions: "what level is Deadmines", "how much xp to level", "what can I craft", and the questions to try
--- instead when AskBot has no answer. Questions.lua asks Common.question first; answer() is at Lua's 60-upvalue limit.
+-- Everyday questions: "what level is Deadmines", "how much xp to level", "what can I craft", "what's low on the AH", and the
+-- questions to try instead when AskBot has no answer. Questions.lua asks Common.question first; answer() is at Lua's 60-upvalue limit.
 
 local _, AskBot = ...
 local D, Out, Q = AskBot.Data, AskBot.Out, AskBot.Quests
@@ -271,6 +271,97 @@ local function answerCraftable(only)
 end
 
 --------------------------------------------------------------------------------------------
+-- "what's low on the AH": your crafts with far fewer listed than usual that sell for more than their mats
+--------------------------------------------------------------------------------------------
+
+local LOW_QUESTIONS = { "^low supply$", "^low supply crafts$", "^low stock$", "^low stock crafts$", "^low on the ah$", "^low on the auction house$",
+    "^what is low on the ah$", "^what is low on the auction house$", "^whats low on the ah$", "^whats low on the auction house$",
+    "^what crafts are low on the ah$", "^what is in short supply$", "^what is low in supply$",
+    "^what should i craft to sell$", "^what can i craft to sell$", "^what should i make to sell$", "^what can i make to sell$",
+    "^what should i craft for profit$", "^what can i craft for profit$", "^what should i craft for the ah$", "^what can i craft for the ah$" }
+local LOW_WITH = { "^low supply (.+)$", "^(.+) low supply$", "^low stock (.+)$", "^(.+) low stock$", "^what (.+) is low on the ah$" }
+-- Low: at most half of what's usually up. With fewer than MIN_USUAL usually up, one sale would look like a shortage.
+-- Under MIN_MARGIN of the mats' cost, a lost deposit or one undercut takes the profit.
+local LOW_SHARE, MIN_USUAL, MIN_MARGIN, MAX_LOW, OLD_SCAN = 0.5, 4, 0.1, 6, 3600
+
+--- Whether q asks for crafts in short supply, and the profession it names if any.
+local function lowQuestion(q)
+    if matchAny(q, LOW_QUESTIONS) then return true end
+    local s = matchAny(q, LOW_WITH)
+    local prof = s and AskBot.Professions.professionNamed(s)
+    return prof ~= nil, prof
+end
+
+local function ago(seconds)
+    if seconds < 5400 then return math.max(1, math.floor(seconds / 60 + 0.5)) .. " min ago" end
+    if seconds < 2 * 86400 then return math.floor(seconds / 3600 + 0.5) .. " h ago" end
+    return math.floor(seconds / 86400 + 0.5) .. " days ago"
+end
+
+--- The recipe as an entry when few are listed and it sells for more than its mats bought, else nil; true when its
+--- mats have no price.
+local function lowEntry(recipe)
+    local P, id = AskBot.Prices, recipe.item
+    local listed, usual = P.Supply(id)
+    if not listed or usual < MIN_USUAL or listed > usual * LOW_SHARE then return nil end
+    local cost, unknown = AskBot.Professions.matsValue(recipe.reagents or {}, {})
+    if unknown then return nil, true end
+    local function profit(price) return price and math.floor(price * (1 - AskBot.Junk.AH_CUT)) * (recipe.made or 1) - cost end
+    -- None listed: the last price is from an earlier scan, so only the usual one says anything.
+    local now, typical = listed > 0 and profit(P.Auction(id)) or nil, profit((P.Typical(id)))
+    local gain = now or typical
+    if not gain or gain <= 0 or gain < cost * MIN_MARGIN then return nil end
+    -- Ranked by the worse of the two: a price that jumped comes down as others post theirs.
+    return { name = recipe.name, item = id, made = recipe.made or 1, listed = listed, usual = usual, cost = cost, now = now, typical = typical,
+        rank = math.min(now or typical, typical or now) }
+end
+
+local function answerLow(only)
+    local P = AskBot.Prices
+    if not P.HasHistory() then return say("I need the AHDB addon (Auction House DataBase) for that: it counts what's listed. Install it and scan the AH.") end
+    local scanned = P.LastScan()
+    if not (scanned and GetServerTime) then return say("Scan the AH with AHDB first, then ask again.") end
+    local seen, unpriced, list, had = false, 0, {}, {}
+    for prof, p in pairs(AskBotCharDB and AskBotCharDB.professions or {}) do
+        if (not only or prof == only) and AskBot.ProfessionSkill(prof) ~= false then
+            seen = true
+            for _, recipe in pairs(p.recipes or {}) do
+                if recipe.item and not had[recipe.item] then
+                    had[recipe.item] = true
+                    local e, noPrice = lowEntry(recipe)
+                    if e then list[#list + 1] = e elseif noPrice then unpriced = unpriced + 1 end
+                end
+            end
+        end
+    end
+    if not seen then return say("Open your " .. (only and (only .. " ") or "profession ") .. "window once so I can read your recipes, then ask again.") end
+    table.sort(list, function(a, b)
+        if a.rank ~= b.rank then return a.rank > b.rank end
+        return a.name < b.name
+    end)
+    local age = math.max(0, GetServerTime() - scanned)
+    local when = GREY .. " (AH scanned " .. ago(age) .. ")|r"
+    if #list == 0 then
+        say("Nothing you can make is both low on the AH and worth more than its mats" .. when .. ".")
+    else
+        say("Low on the AH and worth making" .. when .. ":")
+    end
+    local function gain(copper) return (copper > 0 and "|cff40ff40+" or "|cffff8040-") .. P.Format(math.abs(copper)) .. "|r" end
+    for i = 1, math.min(MAX_LOW, #list) do
+        local e, parts = list[i], {}
+        if e.now then parts[1] = gain(e.now) .. " now" end
+        if e.typical then parts[#parts + 1] = gain(e.typical) .. " at its usual price" end
+        say("  " .. Q.itemLinkText(e.item) .. (e.made > 1 and (" x" .. e.made) or "") .. " " .. (e.listed > 0 and e.listed or "none") .. " listed, usually "
+            .. math.floor(e.usual + 0.5) .. ": " .. table.concat(parts, ", ") .. GREY .. " (mats " .. P.Format(e.cost) .. ")|r "
+            .. Out.makeLink("list", function() AskBot.Ask("mats for " .. e.name) end))
+    end
+    if #list > MAX_LOW then say(GREY .. "  +" .. (#list - MAX_LOW) .. " more.|r") end
+    if #list > 0 then say(GREY .. "  Profit a craft, after the AH cut, with all mats bought. Make a few at a time: others see the same gap.|r") end
+    if unpriced > 0 then say(GREY .. "  " .. unpriced .. " more low on the AH, with no price for a mat.|r") end
+    if age > OLD_SCAN then say("  |cffff8040Supply can change within the hour: scan the AH before you craft.|r") end
+end
+
+--------------------------------------------------------------------------------------------
 -- Which question it is
 --------------------------------------------------------------------------------------------
 
@@ -279,6 +370,8 @@ function Common.question(q)
     if isXpQuestion(q) then answerXp(); return true end
     local craft, prof = craftQuestion(q)
     if craft then answerCraftable(prof); return true end
+    local low, lowProf = lowQuestion(q)
+    if low then answerLow(lowProf); return true end
     local s = matchAny(q, LEVEL_OF)
     if s then
         if not answerLevel(s) then Out.miss("I don't know what level \"" .. s .. "\" is.", s) end
@@ -289,7 +382,7 @@ function Common.question(q)
 end
 
 --- Does q need the asker's own XP or recipes? (For "!ask".)
-function Common.personal(q) return isXpQuestion(q) or craftQuestion(q) end
+function Common.personal(q) return isXpQuestion(q) or craftQuestion(q) or (lowQuestion(q)) end
 
 --------------------------------------------------------------------------------------------
 -- What to ask instead, under "Sorry"

@@ -1385,4 +1385,4 @@ Professions.professionSkill, Professions.gatherLookup = professionSkill, gatherL
 Professions.answerGather, Professions.answerGatherBest = answerGather, answerGatherBest
 Professions.professionQuestion, Professions.recordRecipes = professionQuestion, recordRecipes
 Professions.personalProfession, Professions.reagentPrice = personalProfession, reagentPrice
-Professions.professionNamed = professionNamed
+Professions.professionNamed, Professions.matsValue = professionNamed, matsValue
