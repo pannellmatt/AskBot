@@ -28,7 +28,8 @@ public sealed class CraftFinder(AuctionStore store, UsualPrices usual, BuildServ
             var recipe = g.First().Recipe;
             var line = lines.GetValueOrDefault(recipe.Item);
             if (!prices.TryGetValue((recipe.Item, 0), out var u)
-                || CraftOffer.Of(recipe, line?.Min, line?.Quantity ?? 0, u, line?.SoldPerDay ?? 0, market.Seller, i => listed.GetValueOrDefault(i) ?? []) is not { } offer) continue;
+                || CraftOffer.Of(recipe, line?.Min, line?.Quantity ?? 0, u, line?.SoldPerDay ?? 0, market.Seller, i => listed.GetValueOrDefault(i) ?? [],
+                    i => prices.TryGetValue((i, 0), out var m) ? m.Copper : null) is not { } offer) continue;
             found.Add(new Craft(recipe, g.Key.Profession, [.. g.OrderByDescending(x => x.Crafter.Rank).Select(x => x.Crafter.Name)], line is { Quantity: > 0 } ? line.Min : null,
                 line?.Quantity ?? 0, line?.SoldPerDay, u, offer));
         }

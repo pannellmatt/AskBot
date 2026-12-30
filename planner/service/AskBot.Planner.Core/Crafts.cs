@@ -44,27 +44,96 @@ public sealed class Trades
         new[] { _made, _taught, _used }.Any(d => d.TryGetValue(item, out var set) && set.Overlaps(professions));
 }
 
+public enum AdviceKind { Sell, Make, Fine, Hold, Wait }
+
+public sealed record CraftAdvice(string Do, AdviceKind Kind, string Why);
+
 /// <summary>What one craft would bring, with all its mats bought.</summary>
 /// <param name="Make">How many crafts: your share of a day's sales, as far as the mats for sale go.</param>
 /// <param name="Mats">Copper a craft, on average over that many.</param>
 /// <param name="Now">Profit a craft at today's lowest price; null: none listed.</param>
 /// <param name="Usual">Profit a craft at the usual price.</param>
 /// <param name="Low">At most half as many listed as usual.</param>
-/// <param name="Rise">Today's lowest price against last week's: 0.2 is 20% up.</param>
-public sealed record CraftOffer(int Make, double Mats, double? Now, double Usual, bool Low, double? Rise)
+/// <param name="Price">Today's lowest price against the usual one: 1.2 is 20% over. Null: none listed.</param>
+/// <param name="MatsPrice">The same for its mats together. Null: one has no usual price yet.</param>
+/// <param name="Supply">How many are listed against the usual number. Null: not known.</param>
+public sealed record CraftOffer(int Make, double Mats, double? Now, double Usual, bool Low, double? Price, double? MatsPrice, double? Supply)
 {
     /// <summary>The lower of the two: a price that jumped soon comes down again.</summary>
     public double Safe => Math.Min(Now ?? Usual, Usual);
 
     public bool Pays => Safe > 0 && Safe >= Mats * Guesses.CraftMargin && Safe * Make >= Guesses.WorthCrafting;
-    /// <summary>Up on last week and over the usual price: such prices came down again.</summary>
-    public bool Rising => Rise >= Guesses.RisingPrice && Now > Usual;
+
+    /// <summary>Whether to make it and sell it now, or wait. The shares are what happened in a month of scans (see Guesses.FarOver).</summary>
+    public CraftAdvice Advice
+    {
+        get
+        {
+            var cheap = MatsPrice <= Guesses.Under;
+            var dear = MatsPrice >= Guesses.Over;
+            var mats = MatsPrice is not { } m ? "" : cheap ? $" Mats are {Off(m)} under usual." : dear ? $" Mats are {Off(m)} over usual, and usually come down." : " Mats cost about the usual.";
+            if (!Pays) return Yours("Don't make more", "Making more doesn't pay."); // Only shown for what you already have.
+            if (Price is not { } price)
+            {
+                return dear ? new("Wait for mats", AdviceKind.Wait, "None are listed, so you could name your price." + mats)
+                    : new("Make and list", AdviceKind.Sell, "None are listed: ask about the usual price." + mats);
+            }
+
+            if (price >= Guesses.FarOver)
+            {
+                return new("Sell now", AdviceKind.Sell, $"{Off(price)} over its usual price. {(price >= 1.7 ? "8" : "6")} in 10 like that were cheaper within two days, so make only what you can sell today." + mats);
+            }
+
+            if (price >= Guesses.Over) return new("Sell soon", AdviceKind.Sell, $"{Off(price)} over its usual price. Half like that were cheaper within two days." + mats);
+            if (price > Guesses.Under)
+            {
+                return dear ? new("Wait for mats", AdviceKind.Wait, "It sells for about the usual price." + mats)
+                    : cheap ? new("Make now", AdviceKind.Make, "It sells for about the usual price, so sell when you like." + mats)
+                    : new("Fine to make", AdviceKind.Fine, "It sells for about the usual price." + mats);
+            }
+
+            var why = $"{Off(price)} under its usual price. {Later()}.{mats}";
+            return cheap ? new("Make now, sell later", AdviceKind.Make, why) : dear ? new("Wait", AdviceKind.Wait, why) : new("Hold", AdviceKind.Hold, why);
+        }
+    }
+
+    /// <summary>
+    /// How many to make. Make is all the market takes; half of that if you'd have to wait for the price, and half again until a full day of sales is known.
+    /// Halving is caution, not something measured. What you have comes off.
+    /// </summary>
+    public int Suggest(int have, int made, double hours)
+    {
+        if (!Pays) return 0;
+        double most = Make;
+        if (Price <= Guesses.Under) most /= 2;
+        if (hours < 24) most /= 2;
+        most = Math.Max(1, Math.Round(most, MidpointRounding.AwayFromZero));
+        return (int)Math.Max(0, Math.Ceiling(most - (double)have / made));
+    }
+
+    /// <summary>The advice, given what you have: with enough of it, what to do with those.</summary>
+    public CraftAdvice AdviceFor(int have, int made, double hours) =>
+        Pays && have > 0 && Suggest(have, made, hours) == 0 ? Yours("Sell yours first", "You have enough for now.") : Advice;
+
+    private CraftAdvice Yours(string otherwise, string end) => Price switch
+    {
+        null => new(otherwise, AdviceKind.Wait, "None are listed: ask about the usual price for yours. " + end),
+        >= Guesses.FarOver => new("Sell yours now", AdviceKind.Sell, $"{Off(Price.Value)} over its usual price, and {(Price >= 1.7 ? "8" : "6")} in 10 like that were cheaper within two days. {end}"),
+        >= Guesses.Over => new("Sell yours soon", AdviceKind.Sell, $"{Off(Price.Value)} over its usual price. Half like that were cheaper within two days. {end}"),
+        <= Guesses.Under => new("Hold yours", AdviceKind.Hold, $"{Off(Price.Value)} under its usual price. {Later()}. {end}"),
+        _ => new(otherwise, AdviceKind.Wait, "It sells for about the usual price, so sell yours when you like. " + end),
+    };
+
+    private string Later() => Low ? "7 in 10 like that, in short supply, were dearer within a week"
+        : Supply >= Guesses.Crowded ? "With so many listed, only half like that were dearer within a week" : "6 in 10 like that were dearer within a week";
+
+    private static string Off(double ratio) => $"{Math.Round(Math.Abs(ratio - 1) * 100):0}%";
 
     /// <param name="vendor">What a vendor sells a mat for without limit; null: none does.</param>
     /// <param name="listed">What is for sale of a mat, cheapest first.</param>
     /// <returns>Null: a mat can't be bought.</returns>
     public static CraftOffer? Of(Recipe recipe, long? lowest, int quantity, UsualPrice usual, double soldPerDay,
-        Func<int, long?> vendor, Func<int, IReadOnlyList<(long Unit, int Quantity)>> listed)
+        Func<int, long?> vendor, Func<int, IReadOnlyList<(long Unit, int Quantity)>> listed, Func<int, long?>? usualOf = null)
     {
         var make = Math.Clamp((int)Math.Round(soldPerDay * Guesses.MarketShare / recipe.Made), 1, Guesses.MostCrafts);
         foreach (var (item, count) in recipe.Mats)
@@ -89,10 +158,22 @@ public sealed record CraftOffer(int Make, double Mats, double? Now, double Usual
             cost += need * (shop ?? 0);
         }
 
+        // Cheapest against cheapest: what the batch costs is always more, as it uses up the cheapest.
+        double? today = 0, normal = 0;
+        foreach (var (item, count) in recipe.Mats)
+        {
+            var shop = vendor(item);
+            today += count * Lower(shop, listed(item) is [var first, ..] ? first.Unit : null);
+            normal += count * (usualOf?.Invoke(item) is { } u ? Lower(shop, u) : shop);
+        }
+
+        static long? Lower(long? a, long? b) => a is null ? b : b is null ? a : Math.Min(a.Value, b.Value);
+
         var mats = cost / make;
         double Profit(long price) => price * (1 - Guesses.Undercut) * (1 - Guesses.AuctionCut) * recipe.Made - mats;
         var now = quantity > 0 ? lowest : null;
         return new CraftOffer(make, mats, now is { } p ? Profit(p) : null, Profit(usual.Copper),
-            usual.Listed >= Guesses.UsuallyListed && quantity <= usual.Listed * Guesses.LowSupply, now is { } q && usual.Week is { } week ? (double)q / week - 1 : null);
+            usual.Listed >= Guesses.UsuallyListed && quantity <= usual.Listed * Guesses.LowSupply, now is { } q ? (double)q / usual.Copper : null, normal > 0 ? today / normal : null,
+            usual.Listed > 0 ? quantity / usual.Listed : null);
     }
 }

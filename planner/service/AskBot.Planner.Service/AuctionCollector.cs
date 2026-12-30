@@ -41,28 +41,44 @@ public sealed class AuctionCollector(IOptions<PlannerOptions> options, BlizzardC
 
     private async Task CollectAsync(int house, CancellationToken ct)
     {
-        try
+        var error = await TryAsync(async () =>
         {
             var since = store.Summarise(house).Last is { } last ? DateTimeOffset.FromUnixTimeSeconds(last) : (DateTimeOffset?)null;
-            if (await client.GetAsync(house, since, ct) is { } snapshot)
-            {
-                var start = time.GetTimestamp();
-                var rows = store.Save(house, snapshot.At.ToUnixTimeSeconds(), snapshot.Auctions);
-                store.GetBoard(house); // Now, so that no page waits for it.
-                log.LogInformation("Auction house {House}: {Auctions} auctions at {At:u}, {Rows} rows saved in {Seconds:0.0} s",
-                    house, snapshot.Auctions.Count, snapshot.At, rows, time.GetElapsedTime(start).TotalSeconds);
-            }
+            if (await client.GetAsync(house, since, ct) is not { } snapshot) return;
+            var start = time.GetTimestamp();
+            var rows = store.Save(house, snapshot.At.ToUnixTimeSeconds(), snapshot.Auctions);
+            store.GetBoard(house); // Now, so that no page waits for it.
+            log.LogInformation("Auction house {House}: {Auctions} auctions at {At:u}, {Rows} rows saved in {Seconds:0.0} s",
+                house, snapshot.Auctions.Count, snapshot.At, rows, time.GetElapsedTime(start).TotalSeconds);
+        }, ct);
 
-            usual.Update(house); // Also after a start, when nothing is new.
+        // Also when nothing is new or Blizzard can't be reached: after a start, what is saved is enough for these.
+        var failed = await TryAsync(Work, ct);
+        error ??= failed;
+        if (error is not null && Error(house) != error) log.LogWarning("Auction house {House} not updated: {Error}", house, error);
+        _errors[house] = error;
+
+        Task Work()
+        {
+            usual.Update(house);
             deals.Update(house);
             crafts.Update(house);
-            _errors[house] = null;
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <returns>What went wrong; null: nothing.</returns>
+    private static async Task<string?> TryAsync(Func<Task> work, CancellationToken ct)
+    {
+        try
+        {
+            await work();
+            return null;
         }
         catch (Exception e) when (!ct.IsCancellationRequested
             && e is IOException or HttpRequestException or OperationCanceledException or JsonException or SqliteException or UnauthorizedAccessException)
         {
-            if (Error(house) != e.Message) log.LogWarning("Auction house {House} not updated: {Error}", house, e.Message);
-            _errors[house] = e.Message;
+            return e.Message;
         }
     }
 }

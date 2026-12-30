@@ -216,7 +216,7 @@ public sealed class AuctionTests : IDisposable
     public void A_craft_counts_all_its_mats_and_the_lower_price()
     {
         var recipe = new Recipe(10, 1, "Gizmo", [(1, 2), (2, 1)]);
-        var usual = new UsualPrice(10000, true) { Week = 10000, Listed = 40 };
+        var usual = new UsualPrice(10000, true) { Listed = 40 };
         Dictionary<int, IReadOnlyList<(long, int)>> ah = new() { [1] = [(100, 3), (200, 50)], [2] = [(500, 1), (900, 9)] };
         CraftOffer? Of(long? lowest, int quantity, double sold) => CraftOffer.Of(recipe, lowest, quantity, usual, sold, i => i == 2 ? 600 : null, i => ah.GetValueOrDefault(i) ?? []);
         // 3 crafts: 6 of the first (3 at 100, 3 at 200), and 1 at 500 before the vendor's 600 for the other 2.
@@ -224,12 +224,12 @@ public sealed class AuctionTests : IDisposable
         Assert.Equal((3, (900 + 1700) / 3.0), (o.Make, o.Mats));
         Assert.Equal(20000 * 0.99 * 0.95 - o.Mats, o.Now!.Value, 6);
         Assert.Equal(10000 * 0.99 * 0.95 - o.Mats, o.Safe, 6);
-        Assert.True(o is { Low: true, Rising: true, Pays: true });
-        Assert.True(Of(10000, 21, 10) is { Low: false, Rising: false });
+        Assert.True(o is { Low: true, Price: 2, Supply: 0.5, Pays: true, MatsPrice: null });
+        Assert.True(Of(10000, 21, 10) is { Low: false });
         // None listed is the shortest supply there is, and only the usual price says anything.
-        Assert.True(Of(null, 0, 0) is { Low: true, Now: null, Make: 1, Pays: true, Rising: false });
-        // Up on last week, but not over the usual price: that isn't one to fear.
-        Assert.False(CraftOffer.Of(recipe, 9000, 20, usual with { Week = 5000 }, 10, _ => 100, _ => [])!.Rising);
+        Assert.True(Of(null, 0, 0) is { Low: true, Now: null, Make: 1, Pays: true, Price: null });
+        // Mats against usual: the cheapest of each now (2 x 100 + 500) against 2 x 200 and the vendor's 600.
+        Assert.Equal(700.0 / 1000, CraftOffer.Of(recipe, 9000, 20, usual, 10, i => i == 2 ? 600 : null, i => ah[i], i => i == 1 ? 200 : 900)!.MatsPrice);
         // A few copper in all isn't worth it.
         Assert.False(CraftOffer.Of(recipe, 200, 9, new UsualPrice(200, true), 0, _ => 10, _ => [])!.Pays);
         // A price under the mats doesn't pay, whatever is usual.
@@ -240,6 +240,57 @@ public sealed class AuctionTests : IDisposable
         Assert.Equal(2, Of(10000, 20, 1000)!.Make);
         ah.Remove(1);
         Assert.Null(Of(10000, 20, 10));
+    }
+
+    [Theory]
+    [InlineData(1.8, 1.0, 1.0, "Sell now", "8 in 10")]
+    [InlineData(1.4, 1.5, 1.0, "Sell now", "6 in 10")]
+    [InlineData(1.2, 1.0, 1.0, "Sell soon", "20% over")]
+    [InlineData(1.0, 0.8, 1.0, "Make now", "Mats are 20% under usual")]
+    [InlineData(1.0, 1.0, 1.0, "Fine to make", "about the usual")]
+    [InlineData(1.0, 1.3, 1.0, "Wait for mats", "Mats are 30% over usual")]
+    [InlineData(0.6, 0.8, 0.5, "Make now, sell later", "7 in 10")]
+    [InlineData(0.6, 1.0, 1.0, "Hold", "6 in 10")]
+    [InlineData(0.6, null, 2.0, "Hold", "only half")]
+    [InlineData(0.6, 1.3, 1.0, "Wait", "40% under")]
+    [InlineData(null, 1.0, 0.0, "Make and list", "None are listed")]
+    [InlineData(null, 1.3, 0.0, "Wait for mats", "None are listed")]
+    public void Craft_advice_weighs_the_price_against_the_mats(double? price, double? mats, double supply, string expected, string why)
+    {
+        var advice = new CraftOffer(20, 100, 50, 50, supply <= 0.5, price, mats, supply).Advice;
+        Assert.Equal(expected, advice.Do);
+        Assert.Contains(why, advice.Why);
+    }
+
+    [Theory]
+    [InlineData(1.8, "Sell yours now")]
+    [InlineData(1.2, "Sell yours soon")]
+    [InlineData(1.0, "Don't make more")]
+    [InlineData(0.6, "Hold yours")]
+    [InlineData(null, "Don't make more")]
+    public void A_craft_that_loses_money_is_never_one_to_make(double? price, string expected)
+    {
+        var advice = new CraftOffer(20, 100, -50, -50, false, price, 0.5, 1).Advice;
+        Assert.Equal(expected, advice.Do);
+        Assert.Contains("Making more doesn't pay", advice.Why);
+    }
+
+    [Theory]
+    [InlineData(1.0, 0, 1, 48, 20, "Make now")]
+    [InlineData(1.0, 0, 1, 5, 10, "Make now")] // Too few hours of sales.
+    [InlineData(0.6, 0, 1, 48, 10, "Make now, sell later")]
+    [InlineData(0.6, 0, 1, 5, 5, "Make now, sell later")]
+    [InlineData(1.0, 5, 2, 48, 18, "Make now")] // 5 are two and a half crafts of 2.
+    [InlineData(1.0, 21, 1, 48, 0, "Sell yours first")]
+    [InlineData(1.4, 21, 1, 48, 0, "Sell yours now")]
+    [InlineData(0.6, 21, 1, 48, 0, "Hold yours")]
+    public void How_many_to_make_allows_for_the_wait_the_hours_and_what_you_have(double price, int have, int made, double hours, int make, string expected)
+    {
+        var offer = new CraftOffer(20, 100, 60, 60, false, price, 0.8, 1);
+        Assert.Equal(make, offer.Suggest(have, made, hours));
+        Assert.Equal(expected, offer.AdviceFor(have, made, hours).Do);
+        Assert.Equal(1, (offer with { Make = 1, Now = 2000, Usual = 2000 }).Suggest(0, 1, 1)); // Never halved to none.
+        Assert.Equal(0, (offer with { Now = -5 }).Suggest(0, 1, 48));
     }
 
     [Fact]
@@ -285,6 +336,24 @@ public sealed class AuctionTests : IDisposable
         Assert.Equal([new Auction(1, 9777, 12725, 2, 1650, TimeLeft.Long), new Auction(3, 8165, 0, 4, 500, TimeLeft.Medium)], s.Auctions);
         Assert.Equal(2, web.Tokens);
         Assert.Null(await client.GetAsync(111, at, default));
+    }
+
+    [Fact]
+    public async Task What_is_saved_is_worked_out_even_when_Blizzard_cannot_be_reached()
+    {
+        await using var app = PlannerApp.Create(new Dictionary<string, string?>
+        {
+            ["Planner:DataFolder"] = _folder, ["Planner:PlannerFolder"] = _folder, ["Planner:WowFolder"] = _folder, ["Planner:ApiHouses:111"] = "Alliance",
+        });
+        T Get<T>() where T : notnull => (T)app.Services.GetService(typeof(T))!;
+        for (var i = 0; i < 4; i++) Get<AuctionStore>().Save(111, T0 + i * Day, [A(1, 5, 100)]);
+        // Without blizzard.json it can't sign in, so nothing is asked of Blizzard.
+        var collector = Get<AuctionCollector>();
+        await collector.StartAsync(default);
+        for (var i = 0; i < 200 && (Get<UsualPrices>().Of(111).Count == 0 || collector.Error(111) is null); i++) await Task.Delay(50);
+        await collector.StopAsync(default);
+        Assert.Equal(100, Get<UsualPrices>().Of(111)[(10, 0)].Copper);
+        Assert.NotNull(collector.Error(111));
     }
 
     /// <summary>Answers like Blizzard's (shortened from real ones); refuses the first token.</summary>

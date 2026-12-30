@@ -50,8 +50,14 @@ public static class Guesses
     /// <summary>Less profit than this on all you'd make isn't worth listing: 10 silver.</summary>
     public const long WorthCrafting = 1000;
 
-    /// <summary>A price this far over last week's, and over the usual one, is rising: in a month of scans those were 18% lower a day or two later.</summary>
-    public const double RisingPrice = 0.15;
+    /// <summary>
+    /// A craft's price, or its mats', against usual: when to sell, make or wait. From scans of 24 November to 30 December: at 1.3 or more, 6 to 8 in 10
+    /// crafts were 5% or more cheaper a day or two later; at 1.1 to 1.3 half were; under 0.9, 6 in 10 were 5% or more dearer within a week.
+    /// </summary>
+    public const double FarOver = 1.3, Over = 1.1, Under = 0.9;
+
+    /// <summary>With this many times the usual number listed, a low price came back only half the time.</summary>
+    public const double Crowded = 1.5;
 
     /// <summary>More of one item than this isn't suggested, however many sell.</summary>
     public const int MostCrafts = 20;

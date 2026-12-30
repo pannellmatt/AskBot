@@ -23,7 +23,11 @@
   .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
   /* minmax(0, 1fr): a wide table scrolls in its .tw box instead of widening the page. */
   main { padding: 8px 20px 40px; }
-  .check { color: var(--ink); font-size: 14px; } tr.group td { padding-top: 16px; font-weight: 600; font-size: 14px; } .up { color: var(--green); font-weight: 600; } .fast { color: var(--orange); font-weight: 600; }
+  .check { color: var(--ink); font-size: 14px; } tr.group td { padding-top: 16px; font-weight: 600; font-size: 14px; }
+  /* Labels have a background, so that a coloured name only ever means the item's quality. */
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 9px; font-size: 12px; font-weight: 600; color: var(--ink); background: color-mix(in srgb, var(--muted) 18%, transparent); white-space: nowrap; }
+  .pill.sell { background: color-mix(in srgb, var(--green) 32%, transparent); } .pill.make { background: color-mix(in srgb, var(--accent) 28%, transparent); } .pill.hold { background: color-mix(in srgb, var(--orange) 28%, transparent); }
+  .pill.supply { font-weight: 500; background: none; box-shadow: inset 0 0 0 1px var(--muted); }
   .bar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; } .bar select { width: auto; min-width: 160px; } .bar .wide { flex: 1; min-width: 220px; max-width: 460px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
   label.f { display: block; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
@@ -122,7 +126,7 @@
 
   const COLS = [["name", "Item"], ["price", "Lowest"], ["median", "Median"], ["usual", "Usual lowest"], ["change", "Lowest, 24 h"], ["quantity", "Listed"], ["sold", "Sold a day"], ["traded", "Traded a day"]];
   const BEST = [["name", "Item"], ["chance", "Chance of a profit"], ["price", "Lowest"], ["usual", "Usual lowest"], ["cost", "Buy"], ["profit", "Typical profit"], ["sold", "Sold a day"]];
-  const CRAFT = [["name", "Item"], ["listed", "Listed"], ["price", "Lowest"], ["usual", "Usual lowest"], ["cost", "Mats each"], ["profit", "Profit each"], ["total", "Make"], ["sold", "Sold a day"]];
+  const CRAFT = [["name", "Item"], ["advice", "Now"], ["listed", "Listed"], ["price", "Lowest"], ["usual", "Usual lowest"], ["cost", "Mats each"], ["profit", "Profit each"], ["total", "Make"], ["sold", "Sold a day"]];
   const crafting = () => state.view === "demand" || state.view === "crafts";
   // Your crafts start grouped, the rest don't.
   const grouped = () => state.group ? state.group === "yes" : crafting();
@@ -170,19 +174,18 @@
   const upward = () => state.up !== "" ? state.up === "true" : sorted() === "name" || (!state.sort && state.view === "below");
 
   const heading = (name, count, cols) => '<tr class="group"><td colspan="' + cols + '">' + esc(name) + ' <span class="muted small">' + count + "</span></td></tr>";
-  const headers = (cols) => { const sort = sorted(), dir = upward(); return "<tr>" + cols.map(([k, name]) => '<th tabindex="0" class="sort' + (k === "name" ? "" : " n") + (k === sort ? " on" : "") + '" data-sort="' + k + '">' + name + (k === sort ? (dir ? " ↑" : " ↓") : "") + "</th>").join("") + "</tr>"; };
+  const headers = (cols) => { const sort = sorted(), dir = upward(); return "<tr>" + cols.map(([k, name]) => '<th tabindex="0" class="sort' + (k === "name" || k === "advice" ? "" : " n") + (k === sort ? " on" : "") + '" data-sort="' + k + '">' + name + (k === sort ? (dir ? " ↑" : " ↓") : "") + "</th>").join("") + "</tr>"; };
 
   // What your characters can make, worth more than its mats.
   function craftTable() {
     const d = body, words = state.q.toLowerCase().split(/\s+/).filter(Boolean), sort = sorted(), up = upward();
-    const key = { name: (c) => c.name.toLowerCase(), listed: (c) => c.usualListed ? c.quantity / c.usualListed : null, price: (c) => c.min, usual: (c) => c.usual, cost: (c) => c.cost, profit: (c) => c.safe, total: (c) => c.safe * c.make, sold: (c) => c.soldPerDay }[sort] || ((c) => c.safe * c.make);
-    const list = d.crafts.filter((c) => (state.view === "crafts" || c.low) && (!state.prof || state.prof === "mine" || c.profession === state.prof) && words.every((w) => c.name.toLowerCase().includes(w)))
+    const key = { name: (c) => c.name.toLowerCase(), advice: (c) => -["sell", "make", "fine", "hold", "wait"].indexOf(c.kind), listed: (c) => c.usualListed ? c.quantity / c.usualListed : null, price: (c) => c.min, usual: (c) => c.usual, cost: (c) => c.cost, profit: (c) => c.safe, total: (c) => c.safe * c.make, sold: (c) => c.soldPerDay }[sort] || ((c) => c.safe * c.make);
+    const list = d.crafts.filter((c) => (state.view === "crafts" || c.demand) && (!state.prof || state.prof === "mine" || c.profession === state.prof) && words.every((w) => c.name.toLowerCase().includes(w)))
       .sort((a, b) => { const x = key(a), y = key(b); return x == null || y == null ? (x == null) - (y == null) : (x < y ? -1 : x > y ? 1 : 0) * (up ? 1 : -1); });
     const row = (c) => '<tr class="item' + (String(c.item) === state.item ? " sel" : "") + '" tabindex="0" data-item="' + c.item + '" data-variant="0"><td class="q' + c.quality + '">' + esc(c.name) + (c.made > 1 ? " ×" + c.made : "")
-      + '<div class="small muted" style="white-space:normal">' + esc((grouped() ? "" : c.profession + ": ") + c.who.join(", ")) + (c.low ? ' · <span class="up">Short supply</span>' : "")
-      + (c.rising ? ' · <span class="fast">Up ' + pct(c.rise) + " on last week: sell fast</span>" : "") + "<br>" + esc(c.mats.map((m) => m.count + " " + m.name).join(", ")) + '</div></td><td class="n">' + (c.quantity ? num(c.quantity) : "none") + '<div class="small muted">usually ' + (c.usualListed == null ? "?" : num(c.usualListed))
+      + '<div class="small muted" style="white-space:normal">' + esc((grouped() ? "" : c.profession + ": ") + c.who.join(", ")) + (c.have ? ' · <b style="color:var(--ink)">you have ' + num(c.have) + "</b>" : "") + (c.low ? ' <span class="pill supply">Short supply</span>' : "") + "<br>" + esc(c.mats.map((m) => m.count + " " + m.name).join(", ")) + '</div></td><td style="white-space:normal;min-width:210px"><span class="pill ' + c.kind + '">' + esc(c.advice) + '</span><div class="small muted">' + esc(c.why) + '</div></td><td class="n">' + (c.quantity ? num(c.quantity) : "none") + '<div class="small muted">usually ' + (c.usualListed == null ? "?" : num(c.usualListed))
       + '</div></td><td class="n">' + (c.min == null ? "—" : money(c.min)) + '</td><td class="n">' + money(c.usual) + '</td><td class="n">' + money(c.cost) + '</td><td class="n">' + (c.now == null ? '<span class="muted">none listed</span>' : signed(c.now) + ' <span class="small muted">now</span>')
-      + '<div class="small">' + signed(c.atUsual) + ' <span class="muted">at usual</span></div></td><td class="n">' + num(c.make) + '<div class="small">' + signed(c.safe * c.make) + '</div></td><td class="n">' + sold(c.soldPerDay) + "</td></tr>";
+      + '<div class="small">' + signed(c.atUsual) + ' <span class="muted">at usual</span></div></td><td class="n">' + (!c.pays ? '<span class="muted">—</span>' : !c.make ? '0<div class="small muted">you have enough</div>' : num(c.make) + '<div class="small">' + signed(c.safe * c.make) + '</div>') + '</td><td class="n">' + sold(c.soldPerDay) + "</td></tr>";
     let rows;
     if (grouped()) {
       // The profession with the best craft first.
@@ -191,9 +194,9 @@
       rows = Object.keys(by).sort((a, b) => best(by[b]) - best(by[a])).map((p) => heading(p, by[p].length, CRAFT.length) + by[p].map(row).join("")).join("");
     } else rows = list.map(row).join("");
     $("out").innerHTML = '<div class="small muted" style="margin-bottom:8px;white-space:normal">' + (state.view === "demand"
-      ? "What your characters can make that has at most half as many listed as usual, and still pays with all mats bought. In your scans since 24 November, crafted items in short supply at a normal price held at least 90% of it a day or two later 93 times in 100."
-      : "Everything your characters can make that sells for at least 10% more than its mats, all bought.")
-      + " Make is how many to craft, your share of a day's sales, and the profit on all of them at the lower of today's and the usual price, after the 5% cut. Prices well up on last week and over the usual one mostly fell again within a day or two, so sell those fast. Crafts worth under 10s in all are left out.</div>"
+      ? "What your characters can make that is in short supply (at most half as many listed as usual) or sells for 30% or more over its usual price, and pays with all mats bought. If you already have some, it shows even when making more doesn't pay."
+      : "Everything your characters can make that sells for at least 10% more than its mats, all bought, and what you have some of.")
+      + " Make is how many to craft: 30% of a day's sales, 20 at most, less what you have; half that when the price is low and you'd have to wait to sell" + (d.hours < 24 ? ", and half again until there's a full day of sales to go by" : "") + ". Under it is the profit on all of them at the lower of today's and the usual price, after the 5% cut. Now says whether to make and sell today or wait: the shares in it are what happened to such prices in your own scans since 24 November. Crafts worth under 10s in all are left out.</div>"
       + (list.length ? "<table>" + headers(CRAFT) + rows + "</table>" : "")
       + '<div class="small muted notes">' + (!d.ready ? "Still being worked out, or this auction house has too little history yet." : !d.known ? "No recipes known yet: open each profession window in game with AskBot, then /reload." : list.length ? num(list.length) + (list.length === 1 ? " craft." : " crafts.") : "Nothing like that right now.")
       + (d.hours < 24 ? " Sold a day is worked out from only " + Math.round(d.hours) + " h so far, so Make can be well off." : "") + " Recipes come from the profession windows you've opened with AskBot.</div>";

@@ -70,9 +70,11 @@ come from AskBot (what you bought or crafted, less what you sold or crafted with
 half of prices. AuctionDB's daily prices count too. The limits (`Guesses.cs`) are guesses, tried on scans of 24 November to 30 December: of steady items
 20% or more under usual, 56% could be resold at a profit 12 to 48 hours later; of those 30% or more over, 8%.
 **My crafts in demand** lists what your characters can make (from the profession windows you've opened with AskBot) that has at most half as many
-listed as usual and pays with all mats bought, at the lower of today's and the usual price; **All my crafts that pay** drops the first condition. Low
-supply held its price best in a month of scans; prices 15% or more over last week's and over the usual one mostly fell again a day or two later, so those are marked. Any list can
-be narrowed to a profession or grouped by it. On a home server this needs each character's AskBot file, which the PC sends too.
+listed as usual, or sells for 30% or more over usual, and pays with all mats bought at the lower of today's and the usual price. **All my crafts that
+pay** drops the first condition; both also show what you have some of. **Now** says whether to make and sell today, make and hold, or wait, from the
+price and the mats against their usual (`CraftOffer.Advice`; the figures behind it are at `Guesses.FarOver`). **Make** is
+30% of a day's sales, at most 20, less what you have, halved when you'd have to wait for the price and again under 24 h of sales. Any list can be narrowed to a
+profession or grouped by it. On a home server this needs each character's AskBot file, which the PC sends too.
 **Best buys** gives each dip (15% or more under usual, 5 or more listed, 2 or more leaving a day) the chance of a profit when resold 12 to 48 hours
 later, how many to buy and why. The chance (`Deals.cs`, a logistic regression) is learned from every past dip in your scans and Blizzard's data, again
 every 12 hours, and tested on days it had not seen, using only what was known when each began. The page shows that record. The watchlist's **Advice** uses the same: your target, well above usual, in a dip and its chance, or your break-even and

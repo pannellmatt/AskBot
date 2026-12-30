@@ -6,8 +6,7 @@ public readonly record struct UsualPrice(long Copper, bool Steady)
 {
     private const long Hour = 3600, Day = 86400;
 
-    /// <summary>Last week's middle lowest price, and how many were usually listed. Null: not known.</summary>
-    public long? Week { get; init; }
+    /// <summary>How many were usually listed in the last week. Null: not known.</summary>
     public double? Listed { get; init; }
 
     /// <summary>The middle over time of how many were listed in the last week. Null with under a day and a half of it.</summary>

@@ -102,25 +102,34 @@ public static class MarketEndpoints
     /// <summary>The professions your characters have.</summary>
     private static HashSet<string> Mine(Market market) => [.. market.Crafters.Select(c => c.Profession)];
 
-    /// <summary>GET /api/crafts: every recipe your characters know that pays with its mats bought.</summary>
+    /// <summary>GET /api/crafts: every recipe your characters know that pays with its mats bought, or that you have some of.</summary>
     private static void MapCrafts(WebApplication app) => app.MapGet("/api/crafts", (int? house, HttpContext c, CraftFinder finder, AuctionStore store, BuildService b, WorldService w, IOptions<PlannerOptions> o) =>
     {
         c.Response.Headers.CacheControl = "no-store";
         if (house is not { } id || !o.Value.ApiHouses.ContainsKey(id)) return Error("No such auction house", StatusCodes.Status404NotFound);
         if (w.Current is not { } world) return Error(w.Error, StatusCodes.Status503ServiceUnavailable);
         var crafts = finder.Of(id);
+        var hours = store.GetBoard(id)?.Hours;
+        int Have(int item) => b.Market?.Holding(item)?.Count ?? 0;
         return Results.Ok(new
         {
             ready = crafts is not null,
             known = b.Market?.Crafters.Sum(x => x.Recipes.Count) ?? 0,
-            hours = store.GetBoard(id)?.Hours,
-            crafts = (crafts ?? []).Where(x => x.Offer.Pays).OrderByDescending(x => x.Offer.Safe * x.Offer.Make).Select(x => new
-            {
-                x.Recipe.Item, variant = 0, x.Recipe.Made, name = NameOf(world, null, x.Recipe.Item, 0), quality = world.Names.TryGetValue(x.Recipe.Item, out var n) ? n.Quality : 1,
-                x.Profession, x.Who, min = x.Lowest, x.Quantity, x.SoldPerDay, usual = x.Usual.Copper, usualListed = x.Usual.Listed,
-                x.Offer.Make, cost = x.Offer.Mats, x.Offer.Now, atUsual = x.Offer.Usual, x.Offer.Safe, x.Offer.Low, x.Offer.Rising, x.Offer.Rise,
-                mats = x.Recipe.Mats.Select(m => new { name = NameOf(world, null, m.Item, 0), m.Count }),
-            }),
+            hours,
+            crafts = (crafts ?? []).Where(x => x.Offer.Pays || Have(x.Recipe.Item) > 0)
+                .Select(x =>
+                {
+                    var have = Have(x.Recipe.Item);
+                    var advice = x.Offer.AdviceFor(have, x.Recipe.Made, hours ?? 0);
+                    return new
+                    {
+                        x.Recipe.Item, variant = 0, x.Recipe.Made, name = NameOf(world, null, x.Recipe.Item, 0), quality = world.Names.TryGetValue(x.Recipe.Item, out var n) ? n.Quality : 1,
+                        x.Profession, x.Who, min = x.Lowest, x.Quantity, x.SoldPerDay, usual = x.Usual.Copper, usualListed = x.Usual.Listed,
+                        make = x.Offer.Suggest(have, x.Recipe.Made, hours ?? 0), x.Offer.Pays, cost = x.Offer.Mats, x.Offer.Now, atUsual = x.Offer.Usual, x.Offer.Safe, x.Offer.Low, have,
+                        advice = advice.Do, kind = advice.Kind.ToString().ToLowerInvariant(), why = advice.Why, demand = x.Offer.Low || x.Offer.Price >= Guesses.FarOver,
+                        mats = x.Recipe.Mats.Select(m => new { name = NameOf(world, null, m.Item, 0), m.Count }),
+                    };
+                }).OrderByDescending(x => x.Safe * x.make),
         });
     });
 
