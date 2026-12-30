@@ -43,7 +43,36 @@ with or without it.
 - Data, settings (`config.json`) and logs are in `%LOCALAPPDATA%\AskBotPlanner`. Under `"Planner"` in `config.json` you can set
   `WowFolder`, `PlannerFolder`, `Account` (a folder name in `WTF\Account`; otherwise the one with the largest AuctionDB file) and
   `LuaJit`; run `service.cmd install` again to apply them. If it won't start, look in `startup-error.txt` there.
-- It answers only this PC, on 127.0.0.1. Tests: `dotnet test` in `service/` (they need LuaJIT).
+- It answers only this PC, on 127.0.0.1, unless `Listen` and `Hosts` in `config.json` say otherwise (see the Pi below). Tests: `dotnet test` in `service/` (they need LuaJIT).
+
+**On a Raspberry Pi** (32-bit Raspbian 11 or newer, needs no root): `pi/` has the scripts. The game files stay on the PC and are copied over.
+1. Copy `pi/run.sh`, `pi/setup.sh` and `pi/askbot-planner.service` to `~/askbot` on the Pi and run `sh setup.sh` there.
+2. In `service/AskBot.Planner.Service`: `dotnet publish -c Release -p:Linux=true -r linux-musl-arm --self-contained -o <folder>`. Copy the
+   result to `~/askbot/app` and make `AskBotPlanner` executable.
+3. Write `~/askbot/data/AskBotPlanner/config.json`: `WowFolder` `/srv/game`, `PlannerFolder` `/srv/planner`, `Listen` `0.0.0.0`, and
+   `Hosts` with the Pi's address and names. There is no login: anyone on your network can open it, so don't forward its port.
+4. On the PC, `sh pi/send.sh --all`, then `systemctl --user start askbot-planner` on the Pi. After that, `sh pi/send.sh` sends new saved files.
+5. To have the PC's service send them by itself: make a key with `ssh-keygen -t ed25519 -N "" -f %LOCALAPPDATA%\AskBotPlanner\send_key`, copy
+   `pi/receive.sh` to `~/askbot` (executable), and add the public key to the Pi's `~/.ssh/authorized_keys` behind
+   `restrict,command="/home/<user>/askbot/receive.sh"`, so it can do nothing else. Set `SendTo` (`user@address`) in the PC's `config.json`
+   and run `service.cmd install`. After updating an addon the planner reads, or the pages, run `sh pi/send.sh --all`.
+
+**Hourly auction prices from Blizzard** (optional, for a PC or Pi that is always on): make an API client at
+<https://develop.battle.net>, put `{"client_id":"...","client_secret":"..."}` in `blizzard.json` beside `config.json`, readable only by you, and list
+the houses in `config.json`: `"ApiHouses": { "111": "Alliance" }` (`ApiRegion` is `eu` unless set). The houses have only numbers: compare their prices
+with a scan of yours. Each new snapshot goes into `auctions.db`, with sales estimated from what left since the one before, and is deleted after
+28 days (`ApiKeepDays`, at most 29: Blizzard's terms). `/api/status` shows how it's going.
+**Auction Prices** (`market.html`) searches them: lowest and median price, how many are listed and sold a day, and each item's history, with your own
+scans from before the first snapshot if the house is named as in AuctionDB (`Alliance` for `eu-forever-pve Alliance`). **Watch** on an item puts it on the watchlist at the
+top, with how many you have, what you paid and a target price if you like; it is kept in `watchlist.json`, so every browser shows the same one. What you have and paid
+come from AskBot (what you bought or crafted, less what you sold or crafted with) unless you type your own.
+**Show** lists what is well below or well above its usual price: the middle over time of its lowest price in the last week, once there are 2 days of
+prices. The limits (`Guesses.cs`) are guesses, tried on one week of scans: of steady items 20% or more under usual, about 6 in 10 could be resold at
+a profit 12 to 48 hours later (3 in 10 of all items); of those 30% or more over, 1 in 25.
+**Best buys** gives each dip (15% or more under usual, 5 or more listed, 2 or more leaving a day) the chance of a profit when resold 12 to 48 hours
+later, how many to buy and why. The chance (`Deals.cs`, a logistic regression) is learned from every past dip in your scans and Blizzard's data, again
+every 12 hours, and tested on days it had not seen, using only what was known when each began. The page shows that record. The watchlist's **Advice** uses the same: your target, well above usual, in a dip and its chance, or your break-even and
+how much of the last week the price was there.
 
 **Grind and Farm Planner** (`grind.html` and `farm.html`, only with the service): where to grind at your level for XP or gold, and every
 open-world mob from 10 levels below you to 2 above, ranked by gold an hour: coin plus drops at your AH's prices. Click a farm for its drops, with

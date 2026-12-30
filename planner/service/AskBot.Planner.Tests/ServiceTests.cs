@@ -59,6 +59,7 @@ public abstract class ServiceFixture : IAsyncLifetime
             ["Planner:Port"] = _port.ToString(),
             ["Planner:SettleSeconds"] = "0.5",
             ["Planner:BuildTimeoutSeconds"] = BuildTimeout,
+            ["Planner:Hosts:0"] = "planner.home",
         });
         return _app.StartAsync();
     }
@@ -140,6 +141,21 @@ public sealed class HungBuildTests : FailedBuildFixture
 public sealed class NewFileTests : ServiceFixture
 {
     [Fact]
+    public async Task The_archive_for_another_computer_keeps_paths_and_times()
+    {
+        var file = new FileInfo(Saved);
+        using var memory = new MemoryStream();
+        await RemoteCopy.WriteArchiveAsync(memory, Path.Combine(_root, "wow"), [file, new FileInfo(Saved + ".missing")], default);
+        memory.Position = 0;
+        await using var zip = new System.IO.Compression.GZipStream(memory, System.IO.Compression.CompressionMode.Decompress);
+        await using var tar = new System.Formats.Tar.TarReader(zip);
+        var entry = (await tar.GetNextEntryAsync())!;
+        Assert.Equal("WTF/Account/ME/SavedVariables/AuctionDB.lua", entry.Name);
+        Assert.Equal(file.LastWriteTimeUtc, entry.ModificationTime.UtcDateTime, TimeSpan.FromMilliseconds(1));
+        Assert.Null(await tar.GetNextEntryAsync());
+    }
+
+    [Fact]
     public async Task A_new_saved_file_updates_the_data()
     {
         await File.WriteAllTextAsync(Saved, "two");
@@ -151,11 +167,12 @@ public sealed class NewFileTests : ServiceFixture
 public sealed class HttpTests : ServiceFixture
 {
     [Fact]
-    public async Task Only_this_pcs_own_addresses_are_answered()
+    public async Task Only_its_own_addresses_are_answered()
     {
         foreach (var (host, expected) in new[]
         {
             ($"localhost:{_port}", HttpStatusCode.OK), ($"127.0.0.1:{_port}", HttpStatusCode.OK),
+            ($"planner.home:{_port}", HttpStatusCode.OK), ("planner.home:1", HttpStatusCode.Forbidden),
             ("evil.example", HttpStatusCode.Forbidden), ($"evil.example:{_port}", HttpStatusCode.Forbidden),
             ("127.0.0.1", HttpStatusCode.Forbidden), ("127.0.0.1:1", HttpStatusCode.Forbidden),
         })

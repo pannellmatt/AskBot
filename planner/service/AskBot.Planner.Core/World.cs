@@ -6,11 +6,15 @@ namespace AskBot.Planner.Core;
 /// <param name="From">The level it can be taken at.</param>
 public readonly record struct QuestLevel(int Level, int From);
 
+public readonly record struct ItemName(string Name, int Quality);
+
 /// <summary>world.json, written by build_world.lua from forever-db. Never leaves this PC.</summary>
 public sealed class World
 {
-    private World(string build, Dictionary<int, string> zones, Dictionary<int, Item> items, List<Mob> mobs, Dictionary<int, QuestLevel> quests)
+    private World(string build, Dictionary<int, string> zones, Dictionary<int, Item> items, List<Mob> mobs, Dictionary<int, QuestLevel> quests,
+        Dictionary<int, ItemName> names)
     {
+        Names = names;
         Build = build;
         Zones = zones;
         Items = items;
@@ -22,6 +26,9 @@ public sealed class World
     public IReadOnlyDictionary<int, string> Zones { get; }
     public IReadOnlyDictionary<int, Item> Items { get; }
     public IReadOnlyList<Mob> Mobs { get; }
+
+    /// <summary>Every item in the game, unlike Items: those mobs drop.</summary>
+    public IReadOnlyDictionary<int, ItemName> Names { get; }
     public IReadOnlyDictionary<int, QuestLevel> Quests { get; }
 
     public static World Parse(ReadOnlySpan<byte> json)
@@ -51,7 +58,8 @@ public sealed class World
                 Skins(m.Skin).Select(d => d with { Chance = Blend(usualSkin[d.Item].Chance, Guesses.ChanceWeight, d.Chance, d.Corpses) }).ToList());
         }).ToList();
         return new World(f.Build, f.Zones, items, mobs,
-            (f.Quests ?? []).ToDictionary(q => q.Key, q => new QuestLevel(q.Value[0], q.Value[1])));
+            (f.Quests ?? []).ToDictionary(q => q.Key, q => new QuestLevel(q.Value[0], q.Value[1])),
+            (f.Names ?? []).ToDictionary(n => n.Key, n => new ItemName(n.Value[0].GetString()!, n.Value[1].GetInt32())));
     }
 
     /// <summary>
@@ -102,7 +110,7 @@ public sealed class World
     }
 
     private sealed record File(string Build, Dictionary<int, string> Zones, Dictionary<int, JsonElement[]> Items, List<MobFile> Mobs,
-        Dictionary<int, int[]>? Quests = null);
+        Dictionary<int, int[]>? Quests = null, Dictionary<int, JsonElement[]>? Names = null);
 
     private sealed record MobFile(int Id, string Name, int Min, int Max, int Rank, string? Type, double? Coin, int CoinKills,
         double? Respawn, int Unknown, double[] Xp, double[][] Spawns, double[] Drops, double[] Skin);

@@ -5,7 +5,7 @@ using Serilog;
 
 namespace AskBot.Planner.Service;
 
-/// <summary>Builds the web application: this PC only, and only for its own pages.</summary>
+/// <summary>Builds the web application: only for its own pages, and this PC only unless Listen and Hosts say otherwise.</summary>
 public static class PlannerApp
 {
     public const string PostHeader = "X-AskBot-Planner";
@@ -18,6 +18,7 @@ public static class PlannerApp
         ["grind.html"] = "text/html; charset=utf-8",
         ["farm.html"] = "text/html; charset=utf-8",
         ["myfarms.html"] = "text/html; charset=utf-8",
+        ["market.html"] = "text/html; charset=utf-8",
         ["upgrades.html"] = "text/html; charset=utf-8",
         ["farm.js"] = "text/javascript; charset=utf-8",
         ["engine.js"] = "text/javascript; charset=utf-8",
@@ -72,7 +73,7 @@ public static class PlannerApp
         builder.WebHost.UseKestrel(k =>
         {
             k.AddServerHeader = false;
-            k.Listen(IPAddress.Loopback, options.Port);
+            k.Listen(IPAddress.Parse(options.Listen), options.Port);
         });
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<SourceFiles>();
@@ -81,19 +82,32 @@ public static class PlannerApp
         builder.Services.AddSingleton<WorldService>();
         builder.Services.AddSingleton<GearService>();
         builder.Services.AddHostedService<SavedVariablesWatcher>();
+        builder.Services.AddHostedService<RemoteCopy>();
+        builder.Services.AddSingleton<HttpMessageHandler>(_ => new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(15),
+        });
+        builder.Services.AddSingleton<BlizzardClient>();
+        builder.Services.AddSingleton<AuctionStore>();
+        builder.Services.AddSingleton<WatchList>();
+        builder.Services.AddSingleton<UsualPrices>();
+        builder.Services.AddSingleton<DealFinder>();
+        builder.Services.AddSingleton<AuctionCollector>();
+        builder.Services.AddHostedService(s => s.GetRequiredService<AuctionCollector>());
 
         var app = builder.Build();
-        app.Use(GuardAsync(options.Port));
+        app.Use(GuardAsync(options));
         MapRoutes(app);
         return app;
     }
 
-    private static Func<HttpContext, RequestDelegate, Task> GuardAsync(int port)
+    private static Func<HttpContext, RequestDelegate, Task> GuardAsync(PlannerOptions options)
     {
-        string[] hosts = [$"127.0.0.1:{port}", $"localhost:{port}"];
+        string[] hosts = [.. options.Hosts.Prepend("localhost").Prepend("127.0.0.1").Select(h => $"{h}:{options.Port}")];
         return async (context, next) =>
         {
-            // Another site's name pointed at this PC (DNS rebinding) arrives with that site's Host.
+            // Another site's name pointed at this server (DNS rebinding) arrives with that site's Host.
             if (!hosts.Contains(context.Request.Host.Value, StringComparer.OrdinalIgnoreCase))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -139,7 +153,7 @@ public static class PlannerApp
             return Results.NoContent();
         });
 
-        app.MapGet("/api/status", (HttpContext c, BuildService b, WorldService w, SourceFiles s) =>
+        app.MapGet("/api/status", (HttpContext c, BuildService b, WorldService w, SourceFiles s, AuctionStore a, AuctionCollector ac, IOptions<PlannerOptions> o) =>
         {
             c.Response.Headers.CacheControl = "no-store";
             return Results.Ok(new
@@ -151,9 +165,15 @@ public static class PlannerApp
                 lastBuild = b.Last,
                 world = new { build = w.Current?.Build, error = w.Error },
                 filesSavedAt = s.Read().SavedAt,
+                auctions = o.Value.ApiHouses.OrderBy(h => h.Key).Select(h =>
+                {
+                    var x = a.Summarise(h.Key);
+                    return new { house = h.Key, name = h.Value, x.First, x.Last, x.Snapshots, hours = Math.Round(x.Hours, 1), error = ac.Error(h.Key) };
+                }),
             });
         });
 
+        MarketEndpoints.Map(app);
         FarmEndpoints.Map(app);
         UpgradeEndpoint.Map(app);
 

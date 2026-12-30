@@ -12,7 +12,7 @@ public sealed class SourceFiles(IOptions<PlannerOptions> options)
     private static readonly string[] SavedNames = ["AuctionDB.lua", "Auctionator.lua", "AskBot.lua"];
 
     private static readonly string[] RecipeNames =
-        ["ForeverRecipes.toc", @"Data\Recipes.lua", @"Data\Sources.lua", @"Data\Npcs.lua"];
+        ["ForeverRecipes.toc", "Data/Recipes.lua", "Data/Sources.lua", "Data/Npcs.lua"];
 
     public string AccountRoot => Path.Combine(options.Value.WowFolder, "WTF", "Account");
 
@@ -27,12 +27,15 @@ public sealed class SourceFiles(IOptions<PlannerOptions> options)
         return Fingerprint(files.OrderBy(f => f.FullName, StringComparer.Ordinal));
     }
 
+    /// <summary>The account's saved files that a build reads; some may not exist.</summary>
+    public IReadOnlyList<FileInfo> SavedFiles() => SavedFolder() is { } folder
+        ? [.. SavedNames.Select(n => new FileInfo(Path.Combine(folder, n)))]
+        : [];
+
     public SourceState Read()
     {
         var o = options.Value;
-        var saved = SavedFolder() is { } folder
-            ? SavedNames.Select(n => new FileInfo(Path.Combine(folder, n))).ToList()
-            : [];
+        var saved = SavedFiles();
         var recipes = Path.Combine(o.WowFolder, "Interface", "AddOns", "ForeverRecipes");
         var others = RecipeNames.Select(n => new FileInfo(Path.Combine(recipes, n)))
             .Append(new FileInfo(Path.Combine(o.PlannerFolder, "build.lua")));
@@ -43,7 +46,7 @@ public sealed class SourceFiles(IOptions<PlannerOptions> options)
         return new SourceState(fingerprint, times.Count > 0 ? times.Max() : null);
     }
 
-    private static string Fingerprint(IEnumerable<FileInfo> files) => string.Join('\n', files.Select(f => f.Exists
+    public static string Fingerprint(IEnumerable<FileInfo> files) => string.Join('\n', files.Select(f => f.Exists
         ? string.Create(CultureInfo.InvariantCulture, $"{f.FullName}|{f.Length}|{f.LastWriteTimeUtc.Ticks}")
         : $"{f.FullName}|missing"));
 

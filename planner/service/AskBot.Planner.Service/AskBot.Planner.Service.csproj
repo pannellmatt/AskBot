@@ -20,8 +20,24 @@
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <EmbeddedResource Include="planner.ico" LogicalName="planner.ico" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
     <ProjectReference Include="..\AskBot.Planner.Core\AskBot.Planner.Core.csproj" />
+  </ItemGroup>
+
+  <!-- For a Raspberry Pi or other small server: no tray icon or installer. See planner/pi. -->
+  <PropertyGroup Condition="'$(Linux)' == 'true'">
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWindowsForms>false</UseWindowsForms>
+    <ApplicationIcon />
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Linux)' == 'true'">
+    <Compile Remove="Program.cs;Installer.cs;Setup.cs;TrayIcon.cs;TrayStatus.cs;WowFolder.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Linux)' != 'true'">
+    <Compile Remove="ProgramLinux.cs" />
   </ItemGroup>
 
   <!-- The download: one file with .NET, the pages, the scripts and LuaJIT in it. See .github/workflows/planner.yml. -->

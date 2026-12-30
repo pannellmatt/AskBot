@@ -1,0 +1,12 @@
+[Unit]
+Description=AskBot planner
+
+[Service]
+ExecStart=%h/askbot/run.sh
+Restart=always
+RestartSec=15
+# Other programs on the Pi come first.
+Nice=10
+
+[Install]
+WantedBy=default.target

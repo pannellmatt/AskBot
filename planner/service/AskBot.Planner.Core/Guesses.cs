@@ -6,6 +6,35 @@ public static class Guesses
     /// <summary>Of the listings that disappear between scans, the part that sold (the rest expired).</summary>
     public const double SoldShare = 0.6;
 
+    /// <summary>Of auctions that left before they could expire: the share cancelled, not sold.</summary>
+    public const double CancelShare = 0.2;
+
+    /// <summary>A usual price is steady if the upper quarter of the week's lowest prices is under this many times the lower quarter.</summary>
+    public const double SteadySwing = 1.35;
+
+    /// <summary>Auction Prices' lists of what is well below and well above its usual price, with at least this many listed.</summary>
+    public const double BelowUsual = 0.8, AboveUsual = 1.3;
+    public const int EnoughListed = 10;
+
+    /// <summary>And worth at least this: on cheap things the profit isn't worth the clicks.</summary>
+    public const long WorthALook = 5000;
+
+    /// <summary>Best buys: at most this share of the usual price, with at least this many listed.</summary>
+    public const double DipUnder = 0.85;
+    public const int DipListed = 5;
+
+    /// <summary>And at least this many leaving the auction house a day: else you may never resell it.</summary>
+    public const double DipLeaves = 2;
+
+    /// <summary>The least chance of a profit to list it as a best buy.</summary>
+    public const double WorthAChance = 0.5;
+
+    /// <summary>What costs up to this many times the lowest price still counts as the bargain.</summary>
+    public const double DipReach = 1.05;
+
+    /// <summary>You resell this much under the lowest price of the time.</summary>
+    public const double Undercut = 0.01;
+
     /// <summary>The part of an item's daily sales you can take.</summary>
     public const double MarketShare = 0.3;
 

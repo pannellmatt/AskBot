@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auction Prices</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc; --accent: #2f6fdb;
+    --orange: #d9730d; --yellow: #b58b00; --green: #2e8b3e; --grey: #8a8a8a; --bad: #c0392b;
+    --gold: #a97c00; --silver: #6f7a85; --copper: #a0522d;
+    --s1: #257de0; --s2: #f47230;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141416; --panel: #1d1d20; --ink: #ececec; --muted: #9a9aa0; --line: #2e2e33; --accent: #6ea0ff;
+      --orange: #ff9a3c; --yellow: #f2d03b; --green: #5bd06a; --grey: #9a9a9a; --bad: #ff6b5b;
+      --gold: #f2c94c; --silver: #c0c8d0; --copper: #e08a5a; --s1: #338ced; --s2: #e76624; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 16px 20px 8px; }
+  h1 { margin: 0; font-size: 20px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  /* minmax(0, 1fr): a wide table scrolls in its .tw box instead of widening the page. */
+  main { padding: 8px 20px 40px; }
+  .bar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; } .bar select { width: auto; min-width: 160px; } .bar .wide { flex: 1; min-width: 220px; max-width: 460px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  label.f { display: block; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+  label.f > span { display: block; margin-bottom: 3px; }
+  select, input[type=number], textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--ink); font: inherit; }
+  textarea { min-height: 70px; resize: vertical; font-size: 12.5px; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { flex: 1; border: 0; padding: 6px; background: var(--bg); color: var(--ink); cursor: pointer; font: inherit; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .chk { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 13px; color: var(--ink); }
+  details { margin: 6px 0 10px; } summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .chip { font-size: 12px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+  .chip:hover { border-color: var(--bad); }
+  button.btn { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card .k { font-size: 12px; color: var(--muted); } .card .v { font-size: 18px; font-weight: 600; margin-top: 2px; }
+  section { margin-bottom: 14px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  .tw { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  td.wrap { white-space: normal; }
+  .seg { display: inline-flex; gap: 4px; margin-left: 10px; font-size: 12px; font-weight: 400; }
+  .seg span { cursor: pointer; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line, #333); color: var(--muted); }
+  .seg span.on { color: var(--text); border-color: var(--muted); }
+  .o { color: var(--orange); } .y { color: var(--yellow); } .gr { color: var(--green); } .gy { color: var(--grey); }
+  .bad { color: var(--bad); } .muted { color: var(--muted); } .small { font-size: 12px; }
+  .alt { color: var(--muted); font-size: 12px; white-space: normal; }
+  .act { cursor: pointer; color: var(--muted); margin-left: 6px; font-size: 12px; user-select: none; }
+  .act:hover { color: var(--accent); }
+  .g { color: var(--gold); } .s { color: var(--silver); } .c { color: var(--copper); }
+  .warn { border-left: 3px solid var(--bad); padding: 8px 12px; background: var(--panel); border-radius: 6px; margin-bottom: 12px; }
+  #busy { color: var(--muted); font-size: 12px; margin-left: 8px; }
+  h1 a { font-size: 13px; font-weight: 400; margin-left: 10px; color: var(--accent); }
+  .tag { font-size: 11px; padding: 0 6px; border: 1px solid var(--orange); color: var(--orange); border-radius: 8px; }
+  .tag.mine { border-color: var(--green); color: var(--green); }
+  tr.farm { cursor: pointer; } tr.farm:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+  tr.more > td { padding: 4px 8px 14px 24px; white-space: normal; } tr.hit td { font-weight: 600; }
+  .q0 { color: var(--grey); } .q2 { color: var(--green); } .q3 { color: var(--accent); } .q4 { color: #a45ee5; }
+  .notes { margin-top: 6px; } .big { font-size: 18px; font-weight: 600; margin: 2px 0 6px; } .guesses li { margin: 3px 0; }
+  .pick { margin-bottom: 14px; }
+  #q { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+  th.sort { cursor: pointer; } th.sort:hover, th.sort:focus-visible { color: var(--accent); } th.on { color: var(--ink); font-weight: 600; }
+  tr.item { cursor: pointer; } tr.item:hover td, tr.sel td { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+  .head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; } .head h2 { font-size: 18px; margin: 0; }
+  .ranges { display: flex; gap: 4px; margin-left: auto; } .ranges button { border: 1px solid var(--line); background: none; color: var(--muted); border-radius: 10px; padding: 1px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+  .ranges button.on { color: var(--ink); border-color: var(--muted); }
+  #item .cards { margin: 12px 0; } #item .card { background: var(--bg); } .card .v.small { font-size: 14px; }
+  .chart { position: relative; margin-top: 10px; } .chart h3 { font-size: 13px; margin: 0 0 2px; font-weight: 600; }
+  .chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; } .chart svg:focus-visible { outline: 2px solid var(--accent); }
+  .chart text { fill: var(--muted); font-size: 11px; } .grid { stroke: var(--line); stroke-width: 1; } .cross { stroke: var(--muted); stroke-width: 1; }
+  .key { display: inline-flex; align-items: center; gap: 5px; margin-right: 14px; font-size: 12px; color: var(--muted); } .key i { width: 14px; height: 2px; border-radius: 1px; }
+  .tip { position: absolute; top: 0; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px #0003; z-index: 2; }
+  .tip b { font-weight: 600; } .tip .key { margin: 0; display: flex; }
+  .star { border: 1px solid var(--line); background: none; color: var(--ink); border-radius: 10px; padding: 1px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  form.hold { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 4px; } form.hold label.f { margin: 0; } form.hold input { width: 130px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+  #watch { margin-bottom: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Auction Prices <a href="farm.html">Farm Planner</a> <a href="grind.html">Recommended Grind</a> <a href="myfarms.html">My Farms</a> <a href="upgrades.html">Upgrade Finder</a> <a href="index.html">Profession Planner</a> <a href="sales.html">My Sales</a></h1>
+  <div class="sub">Every item on your auction house, updated about once an hour.</div>
+  <div class="sub" id="dataline"></div>
+</header>
+<main>
+  <div class="bar">
+    <label class="f"><span>Auction house</span><select id="house"></select></label>
+    <label class="f"><span>Show</span><select id="view"><option value="">Everything</option><option value="best">Best buys</option><option value="below">Well below usual</option><option value="above">Well above usual</option></select></label>
+    <label class="f wide"><span>Search</span><input id="q" type="search" placeholder="Item name, such as wool cloth or of the eagle" autocomplete="off"></label>
+  </div>
+  <section class="panel tw" id="watch" hidden></section>
+  <section class="panel" id="item" hidden></section>
+  <section class="panel tw" id="out"><div class="muted">Loading…</div></section>
+  <div class="small muted">Auction data from Blizzard Entertainment. Sold a day is an estimate from what left the auction house between updates: Blizzard doesn't say what sold, what was cancelled and what expired.</div>
+</main>
+<script src="status.js"></script>
+<script src="farm.js"></script>
+<script>
+(function () {
+  "use strict";
+  const { $, esc, money, when } = window.FarmPage;
+  const url = new URLSearchParams(location.search);
+  const state = { house: url.get("house") || "", q: url.get("q") || "", view: url.get("view") || "", sort: url.get("sort") || "", up: url.get("up") || "", item: url.get("item") || "", variant: url.get("variant") || "0", range: url.get("range") || "all" };
+  const num = (n) => Math.round(n).toLocaleString();
+  const DAY = 86400;
+  let detail = null, body = null, watching = [];
+
+  const COLS = [["name", "Item"], ["price", "Lowest"], ["median", "Median"], ["usual", "Usual lowest"], ["change", "Lowest, 24 h"], ["quantity", "Listed"], ["sold", "Sold a day"], ["traded", "Traded a day"]];
+  const BEST = [["name", "Item"], ["chance", "Chance of a profit"], ["price", "Lowest"], ["usual", "Usual lowest"], ["cost", "Buy"], ["profit", "Profit if back to usual"], ["sold", "Sold a day"]];
+  const change = (i) => {
+    if (!i.quantity || !i.minDayAgo) return '<span class="muted">—</span>';
+    const p = Math.round((i.min / i.minDayAgo - 1) * 100);
+    return p === 0 ? '<span class="muted">0%</span>' : (p > 0 ? "▲ " : "▼ ") + Math.abs(p).toLocaleString() + "%";
+  };
+  // How far the lowest price is from its usual one.
+  const against = (i) => {
+    if (i.usual == null) return '<span class="muted">—</span>';
+    const p = i.quantity && i.min != null ? Math.round((i.min / i.usual - 1) * 100) : 0;
+    return money(i.usual) + (p ? ' <span class="muted small">now ' + (p > 0 ? "+" : "−") + Math.abs(p).toLocaleString() + "%</span>" : "");
+  };
+  const VIEWS = { below: "At least 20% under their usual lowest price, which is normally steady, with 10 or more listed and worth 50s or more. They may go back up, or be on the way down: in your own scans of 24 to 30 December, about 6 in 10 could be resold at a profit one or two days later. Check the chart and how many sell a day before buying many.",
+    above: "At least 30% over their usual lowest price, which is normally steady, with 10 or more listed and worth 50s or more. A good time to sell, and a bad one to buy: in your own scans of 24 to 30 December, nearly all of them would have lost money if bought then." };
+  const pct = (x) => Math.round(x * 100) + "%", result = (x) => (x < 0 ? "a loss of " : "a profit of ") + pct(Math.abs(x));
+  // How the chances given turned out, on days the model hadn't seen.
+  function tested(t) {
+    if (!t) return "";
+    const bands = t.bands.filter((b) => b.dips);
+    return '<div class="small muted" style="margin-bottom:8px;white-space:normal">Well under their usual price, selling every day, and more likely than not to make a profit resold 12 to 48 hours later, after the 5% cut. The chance is learned from ' + num(t.learned) + " past dips on this auction house, and learned again twice a day. "
+      + (bands.length ? "Tested on " + t.days + (t.days === 1 ? " day" : " days") + " it had not seen:" : "Not tested yet: that needs more days.") + "</div>"
+      + (bands.length ? '<details style="margin-bottom:8px" open><summary>How right it has been</summary><table style="width:auto"><tr><th>Chance given</th><th class="n">Past dips</th><th class="n">Made a profit</th><th class="n">Middle result</th><th class="n">A quarter did worse than</th></tr>'
+        + bands.map((b) => "<tr><td>" + (b.from >= 0.7 ? "70% or more" : b.from ? pct(b.from) + " to " + pct(b.from + 0.1) : "Under 50% (not listed)") + '</td><td class="n">' + num(b.dips) + '</td><td class="n">' + pct(b.won) + '</td><td class="n">' + result(b.middle) + '</td><td class="n">' + result(b.poor) + "</td></tr>").join("") + "</table>"
+        + (t.days < 7 ? '<div class="small muted notes">Only ' + t.days + (t.days === 1 ? " day" : " days") + ", so don't lean on it yet: start small.</div>" : "") + "</details>" : "");
+  }
+  const why = (d) => (d.good.length ? '<div class="small">For: ' + esc(d.good.join("; ")) + ".</div>" : "") + (d.bad.length ? '<div class="small muted">Against: ' + esc(d.bad.join("; ")) + ".</div>" : "");
+  function verdict(n) {
+    const d = n && n.deal;
+    if (!d) return "";
+    return '<div class="notes"><b>' + (d.chance >= 0.6 ? "Looks like a good buy" : d.chance >= 0.5 ? "Might be a good buy" : "Cheap, but probably not a good buy") + "</b>: " + pct(d.chance) + " chance of a profit in 12 to 48 hours."
+      + (d.chance >= 0.5 ? " Buy up to " + num(d.buy) + " at no more than " + money(d.upTo) + " each (" + money(d.cost) + " in all)." : "") + why(d) + "</div>";
+  }
+  const sold = (x) => x == null ? "—" : x > 0 && x < 1 ? "under 1" : num(x);
+
+  function remember() {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(state)) if (v && !(k === "variant" && (v === "0" || !state.item)) && !(k === "range" && v === "all")) p.set(k, v);
+    history.replaceState(null, "", "?" + p);
+  }
+
+  // The order in use: chosen, or each view's own.
+  const sorted = () => state.sort || (state.view === "best" ? "chance" : state.view ? "usual" : "traded");
+  const upward = () => state.up !== "" ? state.up === "true" : sorted() === "name" || (!state.sort && state.view === "below");
+
+  function table() {
+    const d = body, sort = sorted(), dir = String(upward()), best = state.view === "best";
+    $("out").innerHTML = (best ? tested(d.tested) : VIEWS[state.view] ? '<div class="small muted" style="margin-bottom:8px;white-space:normal">' + VIEWS[state.view] + "</div>" : "") + "<table><tr>" + (best ? BEST : COLS).map(([k, name]) => '<th tabindex="0" class="sort' + (k === "name" ? "" : " n") + (k === sort ? " on" : "") + '" data-sort="' + k + '">' + name + (k === sort ? (dir === "true" ? " ↑" : " ↓") : "") + "</th>").join("") + "</tr>"
+      + d.items.map((i) => '<tr class="item' + (String(i.item) === state.item && String(i.variant) === state.variant ? " sel" : "") + '" tabindex="0" data-item="' + i.item + '" data-variant="' + i.variant + '"><td class="q' + i.quality + '">' + esc(i.name) + (best ? '<div style="white-space:normal;color:var(--ink)">' + why(i.deal) + '</div></td><td class="n">' + pct(i.deal.chance) + '</td><td class="n">' + money(i.min) + '</td><td class="n">' + against(i) + '</td><td class="n">' + num(i.deal.buy) + " for " + money(i.deal.cost) + '<div class="small muted">up to ' + money(i.deal.upTo) + ' each</div></td><td class="n">' + signed(i.deal.profit) + '</td><td class="n">' + sold(i.soldPerDay) + "</td></tr>" : ""
+        + '</td><td class="n">' + (i.quantity ? money(i.min) : '<span class="muted">none listed</span>') + '</td><td class="n">' + (i.quantity ? money(i.median) : "—") + '</td><td class="n">' + against(i) + '</td><td class="n">' + change(i)
+        + '</td><td class="n">' + num(i.quantity) + '</td><td class="n">' + sold(i.soldPerDay) + '</td><td class="n">' + (i.soldPerDay && i.quantity ? money(i.soldPerDay * i.median) : "—") + "</td></tr>")).join("") + "</table>"
+      + '<div class="small muted notes">' + (d.total ? (d.total > d.items.length ? "The first " + d.items.length + " of " + num(d.total) + " items: search to narrow it down." : num(d.total) + (d.total === 1 ? " item." : " items.")) : best && d.dealsReady && !d.tested ? "Not enough history on this auction house yet: it needs a few days to learn from." : best && !d.dealsReady ? "Still being worked out: try again in a minute." : state.view ? (d.usualReady ? "Nothing like that right now." : "The usual prices aren't ready yet: they need at least 2 days of prices.") : "Nothing with that name was listed today.")
+      + (d.hours < 24 ? " Sold a day is worked out from only " + Math.round(d.hours) + " h so far, so it can be well off; the 24 h change needs a full day." : "") + "</div>";
+  }
+
+  let turn = 0;
+  async function load() {
+    remember();
+    const mine = ++turn, q = new URLSearchParams();
+    for (const k of ["house", "q", "view", "sort", "up"]) if (state[k]) q.set(k, state[k]);
+    let r, b;
+    try { r = await fetch("/api/market?" + q); b = await r.json().catch(() => ({})); } catch (e) { r = null; }
+    if (mine !== turn) return;
+    if (!r || !r.ok) {
+      $("out").innerHTML = '<div class="warn">' + esc(!r ? "The planner service isn't answering." : b.error || "Something went wrong.") + "</div>";
+      if (r && r.status === 503) setTimeout(load, 5000);
+      return;
+    }
+    body = b;
+    state.house = String(b.house);
+    $("house").innerHTML = b.houses.map((h) => '<option value="' + h.id + '">' + esc(h.name) + "</option>").join("");
+    $("house").value = state.house;
+    $("dataline").textContent = "Prices as of " + when(b.at);
+    table();
+  }
+
+  // One line of history: your own scans up to the first of Blizzard's updates, then those. Each point holds until the next.
+  function series(d) {
+    const first = d.summary.first || Infinity, last = d.summary.last;
+    const pts = d.scans.filter((p) => p.timestamp < first).map((p) => ({ at: p.timestamp, min: p.min, median: p.median, quantity: p.quantity, mine: true }))
+      .concat(d.points.map((p) => ({ at: p.at, min: p.min, median: p.median, quantity: p.quantity, sold: p.sold })));
+    const end = pts[pts.length - 1];
+    if (end && last > end.at) pts.push({ ...end, at: last, sold: 0, held: true });
+    return pts;
+  }
+
+  // Getting out: the price that loses nothing, and what selling now would bring.
+  function wayOut(w) {
+    if (!w || w.breakEven == null) return "";
+    return '<div class="notes">Break-even: <b>' + money(w.breakEven) + "</b> each" + (w.min == null ? "." : w.min >= w.breakEven ? ", and the lowest price is above that." : ", " + money(w.breakEven - w.min) + " above the lowest price now.")
+      + (w.back == null || w.profit == null ? "" : " Selling all " + num(w.bought) + " now would bring in " + money(w.back) + ", a " + (w.profit < 0 ? "loss" : "profit") + " of " + money(Math.abs(w.profit)) + ".") + "</div>";
+  }
+
+  function item() {
+    const d = detail, all = series(d), box = $("item"), end = all.length ? all[all.length - 1].at : 0;
+    const span = { day: DAY, week: 7 * DAY, all: Infinity }[state.range] || Infinity, from = end - span;
+    let pts = all.filter((p) => p.at >= from);
+    const before = all.filter((p) => p.at < from).pop(); // What held when the range starts.
+    if (before && span !== Infinity) pts = [{ ...before, at: from, sold: 0, held: true }, ...pts];
+    const n = d.now, listed = pts.filter((p) => p.quantity > 0), low = listed.length ? Math.min(...listed.map((p) => p.min)) : null, high = listed.length ? Math.max(...listed.map((p) => p.min)) : null;
+    const card = (k, v, small) => '<div class="card"><div class="k">' + k + '</div><div class="v' + (small ? " small" : "") + '">' + v + "</div></div>";
+    box.hidden = false;
+    box.innerHTML = '<div class="head"><h2 class="q' + d.quality + '">' + esc(d.name) + '</h2><button class="star" data-watch="1">' + (watched() ? "★ Watching" : "☆ Watch") + '</button><div class="ranges">'
+      + [["day", "24 hours"], ["week", "7 days"], ["all", "All"]].map(([k, t]) => '<button data-range="' + k + '"' + (k === state.range ? ' class="on" aria-pressed="true"' : "") + ">" + t + "</button>").join("") + '<button data-close="1">Close</button></div></div>'
+      + '<div class="cards">' + card("Lowest now", n && n.quantity ? money(n.min) : "None listed") + card("Median now", n && n.quantity ? money(n.median) : "—") + card("Usual lowest", n && n.usual != null ? against(n) : "—", true) + card("Listed", n ? num(n.quantity) : "0")
+      + card("Sold a day (estimate)", n ? sold(n.soldPerDay) : "—") + card("Lowest price in this range", low == null ? "—" : low === high ? money(low) : money(low) + " to " + money(high), true)
+      + card("A vendor pays", d.vendor == null ? "?" : d.vendor ? money(d.vendor) : "Nothing", true) + "</div>"
+      + verdict(n) + (watched() ? '<form class="hold"><label class="f"><span>You have</span><input name="bought" inputmode="numeric" placeholder="' + (watched().bought ?? "how many") + '" value="' + (watched().typedBought ?? "") + '"></label><label class="f"><span>Paid for each</span><input name="paid" placeholder="' + (typed(watched().paid) || "such as 8g 50s") + '" value="' + typed(watched().typedPaid)
+        + '"></label><label class="f"><span>Target price</span><input name="target" placeholder="such as 12g" value="' + typed(watched().target) + '"></label><button class="btn">Save</button><span class="small muted" id="holdnote"></span></form>'
+        + (watched().bought !== watched().typedBought || watched().paid !== watched().typedPaid ? '<div class="small muted notes">The grey numbers are what AskBot recorded you buying or crafting on all your characters, less what you sold or crafted with. Type your own to replace them.</div>' : "") + wayOut(watched()) : "")
+      + (pts.length > 1 ? '<div class="chart" id="cprice"><h3>Price for one</h3><span class="key"><i style="background:var(--s1)"></i>Lowest</span><span class="key"><i style="background:var(--s2)"></i>Median</span></div>'
+        + '<div class="chart" id="cqty"><h3>Listed</h3></div>' : '<div class="muted">Not enough history for a chart yet.</div>')
+      + "<details><summary>As a table</summary><div class=\"tw\"><table><tr><th>When</th><th class=\"n\">Lowest</th><th class=\"n\">Median</th><th class=\"n\">Listed</th><th class=\"n\">Sold since the last</th><th>From</th></tr>"
+      + pts.filter((p) => !p.held).reverse().slice(0, 300).map((p) => "<tr><td>" + when(p.at) + '</td><td class="n">' + (p.quantity ? money(p.min) : "—") + '</td><td class="n">' + (p.quantity ? money(p.median) : "—") + '</td><td class="n">' + num(p.quantity)
+        + '</td><td class="n">' + (p.mine ? "—" : num(p.sold)) + '</td><td class="muted">' + (p.mine ? "your scan" : "Blizzard") + "</td></tr>").join("") + "</table></div></details>"
+      + '<div class="small muted notes">' + (all.some((p) => p.mine) ? "Up to " + when(d.summary.first) + " this is from your own scans; since then from Blizzard's hourly data." : "From Blizzard's hourly data since " + when(d.summary.first) + ".") + " A price holds until it changes.</div>";
+    if (pts.length > 1) {
+      chart($("cprice"), pts, [["min", "--s1", "Lowest"], ["median", "--s2", "Median"]], money, plain, false);
+      chart($("cqty"), pts, [["quantity", "--s1", "Listed"]], num, (v) => v >= 10000 ? +(v / 1000).toFixed(1) + "K" : num(v), true);
+    }
+  }
+  // Axis labels: the largest coin only, or two.
+  const plain = (c) => c >= 10000 ? +(c / 10000).toFixed(2) + "g" : c >= 100 ? +(c / 100).toFixed(2) + "s" : Math.round(c) + "c";
+
+  function ticks(max) {
+    const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), step = Math.max(1, [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw)), list = [];
+    for (let v = 0; v < max + step * 0.999; v += step) list.push(v);
+    return list;
+  }
+
+  function chart(box, pts, lines, show, axis, area) {
+    const W = Math.max(320, box.clientWidth), H = area ? 130 : 230, L = 52, R = 12, T = 8, B = 22;
+    const t0 = pts[0].at, t1 = pts[pts.length - 1].at, seen = pts.filter((p) => p.quantity > 0).flatMap((p) => lines.map((l) => p[l[0]])).sort((a, b) => a - b), peak = Math.max(1, seen[seen.length - 1] || 0),
+      // One silly listing would press everything else flat: it goes off the top, and the note says so.
+      max = area ? peak : Math.min(peak, 3 * Math.max(1, seen[Math.floor(seen.length * 0.75)] || 0)), ys = ticks(max), top = ys[ys.length - 1];
+    const x = (t) => L + (t - t0) / Math.max(1, t1 - t0) * (W - L - R), y = (v) => H - B - Math.min(v / top, 1) * (H - T - B);
+    const path = (k) => {
+      let s = "", on = false;
+      pts.forEach((p, i) => {
+        const ok = area || p.quantity > 0;
+        if (on) s += "H" + x(p.at).toFixed(1); // The last price holds until now.
+        if (ok) s += (on ? "V" : "M" + x(p.at).toFixed(1) + " ") + y(p[k]).toFixed(1);
+        on = ok;
+      });
+      return s;
+    };
+    const days = (t1 - t0) / DAY, count = Math.max(2, Math.min(7, Math.floor(W / 120))), labels = [];
+    for (let i = 0; i < count; i++) {
+      const t = t0 + (t1 - t0) * i / (count - 1), d = new Date(t * 1000);
+      labels.push('<text x="' + x(t).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (i === 0 ? "start" : i === count - 1 ? "end" : "middle") + '">'
+        + esc(days > 3 ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : d.toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })) + "</text>");
+    }
+    const div = document.createElement("div");
+    div.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" tabindex="0" role="img" aria-label="' + esc(lines.map((l) => l[2]).join(" and ")) + ' over time. Use the arrow keys, or the table below.">'
+      + ys.map((v) => '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + axis(v) + "</text>").join("") + labels.join("")
+      + (area ? '<path d="' + path("quantity") + "V" + y(0) + "H" + x(t0) + 'Z" fill="var(--s1)" opacity=".1"/>' : "")
+      + lines.slice().reverse().map((l) => '<path d="' + path(l[0]) + '" fill="none" stroke="var(' + l[1] + ')" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>').join("")
+      + '<g class="hover" visibility="hidden"><line class="cross" y1="' + T + '" y2="' + (H - B) + '"/>' + lines.map((l) => '<circle r="4" fill="var(' + l[1] + ')" stroke="var(--panel)" stroke-width="2"/>').join("") + '</g></svg><div class="tip" hidden></div>';
+    box.append(div);
+    if (peak > top) div.insertAdjacentHTML("afterend", '<div class="small muted">Off the top of the chart: up to ' + show(peak) + ".</div>");
+    div.style.position = "relative";
+    const svg = div.firstChild, g = svg.querySelector(".hover"), tip = div.lastChild;
+    let at = pts.length - 1;
+    const point = (i) => {
+      at = Math.max(0, Math.min(pts.length - 1, i));
+      const p = pts[at], px = x(p.at), k = svg.clientWidth / W;
+      g.setAttribute("visibility", "visible");
+      g.firstChild.setAttribute("x1", px); g.firstChild.setAttribute("x2", px);
+      lines.forEach((l, j) => { const c = g.children[j + 1]; c.setAttribute("cx", px); c.setAttribute("cy", y(p[l[0]])); c.setAttribute("visibility", area || p.quantity > 0 ? "inherit" : "hidden"); });
+      tip.innerHTML = '<div class="muted">' + when(p.at) + (p.mine ? " · your scan" : "") + "</div>" + (area || p.quantity > 0 ? lines.map((l) => '<div class="key"><i style="background:var(' + l[1] + ')"></i><b>' + show(p[l[0]]) + "</b> " + l[2] + "</div>").join("") : "None listed");
+      tip.hidden = false;
+      tip.style.left = Math.max(0, Math.min(px * k + 12, svg.clientWidth - tip.offsetWidth)) + "px";
+      if (px * k + 12 + tip.offsetWidth > svg.clientWidth) tip.style.left = Math.max(0, px * k - 12 - tip.offsetWidth) + "px";
+    };
+    const hide = () => { g.setAttribute("visibility", "hidden"); tip.hidden = true; };
+    svg.addEventListener("pointermove", (e) => {
+      const t = t0 + (e.offsetX * W / svg.clientWidth - L) / (W - L - R) * (t1 - t0);
+      let best = 0;
+      pts.forEach((p, i) => { if (Math.abs(p.at - t) < Math.abs(pts[best].at - t)) best = i; });
+      point(best);
+    });
+    svg.addEventListener("pointerleave", hide);
+    svg.addEventListener("blur", hide);
+    svg.addEventListener("focus", () => { if (svg.matches(":focus-visible")) point(at); });
+    svg.addEventListener("keydown", (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); point(at + d); } });
+  }
+
+  // Money as typed: "12g 50s", "80s" or just gold, "12.5". NaN: not understood.
+  function copper(text) {
+    const s = text.trim().toLowerCase().replace(/,/g, "");
+    if (!s) return null;
+    if (/^\d+(\.\d+)?$/.test(s)) return Math.round(+s * 10000);
+    const m = /^(?:(\d+(?:\.\d+)?)\s*g)?\s*(?:(\d+)\s*s)?\s*(?:(\d+)\s*c)?$/.exec(s);
+    return m ? Math.round((+m[1] || 0) * 10000) + (+m[2] || 0) * 100 + (+m[3] || 0) : NaN;
+  }
+  const typed = (c) => c == null ? "" : [[Math.floor(c / 10000), "g"], [Math.floor(c % 10000 / 100), "s"], [c % 100, "c"]].filter((p) => p[0]).map((p) => p.join("")).join(" ") || "0c";
+  const watched = () => watching.find((w) => String(w.house) === state.house && String(w.item) === state.item && String(w.variant) === state.variant);
+  const signed = (c) => (c < 0 ? "−" : "+") + money(Math.abs(c));
+  const moved = (now, then) => change({ quantity: now == null ? 0 : 1, min: now, minDayAgo: then });
+
+  function watchTable() {
+    const box = $("watch"), total = watching.reduce((s, w) => s + (w.profit || 0), 0), held = watching.filter((w) => w.profit != null).length;
+    box.hidden = !watching.length;
+    box.innerHTML = '<h2>Watchlist</h2><table><tr><th>Item</th><th>Advice</th><th class="n">Lowest</th><th class="n">24 h</th><th class="n">7 days</th><th class="n">Usual lowest</th><th class="n">Listed</th><th class="n">You have</th><th class="n">Paid each</th><th class="n">Break-even</th><th class="n">Profit if sold now</th><th class="n">Target</th></tr>'
+      + watching.map((w) => '<tr class="item" tabindex="0" data-house="' + w.house + '" data-item="' + w.item + '" data-variant="' + w.variant + '"><td class="q' + w.quality + '">' + esc(w.name) + ' <span class="muted small">' + esc(w.houseName) + '</span></td><td style="white-space:normal;min-width:190px"><b>' + esc(w.advice) + '</b><div class="small muted">' + esc(w.why) + '</div></td><td class="n">'
+        + (w.min == null ? '<span class="muted">none listed</span>' : money(w.min)) + '</td><td class="n">' + moved(w.min, w.minDayAgo) + '</td><td class="n">' + moved(w.min, w.minWeekAgo) + '</td><td class="n">' + against(w) + '</td><td class="n">' + num(w.quantity) + '</td><td class="n">' + (w.bought == null ? "—" : num(w.bought))
+        + '</td><td class="n">' + (w.paid == null ? "—" : money(w.paid)) + '</td><td class="n">' + (w.breakEven == null ? "—" : money(w.breakEven) + (w.min != null && w.min >= w.breakEven ? ' <span class="tag mine">above</span>' : "")) + '</td><td class="n">' + (w.profit == null ? "—" : signed(w.profit)) + '</td><td class="n">' + (w.target == null ? "—" : money(w.target) + (w.min != null && w.min >= w.target ? ' <span class="tag mine">reached</span>' : "")) + "</td></tr>").join("")
+      + "</table>" + (held ? '<div class="small muted notes">' + (held > 1 ? "All together " + signed(total) + ". " : "") + "Break-even is the price for one that gets your money back. Both it and the profit are after a 5% auction house cut and before deposits; the profit is at the lowest price now. Selling a lot at once would push the price down.</div>" : "");
+  }
+  async function loadWatch() {
+    try { const r = await fetch("/api/watch"); if (r.ok) { watching = await r.json(); watchTable(); } } catch (e) {} // The list below says when the service is away.
+  }
+  async function saveWatch(remove, extra) {
+    let r = null, b = {};
+    try {
+      r = await fetch("/api/watch" + (remove ? "/remove" : ""), { method: "POST", headers: { "X-AskBot-Planner": "1", "Content-Type": "application/json" },
+        body: JSON.stringify({ house: +state.house, item: +state.item, variant: +state.variant, bought: null, paid: null, target: null, ...extra }) });
+      if (!r.ok) b = await r.json().catch(() => ({}));
+    } catch (e) {}
+    await loadWatch();
+    if (detail) item();
+    const note = $("holdnote");
+    if (note) note.textContent = r && r.ok ? "Saved" : ""; 
+    if (!r || !r.ok) alert(!r ? "The planner service isn't answering, so that wasn't saved." : b.error || "That wasn't saved.");
+  }
+
+  let itemTurn = 0;
+  async function openItem(scroll) {
+    remember();
+    const mine = ++itemTurn;
+    if (!state.item) { $("item").hidden = true; detail = null; return; }
+    let r, b;
+    try { r = await fetch("/api/market/item?" + new URLSearchParams({ house: state.house, item: state.item, variant: state.variant })); b = await r.json().catch(() => ({})); } catch (e) { r = null; }
+    if (mine !== itemTurn) return;
+    if (!r || !r.ok) { $("item").hidden = false; $("item").innerHTML = '<div class="warn">' + esc(!r ? "The planner service isn't answering." : b.error || "Something went wrong.") + "</div>"; return; }
+    detail = b;
+    item();
+    if (scroll) $("item").scrollIntoView({ block: "nearest" });
+  }
+
+  $("q").value = state.q;
+  $("view").value = state.view;
+  $("view").addEventListener("change", () => { state.view = $("view").value; state.sort = state.up = ""; load(); });
+  let typing;
+  $("q").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => { state.q = $("q").value.trim(); load(); }, 200); });
+  $("house").addEventListener("change", async () => { state.house = $("house").value; await load(); openItem(); });
+  const enter = (e) => { if (e.key === "Enter" && e.target.matches("th.sort, tr.item")) e.target.click(); };
+  $("out").addEventListener("keydown", enter);
+  $("out").addEventListener("click", (e) => {
+    const th = e.target.closest("th.sort"), tr = e.target.closest("tr.item");
+    if (th) {
+      const k = th.dataset.sort;
+      state.up = k === sorted() ? String(!upward()) : "";
+      state.sort = k;
+      load();
+    } else if (tr) {
+      state.item = tr.dataset.item; state.variant = tr.dataset.variant;
+      table();
+      openItem(true);
+    }
+  });
+  $("item").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.watch) saveWatch(!!watched(), {});
+    else if (b.dataset.close) { state.item = ""; openItem(); table(); } else if (b.dataset.range) { state.range = b.dataset.range; remember(); item(); }
+  });
+  $("item").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = e.target.elements, n = f.bought.value.replace(/[,\s]/g, ""), bought = n === "" ? null : +n, paid = copper(f.paid.value), target = copper(f.target.value);
+    if (bought !== null && !(Number.isInteger(bought) && bought > 0)) $("holdnote").textContent = "How many should be a whole number";
+    else if (Number.isNaN(paid) || Number.isNaN(target)) $("holdnote").textContent = "Write prices like 8g 50s";
+    else saveWatch(false, { bought, paid, target });
+  });
+  $("watch").addEventListener("keydown", enter);
+  $("watch").addEventListener("click", async (e) => {
+    const tr = e.target.closest("tr.item");
+    if (!tr) return;
+    const other = tr.dataset.house !== state.house;
+    state.house = tr.dataset.house; state.item = tr.dataset.item; state.variant = tr.dataset.variant;
+    if (other) await load(); else if (body) table();
+    openItem(true);
+  });
+  let width = innerWidth;
+  addEventListener("resize", () => { if (detail && innerWidth !== width) { width = innerWidth; item(); } });
+  setInterval(() => { load(); loadWatch(); if (state.item && !$("item").matches(":hover, :focus-within")) openItem(); }, 5 * 60000);
+  Promise.all([load(), loadWatch()]).then(() => { if (state.item) openItem(); });
+})();
+</script>
+</body>
+</html>

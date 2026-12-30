@@ -21,7 +21,10 @@ assert(exists(FR .. "/Data/Recipes.lua"), "The addon ForeverRecipes isn't instal
 -- The account folder whose saved variables hold AuctionDB's scans (the most recent one if several).
 local sv
 do
-    local p = io.popen('dir /b /ad "' .. (root .. "/WTF/Account"):gsub("/", "\\") .. '" 2>nul')
+    local accounts = root .. "/WTF/Account"
+    local windows = package.config:sub(1, 1) == "\\"
+    local p = io.popen(windows and 'dir /b /ad "' .. accounts:gsub("/", "\\") .. '" 2>nul'
+        or "ls -1 '" .. accounts:gsub("'", "'\\''") .. "' 2>/dev/null")
     local best = 0
     for acct in p:lines() do
         local d = root .. "/WTF/Account/" .. acct .. "/SavedVariables"
@@ -36,9 +39,11 @@ end
 assert(sv, "No AuctionDB saved variables found: install AuctionDB and do a full AH scan, then /reload")
 
 local function loadSV(name)
-    local f, err = loadfile(sv .. "/" .. name)
-    local ok = false
-    if f then ok, err = pcall(f) end
+    -- Only data: on a home server these files come over the network, so they get no functions to call and no bytecode.
+    local f, err = loadfile(sv .. "/" .. name, "t")
+    local ok, vars = false, {}
+    if f then ok, err = pcall(setfenv(f, vars)) end
+    for k, v in pairs(vars) do if rawget(_G, k) == nil then _G[k] = v end end
     if strict and not ok and exists(sv .. "/" .. name) then error("Can't read " .. name .. ": " .. tostring(err), 0) end
 end
 loadSV("AuctionDB.lua"); loadSV("Auctionator.lua"); loadSV("AskBot.lua")
@@ -352,6 +357,14 @@ if outDir ~= here then
     local f = assert(io.open(outDir .. "/prices.json", "wb"))
     f:write('{"played":{"chars":', list(chars), ',"loot":', lootRows(farm.loot), ',"skin":', lootRows(farm.skin), ',"sessions":', list(sessions), ',"names":{', table.concat(names, ","), "}},\n")
     f:write('"worn":', list(worn), ",\n")
+    -- What's left of what you bought or crafted, and what it cost: AskBot takes off what you sell or craft with.
+    local lots = {}
+    for id, l in pairs(AskBotDB and AskBotDB.sales and AskBotDB.sales.lots or {}) do
+        local n, cost = 0, 0
+        for _, x in pairs(l) do n, cost = n + (x.q or 0), cost + (x.q or 0) * (x.each or 0) end
+        if type(id) == "number" and n > 0 then lots[#lots + 1] = string.format('"%d":[%d,%.0f]', id, n, cost) end
+    end
+    f:write('"lots":{', table.concat(lots, ","), "},\n")
     f:write('"houses":{', table.concat(hs, ",\n"), '},\n"askbot":{', table.concat(own, ","), '},\n"auctionator":{', table.concat(other, ","), "}}\n")
     f:close()
 end

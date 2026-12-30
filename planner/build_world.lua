@@ -202,6 +202,12 @@ for id in pairs(used) do
         p and p[2] and num(p[2]) or "null", #(drop[id] or {}) / 2)
 end
 
+-- Every item's name and quality, for the Auction Prices page.
+local names = {}
+for id, i in pairs(item) do
+    if type(id) == "number" and type(i[1]) == "string" then names[#names + 1] = string.format('"%d":[%s,%d]', id, str(i[1]), i[2] or 0) end
+end
+
 -- Each quest's level and the level it can be taken at, for the Upgrade Finder.
 local quests = {}
 for id, q in pairs(tbl("quest")) do
@@ -210,6 +216,6 @@ end
 
 local f = assert(io.open(target, "wb"))
 f:write('{"build":', str(D.meta and D.meta.build or "?"), ',"zones":{', table.concat(zones, ","), '},\n"items":{', table.concat(items, ",\n"),
-    '},\n"quests":{', table.concat(quests, ","), '},\n"mobs":[', table.concat(out, ",\n"), "]}\n")
+    '},\n"names":{', table.concat(names, ","), '},\n"quests":{', table.concat(quests, ","), '},\n"mobs":[', table.concat(out, ",\n"), "]}\n")
 f:close()
 print(string.format("world.json: %d mobs, %d items (forever-db %s)", n, #items, D.meta and D.meta.build or "?"))

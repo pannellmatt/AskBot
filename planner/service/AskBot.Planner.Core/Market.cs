@@ -40,6 +40,15 @@ public sealed class House(string name, long scan, IReadOnlyDictionary<string, st
         return new SalePrice(quotes[(quotes.Count - 1) / 2], known.Sum(x => x.Stats!.SoldPerDay), known.Count == 0, all.Count);
     });
 
+    /// <summary>The scans of one version of an item (suffix 0: none), oldest first.</summary>
+    public IReadOnlyList<PricePoint> History(int item, int suffix) => [.. _keys[item]
+        .Where(k => (k.IndexOf(':') is >= 0 and var i ? Math.Abs(int.Parse(k.AsSpan(i + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)) : 0) == suffix)
+        .SelectMany(k => Parse(history[k])).OrderBy(p => p.Timestamp)];
+
+    /// <summary>Every item seen, with its random suffix (0: none).</summary>
+    public IEnumerable<(int Item, int Suffix)> Seen => history.Keys.Select(k => k.Split(':'))
+        .Select(p => (int.Parse(p[0], CultureInfo.InvariantCulture), p.Length > 1 ? Math.Abs(int.Parse(p[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)) : 0)).Distinct();
+
     private readonly ConcurrentDictionary<int, IReadOnlyList<(int Suffix, double Price)>> _listed = new();
 
     /// <summary>Each version of the item (by random suffix; 0: none) for sale at the last scan, at its lowest price.</summary>
@@ -119,9 +128,12 @@ public sealed class Market
 {
     private readonly Dictionary<int, double> _askBot;
     private readonly Dictionary<int, double> _auctionator;
+    private readonly Dictionary<int, double[]> _lots;
 
-    private Market(Dictionary<string, House> houses, Dictionary<int, double> askBot, Dictionary<int, double> auctionator, Played played, IReadOnlyList<WornGear> worn)
+    private Market(Dictionary<string, House> houses, Dictionary<int, double> askBot, Dictionary<int, double> auctionator, Played played, IReadOnlyList<WornGear> worn,
+        Dictionary<int, double[]> lots)
     {
+        _lots = lots;
         Played = played;
         Worn = worn;
         Houses = houses;
@@ -135,6 +147,10 @@ public sealed class Market
     public IReadOnlyList<WornGear> Worn { get; }
 
     public IReadOnlyDictionary<string, House> Houses { get; }
+
+    /// <summary>What AskBot knows you still have of an item you bought or crafted, on all characters, and its average cost. Null: nothing.</summary>
+    public (int Count, long Each)? Holding(int item) =>
+        _lots.TryGetValue(item, out var l) && l is [> 0 and var n, var cost] ? ((int)n, (long)Math.Round(cost / n)) : null;
 
     /// <summary>The house asked for, else the one with the most items.</summary>
     public House? Find(string? name) =>
@@ -161,11 +177,11 @@ public sealed class Market
     {
         var file = JsonSerializer.Deserialize<File>(json, JsonSerializerOptions.Web) ?? throw new JsonException("prices.json is empty");
         return new Market(file.Houses.ToDictionary(h => h.Key, h => new House(h.Key, h.Value.Scan, h.Value.Items)), file.Askbot, file.Auctionator,
-            Played.From(file.Played), [.. (file.Worn ?? []).Select(w => w.ToGear()).OrderByDescending(w => w.SavedAt)]);
+            Played.From(file.Played), [.. (file.Worn ?? []).Select(w => w.ToGear()).OrderByDescending(w => w.SavedAt)], file.Lots ?? []);
     }
 
     private sealed record File(Dictionary<string, HouseFile> Houses, Dictionary<int, double> Askbot, Dictionary<int, double> Auctionator,
-        Played.File? Played, List<WornFile>? Worn);
+        Played.File? Played, List<WornFile>? Worn, Dictionary<int, double[]>? Lots = null);
 
     private sealed record WornFile(string Name, string Class, string Side, string Spec, int Level, long At, Dictionary<int, string> Items,
         Dictionary<int, PlainGear> Plain, List<string> Skills, List<int> Quests, Dictionary<string, int>? Ranks = null)
