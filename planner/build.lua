@@ -434,11 +434,21 @@ if outDir ~= here then
         local windows = package.config:sub(1, 1) == "\\"
         local p = io.popen(windows and 'dir /b /s /a-d "' .. account:gsub("/", "\\") .. '\\AskBot.lua" 2>nul'
             or "find '" .. account:gsub("'", "'\\''") .. "' -mindepth 4 -maxdepth 4 -name AskBot.lua 2>/dev/null")
+        local PRIMARY = { Alchemy = true, Blacksmithing = true, Enchanting = true, Engineering = true, Herbalism = true,
+            Leatherworking = true, Mining = true, Skinning = true, Tailoring = true }
         for path in p:lines() do
             local who = path:gsub("\\", "/"):match("/([^/]+)/SavedVariables/AskBot%.lua$")
             local chunk = who and loadfile(path, "t")
             local vars = {}
             if chunk and pcall(setfenv(chunk, vars)) and type(vars.AskBotCharDB) == "table" and type(vars.AskBotCharDB.professions) == "table" then
+                -- A character has two main professions at most: the two seen last. Older ones were dropped, or were
+                -- another player's linked window (AskBot clears those out at that character's next login).
+                local main, seen = {}, {}
+                for prof, x in pairs(vars.AskBotCharDB.professions) do
+                    if PRIMARY[prof] and type(x) == "table" then main[#main + 1] = prof; seen[prof] = tonumber(x.seen) or 0 end
+                end
+                table.sort(main, function(a, b) return seen[a] > seen[b] end)
+                for i = 3, #main do vars.AskBotCharDB.professions[main[i]] = nil end
                 for prof, x in pairs(vars.AskBotCharDB.professions) do
                     local known = {}
                     for _, r in pairs(type(x) == "table" and type(x.recipes) == "table" and x.recipes or {}) do

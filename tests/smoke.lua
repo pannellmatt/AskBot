@@ -1542,6 +1542,24 @@ ask("how do i level mining", "Mining 70: best for skill-ups")
 ask("skinning skill ups", "You don't have Skinning")
 ask("who teaches skinning", "Helene Peltskinner", { "No pattern" })
 ask("debug skills", { "GetSkillLineInfo yes", "Skills seen: Mining 70, Fishing 20", "Recipes read: Tailoring 75/75 (3 recipes)" })
+-- Professions this character doesn't have leave the recorded ones, but not when the list can't be read.
+do
+    local num, info, saved = GetNumSkillLines, GetSkillLineInfo, AskBotCharDB.professions
+    local bs, alch, aid = { rank = 300, recipes = {} }, { rank = 225, recipes = {} }, { rank = 93, recipes = {} }
+    AskBotCharDB.professions = { Blacksmithing = bs, Alchemy = alch, ["First Aid"] = aid, [""] = { rank = 0, recipes = {} } }
+    local lines = { { "Professions", true } } -- the heading is closed
+    GetNumSkillLines = function() return #lines end
+    GetSkillLineInfo = function(i) return lines[i][1], lines[i][2], nil, lines[i][3] end
+    AskBot.DropFormerProfessions()
+    assert(AskBotCharDB.professions.Blacksmithing == bs, "an unread list drops nothing")
+    lines = { { "Professions", true }, { "Alchemy", false, 225 }, { "Skinning", false, 121 } }
+    AskBot.DropFormerProfessions()
+    local p = AskBotCharDB.professions
+    assert(p.Blacksmithing == nil and p[""] == nil and p.Alchemy == alch and p["First Aid"] == aid, "only what you have stays")
+    assert(AskBotCharDB.formerProfessions.Blacksmithing == bs, "kept aside")
+    AskBotCharDB.formerProfessions = nil
+    GetNumSkillLines, GetSkillLineInfo, AskBotCharDB.professions = num, info, saved
+end
 -- Without the classic skill list: modern GetProfessions, or an honest "can't read it"
 do
     local getInfo, getNum = GetSkillLineInfo, GetNumSkillLines

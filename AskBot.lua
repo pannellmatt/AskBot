@@ -164,6 +164,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         pcall(AskBot.Sales.Hook)
         pcall(AskBot.Prices.WatchAuctionator)
         C_Timer.After(20, function() pcall(AskBot.Crafts.RecordItemInfo) end)
+        C_Timer.After(15, function() pcall(AskBot.DropFormerProfessions) end)
         C_Timer.After(12, function() pcall(AskBot.Sales.LoginTips) end)
     elseif event == "TAXIMAP_OPENED" then
         local ok, learned = pcall(D.RecordTaxiNodes)
